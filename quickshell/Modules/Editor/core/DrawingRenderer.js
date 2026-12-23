@@ -496,19 +496,8 @@ function strokeSelectionPath(ctx, drawPathFn, Theme, dashed, invScale, fillTint)
     }
 
     ctx.setLineDash([]);
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
-    ctx.lineWidth = 4.4 * inv;
-    drawPathFn();
-    ctx.stroke();
-
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
-    ctx.lineWidth = 3.2 * inv;
-    drawPathFn();
-    ctx.stroke();
-
-    ctx.setLineDash(dashed ? [6 * inv, 4 * inv] : []);
     ctx.strokeStyle = colors.accent;
-    ctx.lineWidth = 2.0 * inv;
+    ctx.lineWidth = 1.5 * inv;
     drawPathFn();
     ctx.stroke();
 
@@ -520,11 +509,12 @@ function drawHoverOutline(ctx, stroke, Theme, Helpers, viewScale) {
         return;
     const inv = 1.0 / Math.max(0.25, viewScale || 1.0);
     const colors = handleColors(Theme);
+    const hoverColor = (Theme && Theme.secondary) ? Theme.secondary : colors.accent;
     ctx.save();
-    ctx.globalAlpha = 0.45;
-    ctx.strokeStyle = colors.accent;
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = hoverColor;
     ctx.lineWidth = 1.5 * inv;
-    ctx.setLineDash([4 * inv, 3 * inv]);
+    ctx.setLineDash([]);
 
     if (stroke.tool === "text") {
         const bounds = measureTextLayout(ctx, stroke, Theme);
@@ -541,14 +531,13 @@ function drawHoverOutline(ctx, stroke, Theme, Helpers, viewScale) {
     }
 
     if (stroke.tool === "stamp") {
-        const radius = stroke.width * Constants.stampRadiusMultiplier + Constants.stampSelectThresholdOffset;
-        const pad = radius + 4 * inv;
+        const radius = stroke.width * Constants.stampRadiusMultiplier;
         if (stroke.hasLeaderLine && stroke.points.length >= 2) {
             const b = Helpers.getRectBounds(stroke.points[0], stroke.points[1]);
-            ctx.strokeRect(b.x1 - pad, b.y1 - pad, (b.x2 - b.x1) + pad * 2, (b.y2 - b.y1) + pad * 2);
+            ctx.strokeRect(b.x1 - radius, b.y1 - radius, (b.x2 - b.x1) + radius * 2, (b.y2 - b.y1) + radius * 2);
         } else {
             const p = stroke.points[0];
-            ctx.strokeRect(p.x - pad, p.y - pad, pad * 2, pad * 2);
+            ctx.strokeRect(p.x - radius, p.y - radius, radius * 2, radius * 2);
         }
         ctx.restore();
         return;
@@ -558,8 +547,8 @@ function drawHoverOutline(ctx, stroke, Theme, Helpers, viewScale) {
         stroke.tool === "spotlight" || stroke.tool === "ellipse" || stroke.tool === "image") &&
         stroke.points.length >= 2) {
         const b = Helpers.getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
-        const isPercentWidth = stroke.tool === "spotlight" || stroke.tool === "pixelate" || stroke.tool === "redact" || stroke.tool === "image";
-        const pad = isPercentWidth ? (4 * inv) : Math.max(4 * inv, (stroke.width || 0) * 0.5 + 3 * inv);
+        const sw = (stroke.tool === "rect" || stroke.tool === "ellipse") ? (stroke.width || 0) : 0;
+        const pad = sw * 0.5 + 4 * inv;
         ctx.strokeRect(b.x1 - pad, b.y1 - pad, (b.x2 - b.x1) + pad * 2, (b.y2 - b.y1) + pad * 2);
         ctx.restore();
         return;
@@ -568,7 +557,7 @@ function drawHoverOutline(ctx, stroke, Theme, Helpers, viewScale) {
         const src = Helpers.getRectBounds(stroke.points[0], stroke.points[1]);
         const dst = Helpers.getRectBounds(stroke.points[2], stroke.points[3]);
         const bW = stroke.borderWidth !== undefined ? stroke.borderWidth : 2;
-        const pad = Math.max(4 * inv, bW * 0.5 + 3 * inv);
+        const pad = bW * 0.5 + 4 * inv;
         ctx.strokeRect(src.x1 - pad, src.y1 - pad, (src.x2 - src.x1) + pad * 2, (src.y2 - src.y1) + pad * 2);
         ctx.strokeRect(dst.x1 - pad, dst.y1 - pad, (dst.x2 - dst.x1) + pad * 2, (dst.y2 - dst.y1) + pad * 2);
         ctx.restore();
@@ -586,7 +575,7 @@ function drawHoverOutline(ctx, stroke, Theme, Helpers, viewScale) {
     // Percent-based tools store zoom/dimming/intensity in stroke.width instead of px.
     const isPercentWidth = stroke.tool === "callout" || stroke.tool === "spotlight" || stroke.tool === "pixelate";
     const visualWidth = stroke.tool === "highlighter" ? (stroke.width || 0) * Constants.highlighterScale : (stroke.width || 0);
-    const pad = isPercentWidth ? (4 * inv) : Math.max(4 * inv, visualWidth * 0.5 + 3 * inv);
+    const pad = isPercentWidth ? (6 * inv) : (visualWidth * 0.5 + 6 * inv);
     ctx.strokeRect(minX - pad, minY - pad, (maxX - minX) + pad * 2, (maxY - minY) + pad * 2);
     ctx.restore();
 }

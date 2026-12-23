@@ -297,6 +297,12 @@ Item {
         function onBackgroundPaddingChanged() { root.repaintBackgroundFrame(); }
         function onWatermarkEnabledChanged() { drawingCanvas.requestPaint(); }
         function onWatermarkTextChanged() { drawingCanvas.requestPaint(); }
+        function onZoomScaleChanged() {
+            if (root.editorState.currentTool === "select"
+                && (root.editorState.selectedStroke || root.editorState.pastePreviewActive || drawMouseArea.hoveredStrokeIdx >= 0)) {
+                handlesCanvas.requestPaint();
+            }
+        }
     }
 
     Binding {
