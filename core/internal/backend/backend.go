@@ -153,6 +153,7 @@ func (b *Backend) routes() *ipc.Mux {
 	mux.Handle("export.copy", b.handleExportCopy)
 	mux.Handle("export.copyText", b.handleExportCopyText)
 	mux.Handle("export.save", b.handleExportSave)
+	mux.Handle("export.composite", b.handleExportComposite)
 	mux.Handle("export.startPortalTransfer", b.handleExportStartPortalTransfer)
 	mux.Handle("export.stopPortalTransfer", b.handleExportStopPortalTransfer)
 

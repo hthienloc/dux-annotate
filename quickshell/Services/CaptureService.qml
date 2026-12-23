@@ -41,10 +41,12 @@ Singleton {
         return { "srcPath": dataOrPath };
     }
 
-    function copyImage(dataOrPath, callback, notify) {
+    function copyImage(dataOrPath, callback, notify, frame) {
         const params = payloadParams(dataOrPath);
         if (notify)
             params.notify = true;
+        if (frame)
+            params.frame = frame;
         Backend.call("export.copy", params, res => {
             if (res?.error) {
                 root.exportFailed(res.error);
@@ -56,7 +58,7 @@ Singleton {
         });
     }
 
-    function saveImage(dataOrPath, outputPath, format, callback, notify) {
+    function saveImage(dataOrPath, outputPath, format, callback, notify, frame) {
         const params = payloadParams(dataOrPath);
         if (outputPath)
             params.outputPath = outputPath;
@@ -64,12 +66,26 @@ Singleton {
             params.format = format;
         if (notify)
             params.notify = true;
+        if (frame)
+            params.frame = frame;
         Backend.call("export.save", params, res => {
             if (res?.error) {
                 root.exportFailed(res.error);
             } else {
                 root.exportSucceeded("save", res?.path || "");
             }
+            if (callback)
+                callback(res);
+        });
+    }
+
+    function compositeImage(dataOrPath, frame, callback) {
+        const params = payloadParams(dataOrPath);
+        if (frame)
+            params.frame = frame;
+        Backend.call("export.composite", params, res => {
+            if (res?.error)
+                root.exportFailed(res.error);
             if (callback)
                 callback(res);
         });

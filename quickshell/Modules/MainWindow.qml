@@ -120,7 +120,7 @@ FloatingWindow {
             editorState.effectiveBackgroundMode = "gradient";
     }
 
-    function withCompositeFile(onReady, onError, ext) {
+    function withCompositeFile(onReady, onError, ext, includeFrame) {
         if (!CaptureService.hasImage) {
             if (onError)
                 onError();
@@ -134,7 +134,7 @@ FloatingWindow {
                 return;
             }
             onReady(srcPath);
-        }, ext);
+        }, ext, includeFrame);
     }
 
     function viewportCenterFocusPoint() {
@@ -148,7 +148,8 @@ FloatingWindow {
     function copyComposite() {
         const shouldClose = Boolean(ConfigService.config.closeOnCopy);
         const notify = shouldClose && Boolean(ConfigService.pref("exportToast", true));
-        // Export uncompressed BMP so Canvas.save() returns in milliseconds before hiding the window; Go transcodes to PNG.
+        const frame = editorCanvas.frameParams();
+        // Export cropped BMP without frame so Canvas.save() returns fast; Go composites frame/shadow in parallel and encodes PNG once.
         withCompositeFile(srcPath => {
             if (shouldClose)
                 window.visible = false;
@@ -163,14 +164,15 @@ FloatingWindow {
                     window.closeOrHide();
                 else
                     showToast(I18n.tr("Copied to clipboard"), "check_circle");
-            }, notify);
-        }, null, ".bmp");
+            }, notify, frame);
+        }, null, ".bmp", false);
     }
 
     function saveComposite() {
         const shouldClose = Boolean(ConfigService.config.closeOnSave);
         const notify = shouldClose && Boolean(ConfigService.pref("exportToast", true));
-        // Export uncompressed BMP so Canvas.save() returns in milliseconds before hiding the window; Go transcodes to PNG.
+        const frame = editorCanvas.frameParams();
+        // Export cropped BMP without frame so Canvas.save() returns fast; Go composites frame/shadow in parallel and encodes once.
         withCompositeFile(srcPath => {
             if (shouldClose)
                 window.visible = false;
@@ -185,12 +187,13 @@ FloatingWindow {
                     window.closeOrHide();
                 else
                     showToast(I18n.tr("Saved: ") + (res.path || ""), "check_circle");
-            }, notify);
-        }, null, ".bmp");
+            }, notify, frame);
+        }, null, ".bmp", false);
     }
 
     function pinComposite() {
-        withCompositeFile(srcPath => {
+        const frame = editorCanvas.frameParams();
+        const openPin = srcPath => {
             if (!pinComponent)
                 pinComponent = Qt.createComponent(Qt.resolvedUrl("Floating/PinWindow.qml"));
             if (!pinComponent || pinComponent.status === Component.Error) {
@@ -238,7 +241,18 @@ FloatingWindow {
                 };
                 pinComponent.statusChanged.connect(onStatus);
             }
-        });
+        };
+        if (frame) {
+            withCompositeFile(srcPath => {
+                CaptureService.compositeImage(srcPath, frame, res => {
+                    if (!res || res.error || !res.path)
+                        return;
+                    openPin(res.path);
+                });
+            }, null, ".bmp", false);
+        } else {
+            withCompositeFile(openPin, null, ".png", false);
+        }
     }
 
     function executeOCR() {
