@@ -80,7 +80,6 @@ Item {
     readonly property real pad: root.editorState.effectiveBackgroundMode !== "none"
         ? Math.round(root.editorState.backgroundPadding * root._frameScale)
         : 0
-    readonly property real innerRadius: root.effectiveRadius * root.displayScale
     readonly property real fitInnerRadius: root.effectiveRadius * root.fitScale
     readonly property real totalW: root.cropW + root.pad * 2
     readonly property real totalH: root.cropH + root.pad * 2
@@ -892,11 +891,12 @@ Item {
                         hideSource: false
                         sourceItem: canvasViewport
                         sourceRect: {
-                            const srcW = zoomPreview.width / magnifierItem.loupeZoom;
-                            const srcH = zoomPreview.height / magnifierItem.loupeZoom;
+                            const effZoom = magnifierItem.loupeZoom * Math.max(0.01, root.editorState.zoomScale);
+                            const srcW = zoomPreview.width / effZoom;
+                            const srcH = zoomPreview.height / effZoom;
                             return Qt.rect(
-                                root.editorState.cursorX * root.displayScale - srcW / 2,
-                                root.editorState.cursorY * root.displayScale - srcH / 2,
+                                root.editorState.cursorX * root.fitScale - srcW / 2,
+                                root.editorState.cursorY * root.fitScale - srcH / 2,
                                 srcW,
                                 srcH
                             );
