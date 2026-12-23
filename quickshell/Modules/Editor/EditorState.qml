@@ -105,7 +105,7 @@ Item {
 
     readonly property real activeIntensity: {
         const t = effectiveTool;
-        if (selectedStroke && currentTool === "select") {
+        if ((pastePreviewActive && copiedStroke) || (selectedStroke && currentTool === "select")) {
             const cfg = Constants.getIntensityConfig(t);
             return Number(state[cfg.prop]) * cfg.scale;
         }
@@ -116,7 +116,7 @@ Item {
     }
 
     onEffectiveToolChanged: {
-        if (selectedStroke && currentTool === "select")
+        if ((pastePreviewActive && copiedStroke) || (selectedStroke && currentTool === "select"))
             return;
         const t = effectiveTool;
         const remembered = toolIntensities[t];
@@ -236,7 +236,10 @@ Item {
     onCurrentColorChanged: {
         const col = currentColor.toString();
         let changed = false;
-        if (selectedStroke && currentTool === "select") {
+        if (pastePreviewActive && copiedStroke) {
+            copiedStroke.color = col;
+            changed = true;
+        } else if (selectedStroke && currentTool === "select") {
             if (selectedStroke.color !== col)
                 pushUndoSnapshot();
             selectedStroke.color = col;
@@ -290,7 +293,9 @@ Item {
     }
 
     function updateToolStrokeState(tool, updater) {
-        if (selectedStroke && selectedStroke.tool === tool) {
+        if (pastePreviewActive && copiedStroke && copiedStroke.tool === tool) {
+            updater(copiedStroke);
+        } else if (selectedStroke && selectedStroke.tool === tool) {
             pushUndoSnapshot();
             updater(selectedStroke);
             replaceStroke(selectedStroke);
@@ -1050,7 +1055,9 @@ Item {
         if (strokeField) {
             if (editingStroke && isTyping && editingStroke.tool === "text")
                 editingStroke[strokeField] = next;
-            if (selectedStroke && currentTool === "select" && selectedStroke.tool === "text") {
+            if (pastePreviewActive && copiedStroke && copiedStroke.tool === "text") {
+                copiedStroke[strokeField] = next;
+            } else if (selectedStroke && currentTool === "select" && selectedStroke.tool === "text") {
                 pushUndoSnapshot();
                 selectedStroke[strokeField] = next;
             }
@@ -1069,25 +1076,28 @@ Item {
         const cfg = Constants.getIntensityConfig(t);
         let clamped = Constants.clampIntensity(t, val);
         state[cfg.prop] = clamped / cfg.scale;
-        if (!(selectedStroke && currentTool === "select")) {
+        const target = (pastePreviewActive && copiedStroke)
+            ? copiedStroke
+            : ((selectedStroke && currentTool === "select") ? selectedStroke : null);
+        if (!target) {
             const nextMap = Object.assign({}, toolIntensities);
             nextMap[t] = clamped;
             toolIntensities = nextMap;
         }
         const strokeArg = (t === "callout" || cfg.scale === 1) ? clamped : (clamped / cfg.scale);
 
-        if (selectedStroke && currentTool === "select") {
-            selectedStroke.width = scaledWidth(strokeArg, t);
-            if (t === "callout" && selectedStroke.points && selectedStroke.points.length === 4) {
-                const srcP0 = selectedStroke.points[0];
-                const srcP1 = selectedStroke.points[1];
-                const dstP0 = selectedStroke.points[2];
+        if (target) {
+            target.width = scaledWidth(strokeArg, t);
+            if (t === "callout" && target.points && target.points.length === 4) {
+                const srcP0 = target.points[0];
+                const srcP1 = target.points[1];
+                const dstP0 = target.points[2];
                 const zoom = clamped / 100.0;
                 const srcW = Math.abs(srcP1.x - srcP0.x);
                 const srcH = Math.abs(srcP1.y - srcP0.y);
-                const pts = selectedStroke.points.slice();
+                const pts = target.points.slice();
                 pts[3] = Qt.point(dstP0.x + srcW * zoom, dstP0.y + srcH * zoom);
-                selectedStroke.points = pts;
+                target.points = pts;
             }
         }
         if (currentStroke)

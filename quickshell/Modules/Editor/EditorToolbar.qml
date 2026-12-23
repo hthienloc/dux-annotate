@@ -337,7 +337,9 @@ Item {
                     onSliderValueChanged: val => {
                         const bw = Math.round(val);
                         root.editorState.calloutBorderWidth = bw;
-                        const sel = root.editorState.selectedStroke;
+                        const sel = (root.editorState.pastePreviewActive && root.editorState.copiedStroke)
+                            ? root.editorState.copiedStroke
+                            : root.editorState.selectedStroke;
                         if (sel && sel.tool === "callout") {
                             sel.borderWidth = bw;
                             root.editorState.requestAnnotationPaintAll();
@@ -348,7 +350,9 @@ Item {
                         target: calloutBorderSlider
                         property: "value"
                         value: {
-                            const sel = root.editorState.selectedStroke;
+                            const sel = (root.editorState.pastePreviewActive && root.editorState.copiedStroke)
+                                ? root.editorState.copiedStroke
+                                : root.editorState.selectedStroke;
                             return (sel && sel.tool === "callout" && sel.borderWidth !== undefined)
                                 ? Math.round(sel.borderWidth)
                                 : Math.round(root.editorState.calloutBorderWidth);
