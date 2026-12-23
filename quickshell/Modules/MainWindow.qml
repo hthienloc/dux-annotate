@@ -735,23 +735,47 @@ FloatingWindow {
                 }
             }
 
-            DButton {
+            Item {
                 anchors.verticalCenter: parent.verticalCenter
-                buttonHeight: Style.buttonHeightXS
-                variant: "tonal"
+                width: zoomButton.width
+                height: zoomButton.height
                 visible: CaptureService.hasImage
-                minimumWidth: zoomText.reservedWidth + Style.spacingM * 2
-                tooltipText: I18n.tr("Reset Zoom (Ctrl+0)")
-                onClicked: editorState.resetZoom()
 
-                NumericText {
-                    id: zoomText
-                    anchors.centerIn: parent
-                    text: Math.round(editorState.zoomScale * 100) + "%"
-                    reserveText: "999%"
-                    font.pixelSize: Style.fontSizeSmall
-                    font.weight: Style.fontWeightMedium
-                    color: parent.contentColor
+                DButton {
+                    id: zoomButton
+                    buttonHeight: Style.buttonHeightXS
+                    variant: "tonal"
+                    minimumWidth: zoomText.reservedWidth + Style.spacingM * 2
+                    tooltipText: I18n.tr("Reset Zoom (Ctrl+0) · Scroll to Zoom")
+                    onClicked: editorState.resetZoom()
+
+                    NumericText {
+                        id: zoomText
+                        anchors.centerIn: parent
+                        text: Math.round(editorState.zoomScale * 100) + "%"
+                        reserveText: "999%"
+                        font.pixelSize: Style.fontSizeSmall
+                        font.weight: Style.fontWeightMedium
+                        color: parent.contentColor
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    z: 10
+                    acceptedButtons: Qt.NoButton
+                    hoverEnabled: false
+                    cursorShape: Qt.PointingHandCursor
+                    onWheel: wheel => {
+                        const steps = wheel.angleDelta.y !== 0
+                            ? wheel.angleDelta.y / 120
+                            : (wheel.pixelDelta.y / 40);
+                        if (steps === 0)
+                            return;
+                        const factor = (wheel.modifiers & Qt.ShiftModifier) ? 1.05 : 1.15;
+                        editorState.zoomToPoint(editorState.zoomScale * Math.pow(factor, steps), window.viewportCenterFocusPoint());
+                        wheel.accepted = true;
+                    }
                 }
             }
         }
