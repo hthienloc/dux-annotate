@@ -541,15 +541,15 @@ Item {
                 ctx.save();
                 ctx.translate(pad, pad);
 
-                if (root.editorState.currentTool === "crop" && (root.editorState.hasSelection || root.editorState.scanMode !== "")) {
-                    // drawSelectionOverlay reads ocrRect in OCR/QR scan mode and rect in crop mode.
+                if (root.editorState.currentTool === "crop" && root.editorState.scanMode !== "") {
+                    // Native CropOverlay handles interactive crop mode; handlesCanvas only paints OCR/QR scan selection.
                     DrawingRenderer.drawSelectionOverlay(ctx, {
                         "rect": root.editorState.cropRect,
                         "ocrRect": root.editorState.cropRect,
                         "scale": root.canvasScale,
                         "canvasWidth": Math.round(root.cropW * root.canvasScale),
                         "canvasHeight": Math.round(root.cropH * root.canvasScale),
-                        "isOcrMode": root.editorState.scanMode !== ""
+                        "isOcrMode": true
                     }, Style);
                 }
 
@@ -586,6 +586,18 @@ Item {
 
                 ctx.restore();
             }
+        }
+
+        // Native Scene Graph crop overlay: updates at full monitor refresh rate with zero Canvas repaints.
+        CropOverlay {
+            x: canvasViewport.x
+            y: canvasViewport.y
+            width: canvasViewport.width
+            height: canvasViewport.height
+            z: 20
+            cropRect: root.editorState.cropRect
+            displayScale: root.displayScale
+            active: root.editorState.currentTool === "crop" && root.editorState.scanMode === "" && root.editorState.hasSelection
         }
 
         // Unclipped hit area matching handlesCanvas so handles outside the image remain interactive.

@@ -216,16 +216,19 @@ MouseArea {
     function handleCropMove(origX, origY, keepSquare) {
         const ox = Helpers.clamp(origX, 0, window.screenshotWidth);
         const oy = Helpers.clamp(origY, 0, window.screenshotHeight);
+        const isScan = window.scanMode !== "";
         const nextHoveredHandle = window.getHoveredHandle(ox, oy);
         if (hoveredHandle !== nextHoveredHandle) {
             hoveredHandle = nextHoveredHandle;
-            drawingCanvas.requestPaint();
+            if (isScan)
+                requestOverlayOnlyPaint();
         }
         if (window.activeHandle === "new") {
             const ar = keepSquare ? 1.0 : (window.parseCropAspectRatio ? window.parseCropAspectRatio() : 0);
             const r = CropMath.computeDragCropRect(window.selectStart, ox, oy, ar, window.screenshotWidth, window.screenshotHeight);
             window.cropRect = Qt.rect(r.x, r.y, r.width, r.height);
-            drawingCanvas.requestPaint();
+            if (isScan)
+                requestOverlayOnlyPaint();
             return;
         }
 
@@ -235,19 +238,22 @@ MouseArea {
             const newX = Math.max(0, Math.min(cropMoveOrigin.x + dx, window.screenshotWidth - cropMoveOrigin.width));
             const newY = Math.max(0, Math.min(cropMoveOrigin.y + dy, window.screenshotHeight - cropMoveOrigin.height));
             window.cropRect = Qt.rect(newX, newY, cropMoveOrigin.width, cropMoveOrigin.height);
-            drawingCanvas.requestPaint();
+            if (isScan)
+                requestOverlayOnlyPaint();
             return;
         }
 
         if (["tl", "tr", "bl", "br"].indexOf(window.activeHandle) !== -1) {
             window.cropRect = window.resizeCropFromCorner(window.activeHandle, ox, oy, cropResizeOrigin, cropResizeOffset, keepSquare);
-            drawingCanvas.requestPaint();
+            if (isScan)
+                requestOverlayOnlyPaint();
             return;
         }
 
         if (["tc", "bc", "lc", "rc"].indexOf(window.activeHandle) !== -1) {
             window.cropRect = window.resizeCropFromEdge(window.activeHandle, ox, oy, cropResizeOrigin, cropResizeOffset, keepSquare);
-            drawingCanvas.requestPaint();
+            if (isScan)
+                requestOverlayOnlyPaint();
         }
     }
 
