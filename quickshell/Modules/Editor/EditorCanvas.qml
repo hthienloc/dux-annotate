@@ -442,7 +442,7 @@ Item {
                 y: 0
                 width: Math.max(1, Math.round(root.cropW * root.canvasScale))
                 height: Math.max(1, Math.round(root.cropH * root.canvasScale))
-                renderTarget: Canvas.Image
+                renderTarget: Canvas.FramebufferObject
                 renderStrategy: Canvas.Immediate
                 transform: Scale {
                     xScale: root.editorState.zoomScale
@@ -488,7 +488,7 @@ Item {
                 y: 0
                 width: Math.max(1, Math.round(root.cropW * root.canvasScale))
                 height: Math.max(1, Math.round(root.cropH * root.canvasScale))
-                renderTarget: Canvas.Image
+                renderTarget: Canvas.FramebufferObject
                 renderStrategy: Canvas.Immediate
                 transform: Scale {
                     xScale: root.editorState.zoomScale
@@ -508,20 +508,11 @@ Item {
                     ctx.translate(-root.viewCropX, -root.viewCropY);
 
                     const renderConfig = root.buildRenderConfig(overlayCanvas);
-                    const sel = root.editorState.selectedStroke;
-                    if (drawMouseArea.isDraggingSelectedStroke && Helpers.isOverlaySafe(sel))
-                        DrawingRenderer.drawStroke(ctx, sel, Helpers, Qt, Style, renderConfig);
-
                     const cur = root.editorState.currentStroke;
                     if (Helpers.isOverlaySafe(cur))
                         DrawingRenderer.drawStroke(ctx, cur, Helpers, Qt, Style, renderConfig);
 
-                    const pastePreview = root.editorState.pastePreviewActive ? root.editorState.getPastePreviewStroke() : null;
-                    if (Helpers.isOverlaySafe(pastePreview))
-                        DrawingRenderer.drawStroke(ctx, pastePreview, Helpers, Qt, Style, renderConfig);
-
                     ctx.restore();
-                    handlesCanvas.requestPaint();
                 }
             }
         }
@@ -535,7 +526,7 @@ Item {
             width: Math.max(1, Math.round((root.cropW + (pad * 2) / root.canvasScale) * root.canvasScale))
             height: Math.max(1, Math.round((root.cropH + (pad * 2) / root.canvasScale) * root.canvasScale))
             z: 20
-            renderTarget: Canvas.Image
+            renderTarget: Canvas.FramebufferObject
             renderStrategy: Canvas.Immediate
             transform: Scale {
                 xScale: root.editorState.zoomScale
@@ -567,12 +558,27 @@ Item {
                     ctx.translate(-root.viewCropX, -root.viewCropY);
 
                     const sel = root.editorState.selectedStroke;
+                    const pastePreview = root.editorState.pastePreviewActive ? root.editorState.getPastePreviewStroke() : null;
+                    const liveStroke = Helpers.isOverlaySafe(pastePreview)
+                        ? pastePreview
+                        : (drawMouseArea.isDraggingSelectedStroke && Helpers.isOverlaySafe(sel) ? sel : null);
+                    if (liveStroke) {
+                        ctx.save();
+                        ctx.beginPath();
+                        if (root.effectiveRadius > 0)
+                            ctx.roundedRect(root.viewCropX, root.viewCropY, root.cropW, root.cropH, root.effectiveRadius, root.effectiveRadius);
+                        else
+                            ctx.rect(root.viewCropX, root.viewCropY, root.cropW, root.cropH);
+                        ctx.clip();
+                        const renderConfig = root.buildRenderConfig(handlesCanvas);
+                        DrawingRenderer.drawStroke(ctx, liveStroke, Helpers, Qt, Style, renderConfig);
+                        ctx.restore();
+                    }
                     if (drawMouseArea.hoveredStrokeIdx >= 0 && drawMouseArea.hoveredStrokeIdx < root.editorState.strokes.length) {
                         const hovered = root.editorState.strokes[drawMouseArea.hoveredStrokeIdx];
                         if (hovered && hovered !== sel)
                             DrawingRenderer.drawHoverOutline(ctx, hovered, Style, Helpers, root.displayScale);
                     }
-                    const pastePreview = root.editorState.pastePreviewActive ? root.editorState.getPastePreviewStroke() : null;
                     const handleStroke = pastePreview || sel;
                     if (handleStroke)
                         DrawingRenderer.drawSelectionHandles(ctx, handleStroke, Style, Qt, Helpers, root.displayScale);
@@ -594,6 +600,7 @@ Item {
             window: root.editorState
             drawingCanvas: drawingCanvas
             overlayCanvas: overlayCanvas
+            handlesCanvas: handlesCanvas
             radialMenu: radialMenu
             toolOptions: toolOptionsPopover
 

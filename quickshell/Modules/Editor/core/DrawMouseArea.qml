@@ -13,6 +13,7 @@ MouseArea {
     required property var window
     required property var drawingCanvas
     property var overlayCanvas: null
+    property var handlesCanvas: null
     property real hitPad: 0
     required property var radialMenu
     required property var toolOptions
@@ -27,13 +28,19 @@ MouseArea {
     }
 
     function requestOverlayOnlyPaint() {
-        if (overlayCanvas)
+        if (handlesCanvas)
+            handlesCanvas.requestPaint();
+        else if (overlayCanvas)
             overlayCanvas.requestPaint();
         else if (drawingCanvas)
             drawingCanvas.requestPaint();
     }
 
     function requestLivePaint(stroke) {
+        if ((isDraggingSelectedStroke || window.pastePreviewActive) && Helpers.isOverlaySafe(stroke) && handlesCanvas) {
+            handlesCanvas.requestPaint();
+            return;
+        }
         if (overlayCanvas)
             overlayCanvas.requestPaint();
         if ((!Helpers.isOverlaySafe(stroke) || !overlayCanvas) && drawingCanvas)
