@@ -838,14 +838,20 @@ Item {
             readonly property string toolName: root.editorState.effectiveTool
             readonly property var toolMeta: Constants.getToolMeta(toolName)
             readonly property bool isPixelate: toolName === "pixelate"
-            readonly property bool alwaysShowStamp: root.editorState.currentTool === "stamp"
+            readonly property bool supportsRing: isPixelate || (toolMeta && toolMeta.previewType === "thickness")
+            readonly property bool alwaysShowCursor: supportsRing
                 && drawMouseArea.containsMouse
+                && !root.editorState.currentStroke
                 && !drawMouseArea.isDraggingStampLeader
                 && !drawMouseArea.isDraggingSelectedStroke
                 && !root.editorState.isTyping
                 && !root.editorState.pastePreviewActive
                 && root.editorState.scanMode === ""
-            readonly property bool showRing: alwaysShowStamp || (root.editorState.showSizePreview && root.editorState.showSizeRing && (isPixelate || (toolMeta && toolMeta.previewType === "thickness")))
+                && root.editorState.currentTool !== "select"
+                && root.editorState.currentTool !== "crop"
+                && root.editorState.currentTool !== "colorpicker"
+                && root.editorState.currentTool !== "pan"
+            readonly property bool showRing: alwaysShowCursor || (root.editorState.showSizePreview && root.editorState.showSizeRing && supportsRing)
             readonly property real previewPx: {
                 if (!showRing)
                     return 0;
@@ -861,8 +867,8 @@ Item {
             z: 34
             width: previewPx
             height: previewPx
-            x: canvasViewport.x + (alwaysShowStamp ? root.editorState.cursorX * root.displayScale : root.editorState.previewX) - width / 2
-            y: canvasViewport.y + (alwaysShowStamp ? root.editorState.cursorY * root.displayScale : root.editorState.previewY) - height / 2
+            x: canvasViewport.x + (alwaysShowCursor ? root.editorState.cursorX * root.displayScale : root.editorState.previewX) - width / 2
+            y: canvasViewport.y + (alwaysShowCursor ? root.editorState.cursorY * root.displayScale : root.editorState.previewY) - height / 2
             radius: isPixelate ? 2 : width / 2
             color: toolName === "eraser" || isPixelate
                 ? Style.withAlpha(Style.primary, 0.16)
