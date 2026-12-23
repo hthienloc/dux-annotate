@@ -18,6 +18,7 @@ MouseArea {
     required property var toolOptions
 
     property bool isDraggingSelectedStroke: false
+    property bool isDraggingStampLeader: false
     property string hoveredHandle: "none"
     property int hoveredStrokeIdx: -1
     onHoveredStrokeIdxChanged: {
@@ -441,6 +442,7 @@ MouseArea {
                 const dist = Helpers.distance(p0, absPt);
                 if (dist > Constants.textBubbleDragThreshold / window.editScale) {
                     window.currentStroke.hasLeaderLine = true;
+                    isDraggingStampLeader = true;
                     const finalPt = shiftHeld ? snapPointToAngle(absPt, p0) : absPt;
                     if (window.currentStroke.points.length > 1)
                         window.currentStroke.points[1] = finalPt;
@@ -448,6 +450,7 @@ MouseArea {
                         window.currentStroke.points.push(finalPt);
                 } else {
                     window.currentStroke.hasLeaderLine = false;
+                    isDraggingStampLeader = false;
                     if (window.currentStroke.points.length > 1)
                         window.currentStroke.points = [p0];
                 }
@@ -845,6 +848,7 @@ MouseArea {
         window.showSizePreview = false;
         window.showSizeRing = false;
         shiftLockAxis = "none";
+        isDraggingStampLeader = false;
         if (window.modalFocusScope)
             window.modalFocusScope.forceActiveFocus();
 
@@ -923,6 +927,7 @@ MouseArea {
 
     onReleased: mouse => {
         shiftLockAxis = "none";
+        isDraggingStampLeader = false;
         if (radialMenu && radialMenu.visibleState) {
             radialMenu.confirmAndClose(true);
             return;
@@ -960,6 +965,7 @@ MouseArea {
         isDraggingSelectedStroke = false;
         shiftLockAxis = "none";
         panStartedInPress = false;
+        isDraggingStampLeader = false;
         _selectUndoPending = false;
         window.lastPanMouse = Qt.point(0, 0);
     }
@@ -1031,6 +1037,7 @@ MouseArea {
         function onCurrentToolChanged() {
             penSmoothX = 0;
             penSmoothY = 0;
+            isDraggingStampLeader = false;
             updateSelectHover(window.cursorX * window.editScale, window.cursorY * window.editScale);
         }
     }

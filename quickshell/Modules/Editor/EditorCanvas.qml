@@ -720,6 +720,8 @@ Item {
             readonly property bool isPixelate: toolName === "pixelate"
             readonly property bool alwaysShowStamp: root.editorState.currentTool === "stamp"
                 && drawMouseArea.containsMouse
+                && !drawMouseArea.isDraggingStampLeader
+                && !drawMouseArea.isDraggingSelectedStroke
                 && !root.editorState.isTyping
                 && !root.editorState.pastePreviewActive
                 && root.editorState.scanMode === ""
