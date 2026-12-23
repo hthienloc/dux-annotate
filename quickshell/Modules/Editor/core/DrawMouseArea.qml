@@ -14,6 +14,7 @@ MouseArea {
     required property var drawingCanvas
     property var overlayCanvas: null
     property var handlesCanvas: null
+    property var editorCanvas: null
     property real hitPad: 0
     required property var radialMenu
     required property var toolOptions
@@ -37,6 +38,14 @@ MouseArea {
     }
 
     function requestLivePaint(stroke) {
+        if (stroke && stroke.tool === "spotlight" && editorCanvas) {
+            editorCanvas._liveSpotlightRev += 1;
+            if (editorCanvas.useLiveSpotlightOverlay) {
+                if ((isDraggingSelectedStroke || window.pastePreviewActive) && handlesCanvas)
+                    handlesCanvas.requestPaint();
+                return;
+            }
+        }
         if ((isDraggingSelectedStroke || window.pastePreviewActive) && Helpers.isOverlaySafe(stroke) && handlesCanvas) {
             handlesCanvas.requestPaint();
             return;
@@ -402,7 +411,9 @@ MouseArea {
         }
 
         if (isDragging) {
-            if (!isDraggingSelectedStroke && Helpers.isOverlaySafe(window.selectedStroke)) {
+            const canDragLive = Helpers.isOverlaySafe(window.selectedStroke)
+                || (window.selectedStroke && window.selectedStroke.tool === "spotlight");
+            if (!isDraggingSelectedStroke && canDragLive) {
                 isDraggingSelectedStroke = true;
                 drawingCanvas.requestPaint();
             }

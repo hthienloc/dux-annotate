@@ -193,6 +193,48 @@ Item {
         });
     }
 
+    property int _liveSpotlightRev: 0
+
+    readonly property var _activePastePreview: (root.editorState.pastePreviewActive && root.editorState.copiedStroke && root.editorState.copiedStroke.tool === "spotlight")
+        ? root.editorState.getPastePreviewStroke()
+        : null
+
+    readonly property var activeSpotlightStroke: {
+        if (root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight")
+            return root.editorState.currentStroke;
+        if (root._activePastePreview)
+            return root._activePastePreview;
+        if (drawMouseArea.isDraggingSelectedStroke && root.editorState.selectedStroke && root.editorState.selectedStroke.tool === "spotlight")
+            return root.editorState.selectedStroke;
+        return null;
+    }
+
+    readonly property bool useLiveSpotlightOverlay: {
+        const _rev = root._liveSpotlightRev;
+        if (_rev < 0 || !activeSpotlightStroke || !activeSpotlightStroke.points || activeSpotlightStroke.points.length < 2)
+            return false;
+        return true;
+    }
+
+    // Rebuilds only when spotlight count/identity changes; delegates react to _liveSpotlightRev in place.
+    readonly property var liveSpotlights: {
+        const out = [];
+        const list = root.editorState.strokes;
+        for (let i = 0; i < list.length; i++) {
+            const s = list[i];
+            if (s && s.tool === "spotlight")
+                out.push(s);
+        }
+        const cur = root.editorState.currentStroke;
+        if (cur && cur.tool === "spotlight")
+            out.push(cur);
+        if (root.editorState.pastePreviewActive && root.editorState.copiedStroke && root.editorState.copiedStroke.tool === "spotlight")
+            out.push("__pastePreview__");
+        return out;
+    }
+
+    onUseLiveSpotlightOverlayChanged: drawingCanvas.requestPaint()
+
     function drawAnnotations(ctx, renderConfig, skipEditing) {
         if (!root.editorState.showAnnotations)
             return;
@@ -224,7 +266,7 @@ Item {
             spotlights.push(cur);
         if (bakePaste && pastePreview.tool === "spotlight")
             spotlights.push(pastePreview);
-        if (spotlights.length > 0)
+        if (spotlights.length > 0 && !(skipEditing && root.useLiveSpotlightOverlay))
             DrawingRenderer.drawSpotlightOverlay(ctx, spotlights, root.buildSpotlightConfig());
 
         for (let i = 0; i < strokes.length; i++) {
@@ -482,7 +524,54 @@ Item {
                         root.drawWatermarkOverlay(ctx);
                         ctx.restore();
                     }
-                    handlesCanvas.requestPaint();
+                    if (!(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight"))
+                        handlesCanvas.requestPaint();
+                }
+            }
+
+            // Native GPU MultiEffect spotlight overlay: supports 1..N overlapping spotlights with zero Canvas repaints.
+            Item {
+                id: liveSpotlightMask
+                anchors.fill: parent
+                visible: false
+                layer.enabled: root.useLiveSpotlightOverlay && root.editorState.showAnnotations && root.liveSpotlights.length > 0
+                layer.smooth: true
+
+                Repeater {
+                    model: root.liveSpotlights
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property var strokeObj: {
+                            const _rev = root._liveSpotlightRev;
+                            if (_rev < 0)
+                                return null;
+                            return modelData === "__pastePreview__" ? root._activePastePreview : modelData;
+                        }
+                        readonly property bool valid: Boolean(strokeObj && strokeObj.points && strokeObj.points.length >= 2)
+                        readonly property var p0: valid ? strokeObj.points[0] : null
+                        readonly property var p1: valid ? strokeObj.points[strokeObj.points.length - 1] : null
+                        visible: valid
+                        x: valid ? (Math.min(p0.x, p1.x) - root.viewCropX) * root.displayScale : 0
+                        y: valid ? (Math.min(p0.y, p1.y) - root.viewCropY) * root.displayScale : 0
+                        width: valid ? Math.abs(p1.x - p0.x) * root.displayScale : 0
+                        height: valid ? Math.abs(p1.y - p0.y) * root.displayScale : 0
+                        radius: Math.min(Style.cornerRadius * root.displayScale, Math.min(width, height) / 2)
+                        color: "#ffffff"
+                    }
+                }
+            }
+
+            Rectangle {
+                id: liveSpotlightOverlay
+                anchors.fill: parent
+                z: 1
+                visible: root.useLiveSpotlightOverlay && root.editorState.showAnnotations && root.liveSpotlights.length > 0
+                color: Qt.rgba(0, 0, 0, Math.max(0, Math.min(1, root.editorState.spotlightIntensity / 100.0)))
+                layer.enabled: visible
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskInverted: true
+                    maskSource: liveSpotlightMask
                 }
             }
 
@@ -492,6 +581,7 @@ Item {
                 id: overlayCanvas
                 x: 0
                 y: 0
+                z: 2
                 width: Math.max(1, Math.round(root.cropW * root.canvasScale))
                 height: Math.max(1, Math.round(root.cropH * root.canvasScale))
                 renderTarget: Canvas.FramebufferObject
@@ -608,6 +698,7 @@ Item {
             drawingCanvas: drawingCanvas
             overlayCanvas: overlayCanvas
             handlesCanvas: handlesCanvas
+            editorCanvas: root
             radialMenu: radialMenu
             toolOptions: toolOptionsPopover
 
