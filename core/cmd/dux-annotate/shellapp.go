@@ -3,16 +3,16 @@ package main
 import (
 	"context"
 
-	"github.com/duxlabs-dev/dux-app-starter/core/internal/backend"
-	"github.com/duxlabs-dev/dux-app-starter/core/internal/qtruntimeembed"
-	"github.com/duxlabs-dev/dux-app-starter/core/internal/shellembed"
 	"github.com/duxlabs-dev/dux-go/shellapp"
+	"github.com/hthienloc/dux-annotate/core/internal/backend"
+	"github.com/hthienloc/dux-annotate/core/internal/qtruntimeembed"
+	"github.com/hthienloc/dux-annotate/core/internal/shellembed"
 )
 
 const (
-	appID     = "myapp"
-	envPrefix = "MYAPP"
-	desktopID = "com.example.myapp"
+	appID     = "dux-annotate"
+	envPrefix = "DUX_ANNOTATE"
+	desktopID = "org.duxlabs.annotate"
 )
 
 var shellApp = shellapp.New(shellapp.Config{

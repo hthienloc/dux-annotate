@@ -2,7 +2,7 @@
 //@ pragma Env QSG_RENDER_LOOP=threaded
 //@ pragma Env QT_QUICK_CONTROLS_STYLE=Material
 //@ pragma UseQApplication
-//@ pragma AppId com.example.myapp
+//@ pragma AppId org.duxlabs.annotate
 //@ pragma RenderControl
 //@ pragma DiskCache
 
@@ -11,21 +11,83 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import qs.DCommon.Common as DC
 import qs.Modules
 import qs.Services
 
 ShellRoot {
     id: root
 
-    readonly property string appId: "com.example.myapp"
+    readonly property string appId: "org.duxlabs.annotate"
+    property var pinComponent: null
+    property var pinnedWindows: []
 
     readonly property var ownToplevel: ToplevelManager.toplevels.values.find(toplevel => toplevel.appId === appId) ?? null
+
+    function hideWindow() {
+        windowLoader.active = false;
+    }
+
+    function toggleWindow() {
+        if (windowLoader.active && windowLoader.item && windowLoader.item.visible)
+            hideWindow();
+        else
+            showWindow();
+    }
+
+    function openFloatingPin(path) {
+        if (!path)
+            return;
+        if (!pinComponent)
+            pinComponent = Qt.createComponent(Qt.resolvedUrl("Modules/Floating/PinWindow.qml"));
+        if (!pinComponent || pinComponent.status === Component.Error)
+            return;
+        const fileUrl = FilesService.toFileUri(path);
+        const spawn = () => {
+            const win = pinComponent.createObject(null, {
+                "imageSource": fileUrl,
+                "pinIndex": root.pinnedWindows.length
+            });
+            if (!win)
+                return;
+            root.pinnedWindows = root.pinnedWindows.concat([win]);
+            let cleaned = false;
+            const cleanup = () => {
+                if (cleaned)
+                    return;
+                cleaned = true;
+                root.pinnedWindows = root.pinnedWindows.filter(w => w !== win);
+                win.destroy();
+            };
+            win.closeRequested.connect(cleanup);
+            win.editRequested.connect(() => {
+                CaptureService.openFile(path);
+                cleanup();
+            });
+        };
+        if (pinComponent.status === Component.Ready) {
+            spawn();
+        } else {
+            const onStatus = () => {
+                if (pinComponent.status === Component.Ready) {
+                    pinComponent.statusChanged.disconnect(onStatus);
+                    spawn();
+                } else if (pinComponent.status === Component.Error) {
+                    pinComponent.statusChanged.disconnect(onStatus);
+                }
+            };
+            pinComponent.statusChanged.connect(onStatus);
+        }
+    }
 
     function showWindow() {
         if (!windowLoader.active) {
             windowLoader.active = true;
             return;
         }
+        const win = windowLoader.item as MainWindow;
+        if (win && !win.visible)
+            win.visible = true;
         if (!ownToplevel)
             return;
         if (ownToplevel.minimized)
@@ -33,19 +95,42 @@ ShellRoot {
         ownToplevel.activate();
     }
 
-    Component.onCompleted: Quickshell.watchFiles = Quickshell.env("MYAPP_DISABLE_HOT_RELOAD") !== "1"
+    Component.onCompleted: {
+        Quickshell.watchFiles = Quickshell.env("DUX_ANNOTATE_DISABLE_HOT_RELOAD") !== "1";
+        DC.Style.theme = ThemeService;
+        DC.Style.settings = ThemeService.styleSettings;
+        DC.Host.files = FilesService;
+    }
 
     Connections {
         target: Backend
         function onShowRequested() {
             root.showWindow();
         }
+        function onHideRequested() {
+            root.hideWindow();
+        }
+        function onToggleRequested() {
+            root.toggleWindow();
+        }
+        function onPinOpenRequested(path) {
+            root.openFloatingPin(path);
+        }
+    }
+
+    Connections {
+        target: CaptureService
+        function onImageOpened(path, w, h) {
+            root.showWindow();
+        }
     }
 
     LazyLoader {
         id: windowLoader
-        active: Quickshell.env("MYAPP_START_HIDDEN") !== "1"
+        active: Quickshell.env("DUX_ANNOTATE_START_HIDDEN") !== "1"
 
-        MainWindow {}
+        MainWindow {
+            onHideRequested: windowLoader.active = false
+        }
     }
 }

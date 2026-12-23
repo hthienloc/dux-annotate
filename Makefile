@@ -1,5 +1,5 @@
-BINARY_NAME=myapp
-DESKTOP_ID=com.example.myapp
+BINARY_NAME=dux-annotate
+DESKTOP_ID=org.duxlabs.annotate
 CORE_DIR=core
 BUILD_DIR=$(CORE_DIR)/bin
 SHELL_DIR=quickshell

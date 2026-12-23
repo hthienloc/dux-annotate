@@ -15,7 +15,7 @@ var ipcCmd = &cobra.Command{
 	Short: "Send an IPC request to the running " + appID,
 	Long: `Send an IPC request to the running ` + appID + ` and print the result as JSON.
 
-  ` + appID + ` ipc counter.add amount=5
+  ` + appID + ` ipc config.set closeOnCopy=true
 
 Params are key=value. Values that parse as JSON are sent typed, anything else as a string.`,
 	Args:                  cobra.MinimumNArgs(1),
@@ -69,7 +69,7 @@ func parseParams(args []string) (map[string]any, error) {
 	params := make(map[string]any, len(args))
 	for _, arg := range args {
 		key, raw, ok := strings.Cut(arg, "=")
-		if !ok {
+		if !ok || key == "" {
 			return nil, fmt.Errorf("expected key=value, got %q", arg)
 		}
 		var value any

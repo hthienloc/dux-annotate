@@ -1,4 +1,4 @@
-BINARY_NAME=myapp
+BINARY_NAME=dux-annotate
 SOURCE_DIR=cmd/$(BINARY_NAME)
 BUILD_DIR=bin
 SHELL_SRC=../quickshell
@@ -51,7 +51,17 @@ sync-shell:
 	@test -f $(SHELL_SRC)/DCommon/Widgets/DIcon.qml || { echo "DCommon missing: run git submodule update --init"; exit 1; }
 	@rm -rf $(EMBED_DIR)
 	@mkdir -p $(EMBED_DIR)
-	@tar -C $(SHELL_SRC) --exclude=.qmlls.ini -chf - . | tar -C $(EMBED_DIR) -xf -
+	@tar -C $(SHELL_SRC) \
+		--exclude=.qmlls.ini \
+		--exclude=DCommon/Session \
+		--exclude=DCommon/translations \
+		--exclude=DCommon/assets/fonts/nerd-fonts \
+		--exclude=DCommon/assets/fonts/dm-serif-display \
+		--exclude=DCommon/assets/fonts/gochi-hand \
+		--exclude=DCommon/assets/fonts/notable \
+		--exclude=DCommon/Widgets/Apache-2.0.txt \
+		--exclude=DCommon/Widgets/README.md \
+		-chf - . | tar -C $(EMBED_DIR) -xf -
 	@cd $(EMBED_DIR) && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16 > .dankrev
 
 build: sync-shell $(QTRUNTIME_DEP)

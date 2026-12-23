@@ -1,0 +1,195 @@
+package backend
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/duxlabs-dev/dux-go/atomicfile"
+	"github.com/duxlabs-dev/dux-go/ipc"
+	"github.com/duxlabs-dev/dux-go/paths"
+)
+
+// Config holds persisted backend settings and UI-owned preferences.
+type Config struct {
+	SaveDir          string `json:"saveDir"`
+	DefaultFormat    string `json:"defaultFormat"`
+	JpegQuality      int    `json:"jpegQuality"`
+	WebpQuality      int    `json:"webpQuality"`
+	CopyOnSave       bool   `json:"copyOnSave"`
+	CloseOnSave      bool   `json:"closeOnSave"`
+	CloseOnCopy      bool   `json:"closeOnCopy"`
+	OcrLang          string `json:"ocrLang"`
+	FilenameTemplate string `json:"filenameTemplate"`
+	StripExif        bool   `json:"stripExif"`
+	// Prefs holds UI preferences (editor, pin, appearance, ...) keyed by name;
+	// the UI owns the schema, the backend only persists and publishes it.
+	Prefs map[string]any `json:"prefs"`
+}
+
+func defaultSaveDir() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, "Pictures", "Screenshots")
+}
+
+func defaultConfig() Config {
+	return Config{
+		SaveDir:          defaultSaveDir(),
+		DefaultFormat:    "png",
+		JpegQuality:      92,
+		WebpQuality:      80,
+		CopyOnSave:       false,
+		CloseOnSave:      true,
+		CloseOnCopy:      true,
+		OcrLang:          "eng",
+		FilenameTemplate: defaultFilenameTemplate,
+		Prefs:            map[string]any{},
+	}
+}
+
+type configStore struct {
+	mu   sync.RWMutex
+	path string
+	data Config
+}
+
+func newConfigStore() *configStore {
+	cfgDir, err := paths.New("dux-annotate").ConfigDir()
+	if err != nil {
+		cfgDir = filepath.Join(os.TempDir(), "dux-annotate")
+	}
+	s := &configStore{
+		path: filepath.Join(cfgDir, "config.json"),
+		data: defaultConfig(),
+	}
+	s.load()
+	return s
+}
+
+func (s *configStore) load() {
+	raw, err := os.ReadFile(s.path)
+	if err != nil {
+		return
+	}
+	cfg := defaultConfig()
+	if json.Unmarshal(raw, &cfg) == nil {
+		cfg.DefaultFormat = normalizeFormat(cfg.DefaultFormat)
+		if cfg.Prefs == nil {
+			cfg.Prefs = map[string]any{}
+		}
+		s.data = cfg
+	}
+}
+
+func (s *configStore) get() Config {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.data
+}
+
+func (s *configStore) update(patch map[string]any) (Config, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	curBytes, err := json.Marshal(s.data)
+	if err != nil {
+		return s.data, err
+	}
+	var merged map[string]any
+	if err := json.Unmarshal(curBytes, &merged); err != nil {
+		return s.data, err
+	}
+	for k, v := range patch {
+		if k == "prefs" {
+			if incoming, ok := v.(map[string]any); ok {
+				v = mergePrefs(merged["prefs"], incoming)
+			}
+		}
+		merged[k] = v
+	}
+	nextBytes, err := json.Marshal(merged)
+	if err != nil {
+		return s.data, err
+	}
+	next := defaultConfig()
+	if err := json.Unmarshal(nextBytes, &next); err != nil {
+		return s.data, err
+	}
+	if next.JpegQuality < 1 || next.JpegQuality > 100 {
+		return s.data, fmt.Errorf("jpegQuality must be between 1 and 100")
+	}
+	if next.WebpQuality < 1 || next.WebpQuality > 100 {
+		return s.data, fmt.Errorf("webpQuality must be between 1 and 100")
+	}
+	next.DefaultFormat = normalizeFormat(next.DefaultFormat)
+	switch next.DefaultFormat {
+	case "png", "jpg", "webp", "pdf":
+	default:
+		return s.data, fmt.Errorf("unsupported defaultFormat: %s", next.DefaultFormat)
+	}
+	if next.Prefs == nil {
+		next.Prefs = map[string]any{}
+	}
+	if err := writeJSONFile(s.path, next); err != nil {
+		return s.data, err
+	}
+	s.data = next
+	return s.data, nil
+}
+
+// normalizeFormat lowercases an image format string, strips any leading dot, and maps "jpeg" to "jpg".
+func normalizeFormat(format string) string {
+	format = strings.ToLower(strings.TrimPrefix(format, "."))
+	if format == "jpeg" {
+		return "jpg"
+	}
+	return format
+}
+
+// mergePrefs overlays incoming keys onto the stored prefs map; a nil value deletes the key.
+func mergePrefs(current any, incoming map[string]any) map[string]any {
+	out := map[string]any{}
+	if cur, ok := current.(map[string]any); ok {
+		maps.Copy(out, cur)
+	}
+	for k, v := range incoming {
+		if v == nil {
+			delete(out, k)
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// writeJSONFile marshals v as indented JSON and writes it atomically via dux-go/atomicfile.
+func writeJSONFile(path string, v any) error {
+	raw, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return atomicfile.WriteFileMkdir(path, raw, 0o644, 0o755)
+}
+
+func (b *Backend) publishConfig(cfg Config) {
+	b.bus.Publish("config", cfg)
+}
+
+func (b *Backend) handleConfigGet(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
+	w.Respond(req.ID, b.config.get())
+}
+
+func (b *Backend) handleConfigSet(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
+	cfg, err := b.config.update(req.Params)
+	if err != nil {
+		w.RespondError(req.ID, err.Error())
+		return
+	}
+	b.publishConfig(cfg)
+	w.Respond(req.ID, cfg)
+}

@@ -1,0 +1,190 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import qs.DCommon.Common
+import qs.DCommon.Widgets
+import qs.Services
+
+SettingsPage {
+    id: root
+
+    title: I18n.tr("Backdrop & Canvas")
+    subtitle: I18n.tr("Default frame padding, radius, shadow, gradient angle, and guides")
+
+    SettingsCard {
+        leadsPage: true
+        title: I18n.tr("Preview")
+
+        SettingsRow {
+            title: ""
+            description: ""
+            paddingV: Style.spacingM
+
+            body: Rectangle {
+                id: backdropPreviewBox
+                readonly property string mode: ConfigService.pref("defaultBackdropMode", "gradient")
+                readonly property real padPx: Math.round(ConfigService.pref("defaultBackdropPadding", 40) * 0.35)
+                readonly property real radPx: Math.round(ConfigService.pref("defaultBackdropRadius", 12) * 0.6)
+                readonly property real shadowPct: Math.max(0, Math.min(1, ConfigService.pref("defaultBackdropShadow", 35) / 100.0))
+
+                width: parent.width
+                height: 150
+                radius: Style.cornerRadiusL
+                color: mode === "solid" ? Style.primaryContainer : "transparent"
+                clip: true
+
+                gradient: mode === "gradient" ? backdropGrad : null
+                Gradient {
+                    id: backdropGrad
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: Style.primary }
+                    GradientStop { position: 1.0; color: Style.tertiary }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: Math.min(44, backdropPreviewBox.padPx)
+                    radius: backdropPreviewBox.radPx
+                    color: Style.surfaceContainerHigh
+                    border.width: Style.layerOutlineWidth
+                    border.color: Style.withAlpha(Style.outline, 0.35)
+
+                    ElevationShadow {
+                        anchors.fill: parent
+                        z: -1
+                        visible: backdropPreviewBox.shadowPct > 0
+                        level: Math.max(1, Math.round(backdropPreviewBox.shadowPct * 5))
+                        targetColor: parent.color
+                        targetRadius: parent.radius
+                    }
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: Style.spacingS
+
+                        DIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: "image"
+                            size: Style.iconSize
+                            color: Style.onSurfaceVariant
+                        }
+
+                        StyledText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: I18n.tr("Sample Screenshot")
+                            font.pixelSize: Style.fontSizeSmall
+                            color: Style.onSurfaceVariant
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    SettingsCard {
+        title: I18n.tr("Frame & Backdrop")
+
+        SettingsButtonGroupRow {
+            title: I18n.tr("Default Backdrop Mode")
+            keywords: "backdrop frame gradient wallpaper none solid"
+            searchQuery: root.searchQuery
+            modified: ConfigService.isPrefModified("defaultBackdropMode", "gradient")
+            onResetRequested: ConfigService.resetPref("defaultBackdropMode")
+            values: ["solid", "gradient"]
+            fallbackValue: "gradient"
+            model: [I18n.tr("Solid"), I18n.tr("Gradient")]
+            value: ConfigService.pref("defaultBackdropMode", "gradient")
+            onValueSelected: val => ConfigService.setPref("defaultBackdropMode", val)
+        }
+
+        SettingsSliderRow {
+            title: I18n.tr("Backdrop Padding")
+            keywords: "backdrop frame padding margin"
+            searchQuery: root.searchQuery
+            modified: ConfigService.isPrefModified("defaultBackdropPadding", 40)
+            onResetRequested: ConfigService.resetPref("defaultBackdropPadding")
+            value: ConfigService.pref("defaultBackdropPadding", 40)
+            minimum: 0
+            maximum: 150
+            step: 5
+            unit: "px"
+            onSliderValueChanged: val => ConfigService.setPref("defaultBackdropPadding", Math.round(val))
+        }
+
+        SettingsSliderRow {
+            title: I18n.tr("Backdrop Corner Radius")
+            keywords: "backdrop frame corner radius round"
+            searchQuery: root.searchQuery
+            modified: ConfigService.isPrefModified("defaultBackdropRadius", 12)
+            onResetRequested: ConfigService.resetPref("defaultBackdropRadius")
+            value: ConfigService.pref("defaultBackdropRadius", 12)
+            minimum: 0
+            maximum: 60
+            step: 2
+            unit: "px"
+            onSliderValueChanged: val => ConfigService.setPref("defaultBackdropRadius", Math.round(val))
+        }
+
+        SettingsSliderRow {
+            title: I18n.tr("Backdrop Shadow Strength")
+            keywords: "backdrop shadow strength elevation"
+            searchQuery: root.searchQuery
+            modified: ConfigService.isPrefModified("defaultBackdropShadow", 35)
+            onResetRequested: ConfigService.resetPref("defaultBackdropShadow")
+            value: ConfigService.pref("defaultBackdropShadow", 35)
+            minimum: 0
+            maximum: 100
+            step: 5
+            unit: "%"
+            onSliderValueChanged: val => ConfigService.setPref("defaultBackdropShadow", Math.round(val))
+        }
+
+        SettingsSliderRow {
+            title: I18n.tr("Gradient Angle")
+            keywords: "backdrop gradient angle degrees"
+            searchQuery: root.searchQuery
+            modified: ConfigService.isPrefModified("defaultBackdropAngle", 45)
+            onResetRequested: ConfigService.resetPref("defaultBackdropAngle")
+            value: ConfigService.pref("defaultBackdropAngle", 45)
+            minimum: 0
+            maximum: 360
+            step: 15
+            unit: "°"
+            onSliderValueChanged: val => ConfigService.setPref("defaultBackdropAngle", Math.round(val))
+        }
+
+        SettingsToggleRow {
+            title: I18n.tr("Auto-Apply Backdrop")
+            keywords: "backdrop auto apply padding radius shadow"
+            searchQuery: root.searchQuery
+            modified: ConfigService.isPrefModified("autoApplyBackdrop", false)
+            onResetRequested: ConfigService.resetPref("autoApplyBackdrop")
+            checked: ConfigService.pref("autoApplyBackdrop", false)
+            onToggled: val => ConfigService.setPref("autoApplyBackdrop", val)
+        }
+    }
+
+    SettingsCard {
+        title: I18n.tr("Guides & Border")
+
+        SettingsToggleRow {
+            title: I18n.tr("Show Pixel Grid on Zoom")
+            keywords: "pixel grid guides zoom canvas"
+            searchQuery: root.searchQuery
+            modified: ConfigService.isPrefModified("showPixelGrid", false)
+            onResetRequested: ConfigService.resetPref("showPixelGrid")
+            checked: ConfigService.pref("showPixelGrid", false)
+            onToggled: val => ConfigService.setPref("showPixelGrid", val)
+        }
+
+        SettingsToggleRow {
+            title: I18n.tr("Show Canvas Border")
+            keywords: "canvas border outline frame"
+            searchQuery: root.searchQuery
+            modified: ConfigService.isPrefModified("showCanvasBorder", true)
+            onResetRequested: ConfigService.resetPref("showCanvasBorder")
+            checked: ConfigService.pref("showCanvasBorder", true)
+            onToggled: val => ConfigService.setPref("showCanvasBorder", val)
+        }
+    }
+}

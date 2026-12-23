@@ -3,9 +3,9 @@ package main
 import (
 	"os"
 
-	"github.com/duxlabs-dev/dux-app-starter/core/internal/qtruntimeembed"
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/duxlabs-dev/dux-go/qtruntime"
+	"github.com/hthienloc/dux-annotate/core/internal/qtruntimeembed"
 )
 
 var (

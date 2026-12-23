@@ -1,0 +1,774 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Effects
+import Quickshell
+import Quickshell.Wayland
+import qs.DCommon.Common
+import qs.DCommon.Widgets
+import qs.Services
+
+PanelWindow {
+    id: pinWindow
+
+    property string imageSource: ""
+    property real imageOpacity: ConfigService.pref("pinOpacity", 100) / 100.0
+    property bool alwaysOnTop: ConfigService.pref("pinAlwaysOnTop", true)
+    property int pinIndex: 0
+    property bool isMinimized: false
+    property bool isScaling: false
+    property bool imageLoaded: false
+    property bool dndArmed: false
+    property bool isExternalDragging: false
+    property point pressPos: Qt.point(0, 0)
+    property string portalKey: ""
+    property bool portalReady: false
+    property bool portalActive: false
+    property int dndGeneration: 0
+
+    readonly property int dragThreshold: 6
+    readonly property int dragPreviewMaxSize: 256
+    readonly property string fileUri: {
+        if (!imageSource)
+            return "";
+        if (imageSource.startsWith("file://") || imageSource.startsWith("/"))
+            return FilesService.toFileUri(imageSource);
+        return "";
+    }
+    readonly property string localFilePath: {
+        if (!imageSource)
+            return "";
+        if (!imageSource.startsWith("file://"))
+            return imageSource.startsWith("/") ? imageSource : "";
+        const raw = imageSource.slice(7);
+        try {
+            return decodeURIComponent(raw);
+        } catch (e) {
+            return raw;
+        }
+    }
+
+    property real targetWidth: 400
+    property real targetHeight: 300
+    property real xPos: 24
+    property real yPos: 24
+    property string dockedEdge: "" // "" | "left" | "right" | "top" | "bottom"
+    property real preDockX: 24
+    property real preDockY: 24
+
+    readonly property int minimizedSize: 48
+    readonly property int edgePushOffThreshold: 48
+    readonly property int edgePillLong: 88
+    readonly property int edgePillShort: 28
+    readonly property int resizeMin: 140
+    readonly property int resizeMax: 1200
+    readonly property bool isEdgeDocked: isMinimized && dockedEdge !== ""
+    // Live progressive feedback (0..1) as the dragged window pushes past a screen edge toward collapse.
+    readonly property real edgePressure: {
+        if (!dragArea.drag.active || isMinimized || dndArmed || isExternalDragging)
+            return 0;
+        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
+        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const overshoot = Math.max(
+            0,
+            -xPos,
+            (xPos + targetWidth) - sw,
+            -yPos,
+            (yPos + targetHeight) - sh
+        );
+        return Math.min(1, overshoot / Math.max(1, edgePushOffThreshold));
+    }
+    readonly property string approachingEdge: {
+        if (edgePressure <= 0)
+            return "";
+        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
+        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const dLeft = -xPos;
+        const dRight = (xPos + targetWidth) - sw;
+        const dTop = -yPos;
+        const dBottom = (yPos + targetHeight) - sh;
+        const best = Math.max(dLeft, dRight, dTop, dBottom);
+        if (best === dLeft) return "left";
+        if (best === dRight) return "right";
+        if (best === dTop) return "top";
+        return "bottom";
+    }
+    readonly property int borderSize: isMinimized ? 0 : Math.max(0, Number(ConfigService.pref("pinBorderWidth", 2)))
+    readonly property color configuredBorderColor: {
+        const key = String(ConfigService.pref("pinBorderColor", "outlineVariant"));
+        if (key === "primary")
+            return Style.primary;
+        if (key === "surfaceContainerHighest")
+            return Style.surfaceContainerHighest;
+        if (key === "transparent")
+            return "transparent";
+        return Style.outlineVariant;
+    }
+
+    signal closeRequested
+    signal editRequested
+
+    color: ConfigService.pref("pinTransparentBg", true) ? "transparent" : Style.surface
+    visible: imageLoaded
+    WlrLayershell.namespace: "dux-annotate-pin"
+    WlrLayershell.layer: alwaysOnTop ? WlrLayer.Top : WlrLayer.Bottom
+    // Overlay without reserving screen space or stealing keyboard focus from the active window.
+    WlrLayershell.exclusiveZone: -1
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    anchors {
+        left: true
+        top: true
+    }
+
+    margins {
+        left: Math.round(xPos)
+        top: Math.round(yPos)
+    }
+
+    implicitWidth: isEdgeDocked ? ((dockedEdge === "left" || dockedEdge === "right") ? edgePillShort : edgePillLong) : (isMinimized ? minimizedSize : Math.round(targetWidth))
+    implicitHeight: isEdgeDocked ? ((dockedEdge === "left" || dockedEdge === "right") ? edgePillLong : edgePillShort) : (isMinimized ? minimizedSize : Math.round(targetHeight))
+
+    Behavior on targetWidth {
+        enabled: pinWindow.isScaling && !Style.reduceMotion
+        NumberAnimation {
+            duration: Style.expressiveDurations.expressiveFastEffects
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    Behavior on targetHeight {
+        enabled: pinWindow.isScaling && !Style.reduceMotion
+        NumberAnimation {
+            duration: Style.expressiveDurations.expressiveFastEffects
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    Behavior on xPos {
+        enabled: pinWindow.isScaling && !Style.reduceMotion
+        NumberAnimation {
+            duration: Style.expressiveDurations.expressiveFastEffects
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    Behavior on yPos {
+        enabled: pinWindow.isScaling && !Style.reduceMotion
+        NumberAnimation {
+            duration: Style.expressiveDurations.expressiveFastEffects
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    function updateSize() {
+        if (img.implicitWidth <= 0 || img.implicitHeight <= 0)
+            return;
+        const maxInitial = Math.max(resizeMin, Number(ConfigService.pref("pinInitialWidth", 400)));
+        const maxH = Math.max(0, Math.round(Number(ConfigService.pref("pinMaxHeight", 0))));
+        const ratio = img.implicitWidth / img.implicitHeight;
+        let w = Math.min(img.implicitWidth, maxInitial);
+        let h = w / ratio;
+        const heightCap = maxH > 0 ? Math.min(maxInitial, maxH) : maxInitial;
+        if (h > heightCap) {
+            h = heightCap;
+            w = h * ratio;
+        }
+        w = Math.max(resizeMin, Math.round(w));
+        h = Math.max(80, Math.round(w / ratio));
+        targetWidth = w + borderSize * 2;
+        targetHeight = h + borderSize * 2;
+        updateInitialPosition();
+    }
+
+    function updateInitialPosition() {
+        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
+        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const pos = ConfigService.pref("pinSpawnPosition", "top-right");
+        const margin = Math.max(0, Number(ConfigService.pref("pinEdgeSpacing", 8)));
+        const step = ConfigService.pref("pinAutoTile", false) ? (pinIndex % 8) * 28 : 0;
+
+        const isLeft = pos === "top-left" || pos === "left" || pos === "bottom-left";
+        const isTop = pos === "top-left" || pos === "top" || pos === "top-right";
+        const isCenterX = pos === "top" || pos === "center" || pos === "bottom";
+        const isCenterY = pos === "left" || pos === "center" || pos === "right";
+
+        if (isLeft)
+            xPos = margin + step;
+        else if (isCenterX)
+            xPos = Math.round((sw - targetWidth) / 2) + (pos === "center" ? step : 0);
+        else
+            xPos = sw - targetWidth - margin - step;
+
+        if (isTop)
+            yPos = margin + step;
+        else if (isCenterY)
+            yPos = Math.round((sh - targetHeight) / 2) + (pos === "center" ? step : 0);
+        else
+            yPos = sh - targetHeight - margin - step;
+
+        xPos = Math.max(0, Math.min(Math.max(0, sw - targetWidth), Math.round(xPos)));
+        yPos = Math.max(0, Math.min(Math.max(0, sh - targetHeight), Math.round(yPos)));
+    }
+
+    function edgeAtPosition(px, py) {
+        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
+        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const t = edgePushOffThreshold;
+        if (px < -t)
+            return "left";
+        if (px + targetWidth > sw + t)
+            return "right";
+        if (py < -t)
+            return "top";
+        if (py + targetHeight > sh + t)
+            return "bottom";
+        return "";
+    }
+
+    function dockToEdge(edge) {
+        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
+        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const cx = xPos + targetWidth / 2;
+        const cy = yPos + targetHeight / 2;
+        const margin = Math.max(8, Number(ConfigService.pref("pinEdgeSpacing", 8)));
+
+        preDockX = Math.max(margin, Math.min(Math.max(margin, sw - targetWidth - margin), Math.round(xPos)));
+        preDockY = Math.max(margin, Math.min(Math.max(margin, sh - targetHeight - margin), Math.round(yPos)));
+        dockedEdge = edge;
+        isMinimized = true;
+
+        if (edge === "left") {
+            xPos = 0;
+            yPos = Math.max(margin, Math.min(sh - edgePillLong - margin, Math.round(cy - edgePillLong / 2)));
+        } else if (edge === "right") {
+            xPos = sw - edgePillShort;
+            yPos = Math.max(margin, Math.min(sh - edgePillLong - margin, Math.round(cy - edgePillLong / 2)));
+        } else if (edge === "top") {
+            xPos = Math.max(margin, Math.min(sw - edgePillLong - margin, Math.round(cx - edgePillLong / 2)));
+            yPos = 0;
+        } else {
+            xPos = Math.max(margin, Math.min(sw - edgePillLong - margin, Math.round(cx - edgePillLong / 2)));
+            yPos = sh - edgePillShort;
+        }
+        dragTarget.x = xPos;
+        dragTarget.y = yPos;
+    }
+
+    function checkEdgeDockOnRelease() {
+        if (isMinimized || isExternalDragging)
+            return;
+        const edge = edgeAtPosition(xPos, yPos);
+        if (edge)
+            dockToEdge(edge);
+    }
+
+    function expandFromEdgeDock() {
+        dockedEdge = "";
+        isMinimized = false;
+        xPos = preDockX;
+        yPos = preDockY;
+    }
+
+    function closeAnimated() {
+        if (opacityToClose.running)
+            return;
+        stopPortalTransfer(false);
+        opacityToClose.start();
+    }
+
+    // Registers the file with the Wayland portal for cross-sandbox DnD; dndGeneration drops stale replies.
+    function startPortalTransfer() {
+        const gen = ++dndGeneration;
+        portalKey = "";
+        portalReady = false;
+        if (!localFilePath) {
+            portalReady = true;
+            return;
+        }
+        portalActive = true;
+        Backend.call("export.startPortalTransfer", { path: localFilePath }, res => {
+            if (gen !== pinWindow.dndGeneration)
+                return;
+            pinWindow.portalKey = (res && !res.error && res.key) ? res.key : "";
+            pinWindow.portalReady = true;
+        });
+    }
+
+    function stopPortalTransfer(delayed) {
+        if (!delayed) {
+            ++dndGeneration;
+            portalKey = "";
+            portalReady = false;
+        }
+        if (!portalActive && !delayed)
+            return;
+        portalActive = false;
+        Backend.call("export.stopPortalTransfer", { delayed: Boolean(delayed) }, null);
+    }
+
+    Component.onDestruction: {
+        holdDndTimer.stop();
+        scaleTimer.stop();
+        if (portalActive)
+            stopPortalTransfer(false);
+    }
+
+    function resetDragState(stopPortalDelayed) {
+        pinWindow.isExternalDragging = false;
+        pinWindow.dndArmed = false;
+        dndDummy.x = 0;
+        dndDummy.y = 0;
+        if (stopPortalDelayed !== null)
+            pinWindow.stopPortalTransfer(stopPortalDelayed);
+    }
+
+    Timer {
+        id: scaleTimer
+        interval: 180
+        repeat: false
+        onTriggered: pinWindow.isScaling = false
+    }
+
+    Timer {
+        id: holdDndTimer
+        interval: 350
+        repeat: false
+        onTriggered: {
+            if ((dragArea.pressedButtons & Qt.LeftButton) && !dragArea.drag.active && !pinWindow.isMinimized && pinWindow.fileUri)
+                pinWindow.dndArmed = true;
+        }
+    }
+
+    Timer {
+        id: autoMinimizeTimer
+        interval: Math.max(500, Number(ConfigService.pref("pinMinimizeDelay", 3000)))
+        repeat: false
+        // Use HoverHandlers so hovering the floating controls pill does not trigger auto-minimize.
+        running: ConfigService.pref("pinAutoMinimize", false) && pinWindow.imageLoaded && !pinWindow.isMinimized && !windowHover.hovered && !controlsHover.hovered && !pinWindow.dndArmed && !pinWindow.isExternalDragging
+        onTriggered: pinWindow.isMinimized = true
+    }
+
+    Item {
+        id: dragTarget
+
+        onXChanged: {
+            if (!dragArea.drag.active || pinWindow.isEdgeDocked)
+                return;
+            pinWindow.xPos = Math.round(x);
+            if (!pinWindow.isMinimized && !pinWindow.dndArmed && !pinWindow.isExternalDragging) {
+                const edge = pinWindow.edgeAtPosition(pinWindow.xPos, pinWindow.yPos);
+                if (edge)
+                    pinWindow.dockToEdge(edge);
+            }
+        }
+        onYChanged: {
+            if (!dragArea.drag.active || pinWindow.isEdgeDocked)
+                return;
+            pinWindow.yPos = Math.round(y);
+            if (!pinWindow.isMinimized && !pinWindow.dndArmed && !pinWindow.isExternalDragging) {
+                const edge = pinWindow.edgeAtPosition(pinWindow.xPos, pinWindow.yPos);
+                if (edge)
+                    pinWindow.dockToEdge(edge);
+            }
+        }
+    }
+
+    HoverHandler {
+        id: windowHover
+    }
+
+    StyledRect {
+        id: container
+        anchors.fill: parent
+        radius: pinWindow.isMinimized ? pinWindow.minimizedSize / 2 : Style.cornerRadiusL
+        color: pinWindow.isMinimized ? Style.primary : Style.surfaceContainer
+        border.width: pinWindow.isMinimized ? 0 : ((pinWindow.dndArmed || pinWindow.isExternalDragging) ? 2 : pinWindow.borderSize + Math.round(pinWindow.edgePressure * 2))
+        border.color: (pinWindow.dndArmed || pinWindow.isExternalDragging || windowHover.hovered || pinWindow.edgePressure > 0.05) ? Style.primary : pinWindow.configuredBorderColor
+        clip: true
+        antialiasing: true
+        scale: pinWindow.isMinimized ? 1.0 : (1.0 - pinWindow.edgePressure * 0.14)
+        opacity: pinWindow.imageLoaded ? (pinWindow.isMinimized ? 0.72 : (1.0 - pinWindow.edgePressure * 0.25)) : 0
+
+        Behavior on scale {
+            enabled: !Style.reduceMotion
+            NumberAnimation {
+                duration: Style.expressiveDurations.expressiveFastEffects
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Behavior on radius {
+            enabled: !Style.reduceMotion
+            NumberAnimation {
+                duration: Style.expressiveDurations.expressiveEffects
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Behavior on opacity {
+            enabled: !Style.reduceMotion
+            NumberAnimation {
+                duration: Style.expressiveDurations.expressiveFastEffects
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        SequentialAnimation {
+            id: opacityToClose
+            NumberAnimation {
+                target: container
+                property: "opacity"
+                to: 0
+                duration: Style.reduceMotion ? 0 : Style.expressiveDurations.expressiveFastEffects
+                easing.type: Easing.OutCubic
+            }
+            ScriptAction {
+                script: pinWindow.closeRequested()
+            }
+        }
+
+        Image {
+            id: img
+            anchors.fill: parent
+            anchors.margins: pinWindow.borderSize
+            source: pinWindow.imageSource
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+            mipmap: true
+            antialiasing: true
+            opacity: (!pinWindow.isMinimized && pinWindow.imageLoaded) ? pinWindow.imageOpacity : 0
+            visible: opacity > 0
+
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: imgMask
+            }
+
+            onStatusChanged: {
+                if (status === Image.Ready) {
+                    pinWindow.updateSize();
+                    pinWindow.imageLoaded = true;
+                } else if (status === Image.Error) {
+                    pinWindow.closeRequested();
+                }
+            }
+        }
+
+        Rectangle {
+            id: imgMask
+            anchors.fill: img
+            radius: Math.max(0, container.radius - pinWindow.borderSize)
+            visible: false
+            antialiasing: true
+            layer.enabled: true
+        }
+
+        // Progressive collapse indicator shown while pushing past a screen edge.
+        Rectangle {
+            anchors.fill: parent
+            radius: container.radius
+            color: Style.primary
+            opacity: pinWindow.edgePressure * 0.32
+            visible: pinWindow.edgePressure > 0.02
+            z: 5
+        }
+
+        StyledRect {
+            anchors.centerIn: parent
+            width: 44
+            height: 44
+            radius: Style.cornerRadiusFull
+            color: Style.primary
+            opacity: Math.min(1, pinWindow.edgePressure * 1.15)
+            scale: 0.65 + pinWindow.edgePressure * 0.35
+            visible: pinWindow.edgePressure > 0.05
+            z: 6
+
+            DIcon {
+                anchors.centerIn: parent
+                name: {
+                    if (pinWindow.approachingEdge === "left")
+                        return "chevron_right";
+                    if (pinWindow.approachingEdge === "right")
+                        return "chevron_left";
+                    if (pinWindow.approachingEdge === "top")
+                        return "keyboard_arrow_down";
+                    return "keyboard_arrow_up";
+                }
+                size: Style.iconSize
+                color: Style.onPrimary
+            }
+        }
+
+        DIcon {
+            anchors.centerIn: parent
+            name: {
+                if (!pinWindow.isEdgeDocked)
+                    return "push_pin";
+                if (pinWindow.dockedEdge === "left")
+                    return "chevron_right";
+                if (pinWindow.dockedEdge === "right")
+                    return "chevron_left";
+                if (pinWindow.dockedEdge === "top")
+                    return "keyboard_arrow_down";
+                return "keyboard_arrow_up";
+            }
+            size: pinWindow.isEdgeDocked ? 20 : 22
+            color: Style.onPrimary
+            visible: pinWindow.isMinimized
+        }
+
+        Item {
+            id: dndDummy
+            x: 0
+            y: 0
+            width: parent.width
+            height: parent.height
+            Drag.active: pinWindow.dndArmed && dragArea.drag.active && pinWindow.portalReady
+            Drag.dragType: Drag.Automatic
+            Drag.supportedActions: Qt.CopyAction
+            Drag.keys: pinWindow.portalKey ? ["text/uri-list", "application/vnd.portal.filetransfer"] : ["text/uri-list"]
+            Drag.mimeData: {
+                if (!pinWindow.fileUri)
+                    return ({});
+                const data = {
+                    "text/uri-list": pinWindow.fileUri + "\r\n",
+                    "x-special/gnome-copied-files": "copy\n" + pinWindow.fileUri + "\n"
+                };
+                if (pinWindow.portalKey)
+                    data["application/vnd.portal.filetransfer"] = pinWindow.portalKey;
+                return data;
+            }
+            Drag.imageSource: pinWindow.imageSource
+            Drag.imageSourceSize: Qt.size(
+                Math.min(pinWindow.dragPreviewMaxSize, Math.max(64, Math.round(pinWindow.targetWidth))),
+                Math.min(pinWindow.dragPreviewMaxSize, Math.max(64, Math.round(pinWindow.targetHeight)))
+            )
+            Drag.hotSpot: Qt.point(
+                Math.min(pinWindow.dragPreviewMaxSize / 2, pinWindow.pressPos.x),
+                Math.min(pinWindow.dragPreviewMaxSize / 2, pinWindow.pressPos.y)
+            )
+            Drag.onDragStarted: pinWindow.isExternalDragging = true
+            Drag.onDragFinished: pinWindow.resetDragState(true)
+        }
+
+        StyledRect {
+            id: dndBadge
+            visible: !pinWindow.isMinimized && (pinWindow.dndArmed || pinWindow.isExternalDragging)
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.margins: pinWindow.borderSize + Style.spacingXS
+            implicitWidth: dndBadgeIcon.width + Style.spacingS * 2
+            implicitHeight: dndBadgeIcon.height + Style.spacingXS * 2
+            radius: Style.cornerRadiusS
+            color: Style.primary
+            opacity: 0.92
+            z: 2
+
+            DIcon {
+                id: dndBadgeIcon
+                name: "drag_indicator"
+                anchors.centerIn: parent
+                size: Style.iconSizeSmall
+                color: Style.onPrimary
+            }
+        }
+
+        MouseArea {
+            id: dragArea
+            anchors.fill: parent
+            hoverEnabled: true
+            preventStealing: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+            cursorShape: (pinWindow.dndArmed || pinWindow.isExternalDragging)
+                ? Qt.DragCopyCursor
+                : ((dragArea.pressed && (dragArea.pressedButtons & Qt.LeftButton)) ? Qt.ClosedHandCursor : (pinWindow.isMinimized ? Qt.PointingHandCursor : Qt.SizeAllCursor))
+
+            drag.target: (pinWindow.dndArmed || pinWindow.isExternalDragging) ? dndDummy : dragTarget
+            drag.axis: Drag.XAndYAxis
+            drag.threshold: pinWindow.dragThreshold
+
+            onEntered: {
+                if (pinWindow.isMinimized && !dragArea.pressed && !dragArea.drag.active) {
+                    if (pinWindow.isEdgeDocked)
+                        pinWindow.expandFromEdgeDock();
+                    else
+                        pinWindow.isMinimized = false;
+                }
+            }
+
+            onClicked: mouse => {
+                if (mouse.button === Qt.LeftButton && pinWindow.isEdgeDocked)
+                    pinWindow.expandFromEdgeDock();
+            }
+
+            onPressed: mouse => {
+                if (mouse.button === Qt.LeftButton) {
+                    pinWindow.pressPos = Qt.point(mouse.x, mouse.y);
+                    pinWindow.dndArmed = false;
+                    dragTarget.x = pinWindow.xPos;
+                    dragTarget.y = pinWindow.yPos;
+                    if (!pinWindow.isMinimized && pinWindow.fileUri) {
+                        pinWindow.startPortalTransfer();
+                        holdDndTimer.restart();
+                    }
+                } else if (mouse.button === Qt.RightButton) {
+                    holdDndTimer.stop();
+                    pinWindow.isMinimized = !pinWindow.isMinimized;
+                } else if (mouse.button === Qt.MiddleButton) {
+                    holdDndTimer.stop();
+                    pinWindow.closeAnimated();
+                }
+            }
+
+            onPositionChanged: mouse => {
+                if (!(mouse.buttons & Qt.LeftButton))
+                    return;
+                const dist = Math.hypot(mouse.x - pinWindow.pressPos.x, mouse.y - pinWindow.pressPos.y);
+                if (!pinWindow.dndArmed && !pinWindow.isExternalDragging && holdDndTimer.running && dist > pinWindow.dragThreshold)
+                    holdDndTimer.stop();
+            }
+
+            onReleased: mouse => {
+                if (mouse.button === Qt.LeftButton) {
+                    const wasExternalDragging = pinWindow.isExternalDragging;
+                    const wasDraggingMove = dragArea.drag.active && !wasExternalDragging && !pinWindow.dndArmed;
+                    holdDndTimer.stop();
+                    pinWindow.resetDragState(wasExternalDragging ? null : false);
+                    if (wasDraggingMove)
+                        pinWindow.checkEdgeDockOnRelease();
+                }
+            }
+
+            onCanceled: {
+                const wasExternalDragging = pinWindow.isExternalDragging;
+                holdDndTimer.stop();
+                pinWindow.resetDragState(wasExternalDragging ? null : false);
+            }
+
+            onDoubleClicked: mouse => {
+                if (mouse.button === Qt.LeftButton && !pinWindow.isMinimized)
+                    pinWindow.editRequested();
+            }
+
+            onWheel: wheel => {
+                if (pinWindow.isMinimized || img.implicitWidth <= 0 || img.implicitHeight <= 0)
+                    return;
+
+                if (wheel.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)) {
+                    const delta = wheel.angleDelta.y > 0 ? 0.08 : -0.08;
+                    pinWindow.imageOpacity = Math.max(0.2, Math.min(1.0, pinWindow.imageOpacity + delta));
+                    return;
+                }
+
+                pinWindow.isScaling = true;
+                scaleTimer.restart();
+
+                const scaleFactor = Math.pow(1.1, wheel.angleDelta.y / 120.0);
+                const oldW = pinWindow.targetWidth;
+                const oldH = pinWindow.targetHeight;
+                const b = pinWindow.borderSize;
+                const ratio = img.implicitWidth / img.implicitHeight;
+                let newW = Math.round(Math.max(pinWindow.resizeMin, Math.min(pinWindow.resizeMax, oldW * scaleFactor)));
+                let contentW = Math.max(1, newW - 2 * b);
+                let newH = Math.round((contentW / ratio) + 2 * b);
+                if (newH > pinWindow.resizeMax) {
+                    newH = pinWindow.resizeMax;
+                    newW = Math.round(Math.max(pinWindow.resizeMin, ((newH - 2 * b) * ratio) + 2 * b));
+                } else if (newH < 80) {
+                    newH = 80;
+                    newW = Math.round(Math.max(pinWindow.resizeMin, Math.min(pinWindow.resizeMax, ((newH - 2 * b) * ratio) + 2 * b)));
+                }
+
+                // Keep the pin anchored toward the nearest screen edge when scaling on the right/bottom half.
+                const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
+                const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+                if (pinWindow.xPos + oldW / 2 > sw / 2)
+                    pinWindow.xPos -= (newW - oldW);
+                if (pinWindow.yPos + oldH / 2 > sh / 2)
+                    pinWindow.yPos -= (newH - oldH);
+
+                pinWindow.targetWidth = newW;
+                pinWindow.targetHeight = newH;
+            }
+        }
+
+        StyledRect {
+            id: floatingControls
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.topMargin: Style.spacingS
+            implicitWidth: controlsRow.implicitWidth + Style.spacingM
+            implicitHeight: 36
+            radius: Style.cornerRadiusFull
+            color: Style.surfaceContainerHigh
+            border.width: 1
+            border.color: Style.outlineVariant
+            opacity: (!pinWindow.isMinimized && !dragArea.drag.active && (windowHover.hovered || controlsHover.hovered)) ? 0.96 : 0
+            visible: opacity > 0
+            enabled: !dragArea.drag.active
+
+            Behavior on opacity {
+                enabled: !Style.reduceMotion
+                NumberAnimation {
+                    duration: Style.expressiveDurations.expressiveFastEffects
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            HoverHandler {
+                id: controlsHover
+            }
+
+            Row {
+                id: controlsRow
+                anchors.centerIn: parent
+                spacing: Style.spacingXXS
+
+                DIconButton {
+                    iconName: "push_pin"
+                    buttonSize: Style.buttonHeightXXS
+                    iconSize: Style.iconSizeSmall
+                    checkable: true
+                    checked: pinWindow.alwaysOnTop
+                    tooltipText: pinWindow.alwaysOnTop ? I18n.tr("Always on top") : I18n.tr("Normal layer")
+                    onClicked: pinWindow.alwaysOnTop = !pinWindow.alwaysOnTop
+                }
+
+                DIconButton {
+                    iconName: "edit"
+                    buttonSize: Style.buttonHeightXXS
+                    iconSize: Style.iconSizeSmall
+                    tooltipText: I18n.tr("Restore to Editor")
+                    onClicked: pinWindow.editRequested()
+                }
+
+                DIconButton {
+                    iconName: "content_copy"
+                    buttonSize: Style.buttonHeightXXS
+                    iconSize: Style.iconSizeSmall
+                    tooltipText: I18n.tr("Copy")
+                    onClicked: CaptureService.copyImage(pinWindow.localFilePath || pinWindow.imageSource, null, Boolean(ConfigService.pref("exportToast", true)))
+                }
+
+                DIconButton {
+                    iconName: "save"
+                    buttonSize: Style.buttonHeightXXS
+                    iconSize: Style.iconSizeSmall
+                    tooltipText: I18n.tr("Save")
+                    onClicked: CaptureService.saveImage(pinWindow.localFilePath || pinWindow.imageSource, "", ConfigService.config.defaultFormat, null, Boolean(ConfigService.pref("exportToast", true)))
+                }
+
+                DIconButton {
+                    iconName: "close"
+                    buttonSize: Style.buttonHeightXXS
+                    iconSize: Style.iconSizeSmall
+                    tooltipText: I18n.tr("Close (Middle-click)")
+                    onClicked: pinWindow.closeAnimated()
+                }
+            }
+        }
+    }
+}

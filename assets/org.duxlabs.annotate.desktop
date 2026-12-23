@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Annotate
+GenericName=Screenshot Annotator
+Comment=Annotate and mark up screenshots
+Exec=dux-annotate
+Icon=org.duxlabs.annotate
+Terminal=false
+Categories=Graphics;2DGraphics;Qt;
+StartupNotify=true
+StartupWMClass=org.duxlabs.annotate

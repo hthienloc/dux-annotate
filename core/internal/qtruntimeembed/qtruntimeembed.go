@@ -12,7 +12,7 @@ import (
 
 const (
 	libRoot  = "lib"
-	cacheDir = "myapp"
+	cacheDir = "dux-annotate"
 )
 
 func Available() bool {
