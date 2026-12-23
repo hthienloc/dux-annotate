@@ -247,20 +247,58 @@ func computeRoundedRectShadow(totalW, totalH int, pad int, cropW, cropH int, r, 
 		return &shadowBuffer{data: mask, x0: bx0, y0: by0, w: bw, h: bh, opacity: opacity}
 	}
 
+	// Exact flat-region bounds: inside [midL, midR) the rounded-rect mask is constant across X
+	// over the full ±k horizontal kernel; inside [midT, midB) it is constant across Y over ±k.
+	// This yields bit-exact results identical to running the full separable convolution.
+	midL := int(math.Ceil((cx-hx+r)-float64(bx0))) + k + 1
+	midR := int(math.Floor((cx+hx-r)-float64(bx0))) - k - 1
+	midT := int(math.Ceil((cy-hy+r)-float64(by0))) + k + 1
+	midB := int(math.Floor((cy+hy-r)-float64(by0))) - k - 1
+	hasFlatX := midL < midR && midL >= k && midR <= bw-k
+	hasFlatY := midT < midB && midT >= k && midB <= bh-k
+
+	convolveH := func(row, lx int) float32 {
+		var sum float32
+		xMin := lx - k
+		xMax := lx + k
+		for j := xMin; j <= xMax; j++ {
+			if j >= 0 && j < bw {
+				sum += mask[row+j] * kernel[j-xMin]
+			}
+		}
+		return sum
+	}
+	convolveV := func(tmp []float32, ly, lx int) float32 {
+		var sum float32
+		yMin := ly - k
+		yMax := ly + k
+		for j := yMin; j <= yMax; j++ {
+			if j >= 0 && j < bh {
+				sum += tmp[j*bw+lx] * kernel[j-yMin]
+			}
+		}
+		return sum
+	}
+
 	tmp := make([]float32, bw*bh)
 	parallelRows(bh, func(ly0, ly1 int) {
 		for ly := ly0; ly < ly1; ly++ {
 			row := ly * bw
-			for lx := 0; lx < bw; lx++ {
-				var sum float32
-				xMin := lx - k
-				xMax := lx + k
-				for j := xMin; j <= xMax; j++ {
-					if j >= 0 && j < bw {
-						sum += mask[row+j] * kernel[j-xMin]
-					}
+			if !hasFlatX {
+				for lx := 0; lx < bw; lx++ {
+					tmp[row+lx] = convolveH(row, lx)
 				}
-				tmp[row+lx] = sum
+				continue
+			}
+			for lx := 0; lx < midL; lx++ {
+				tmp[row+lx] = convolveH(row, lx)
+			}
+			flatVal := mask[row+midL]
+			for lx := midL; lx < midR; lx++ {
+				tmp[row+lx] = flatVal
+			}
+			for lx := midR; lx < bw; lx++ {
+				tmp[row+lx] = convolveH(row, lx)
 			}
 		}
 	})
@@ -269,16 +307,25 @@ func computeRoundedRectShadow(totalW, totalH int, pad int, cropW, cropH int, r, 
 	parallelRows(bh, func(ly0, ly1 int) {
 		for ly := ly0; ly < ly1; ly++ {
 			row := ly * bw
-			for lx := 0; lx < bw; lx++ {
-				var sum float32
-				yMin := ly - k
-				yMax := ly + k
-				for j := yMin; j <= yMax; j++ {
-					if j >= 0 && j < bh {
-						sum += tmp[j*bw+lx] * kernel[j-yMin]
-					}
+			if hasFlatY && ly >= midT && ly < midB {
+				copy(mask[row:row+bw], tmp[row:row+bw])
+				continue
+			}
+			if !hasFlatX {
+				for lx := 0; lx < bw; lx++ {
+					mask[row+lx] = convolveV(tmp, ly, lx)
 				}
-				mask[row+lx] = sum
+				continue
+			}
+			for lx := 0; lx < midL; lx++ {
+				mask[row+lx] = convolveV(tmp, ly, lx)
+			}
+			flatVal := convolveV(tmp, ly, midL)
+			for lx := midL; lx < midR; lx++ {
+				mask[row+lx] = flatVal
+			}
+			for lx := midR; lx < bw; lx++ {
+				mask[row+lx] = convolveV(tmp, ly, lx)
 			}
 		}
 	})
