@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Shapes
 import QtQuick.Window
 import Quickshell
 import qs.DCommon.Common
@@ -231,6 +232,99 @@ Item {
         if (root.editorState.pastePreviewActive && root.editorState.copiedStroke && root.editorState.copiedStroke.tool === "spotlight")
             out.push("__pastePreview__");
         return out;
+    }
+
+    function _roundedRectSvg(x, y, w, h, r) {
+        if (r <= 0.5)
+            return "M" + x + "," + y + "H" + (x + w) + "V" + (y + h) + "H" + x + "Z";
+        return "M" + (x + r) + "," + y
+            + "H" + (x + w - r)
+            + "A" + r + "," + r + " 0 0 1 " + (x + w) + "," + (y + r)
+            + "V" + (y + h - r)
+            + "A" + r + "," + r + " 0 0 1 " + (x + w - r) + "," + (y + h)
+            + "H" + (x + r)
+            + "A" + r + "," + r + " 0 0 1 " + x + "," + (y + h - r)
+            + "V" + (y + r)
+            + "A" + r + "," + r + " 0 0 1 " + (x + r) + "," + y + "Z";
+    }
+
+    function buildLiveSpotlightSvgPath(w, h) {
+        if (w <= 0 || h <= 0)
+            return "";
+        const list = root.liveSpotlights;
+        const rects = [];
+        for (let i = 0; i < list.length; i++) {
+            const raw = list[i] === "__pastePreview__" ? root._activePastePreview : list[i];
+            if (!raw || !raw.points || raw.points.length < 2)
+                continue;
+            const p0 = raw.points[0];
+            const p1 = raw.points[raw.points.length - 1];
+            const rx = (Math.min(p0.x, p1.x) - root.viewCropX) * root.displayScale;
+            const ry = (Math.min(p0.y, p1.y) - root.viewCropY) * root.displayScale;
+            const rw = Math.abs(p1.x - p0.x) * root.displayScale;
+            const rh = Math.abs(p1.y - p0.y) * root.displayScale;
+            if (rw > 0 && rh > 0)
+                rects.push({ x: rx, y: ry, w: rw, h: rh });
+        }
+        if (rects.length === 0)
+            return "";
+
+        // Outer full-viewport rectangle (matches OddEvenFill cutout).
+        let d = "M0,0H" + w + "V" + h + "H0Z";
+
+        // Fast path: check if any two spotlight rects overlap.
+        let overlaps = false;
+        for (let i = 0; i < rects.length && !overlaps; i++) {
+            for (let j = i + 1; j < rects.length; j++) {
+                const a = rects[i], b = rects[j];
+                if (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y) {
+                    overlaps = true;
+                    break;
+                }
+            }
+        }
+        if (!overlaps) {
+            for (let i = 0; i < rects.length; i++) {
+                const rc = rects[i];
+                const rr = Math.min(Style.cornerRadius * root.displayScale, Math.min(rc.w, rc.h) / 2);
+                d += root._roundedRectSvg(rc.x, rc.y, rc.w, rc.h, rr);
+            }
+            return d;
+        }
+
+        // Overlapping spotlights: merge into disjoint horizontal strips so OddEvenFill never re-darkens intersections.
+        const ys = [];
+        for (let i = 0; i < rects.length; i++) {
+            ys.push(rects[i].y, rects[i].y + rects[i].h);
+        }
+        ys.sort((a, b) => a - b);
+        for (let i = 0; i < ys.length - 1; i++) {
+            const y0 = ys[i], y1 = ys[i + 1];
+            if (y1 - y0 <= 0.01)
+                continue;
+            const intervals = [];
+            for (let j = 0; j < rects.length; j++) {
+                const rc = rects[j];
+                if (rc.y <= y0 + 0.01 && rc.y + rc.h >= y1 - 0.01)
+                    intervals.push([rc.x, rc.x + rc.w]);
+            }
+            if (intervals.length === 0)
+                continue;
+            intervals.sort((a, b) => a[0] - b[0]);
+            let curL = intervals[0][0], curR = intervals[0][1];
+            for (let j = 1; j < intervals.length; j++) {
+                if (intervals[j][0] <= curR + 0.01) {
+                    if (intervals[j][1] > curR)
+                        curR = intervals[j][1];
+                } else {
+                    d += "M" + curL + "," + y0 + "H" + curR + "V" + y1 + "H" + curL + "Z";
+                    curL = intervals[j][0];
+                    curR = intervals[j][1];
+                }
+            }
+            d += "M" + curL + "," + y0 + "H" + curR + "V" + y1 + "H" + curL + "Z";
+        }
+        return d;
     }
 
     onUseLiveSpotlightOverlayChanged: drawingCanvas.requestPaint()
@@ -529,49 +623,27 @@ Item {
                 }
             }
 
-            // Native GPU MultiEffect spotlight overlay: supports 1..N overlapping spotlights with zero Canvas repaints.
-            Item {
-                id: liveSpotlightMask
-                anchors.fill: parent
-                visible: false
-                layer.enabled: root.useLiveSpotlightOverlay && root.editorState.showAnnotations && root.liveSpotlights.length > 0
-                layer.smooth: true
-
-                Repeater {
-                    model: root.liveSpotlights
-                    delegate: Rectangle {
-                        required property var modelData
-                        readonly property var strokeObj: {
-                            const _rev = root._liveSpotlightRev;
-                            if (_rev < 0)
-                                return null;
-                            return modelData === "__pastePreview__" ? root._activePastePreview : modelData;
-                        }
-                        readonly property bool valid: Boolean(strokeObj && strokeObj.points && strokeObj.points.length >= 2)
-                        readonly property var p0: valid ? strokeObj.points[0] : null
-                        readonly property var p1: valid ? strokeObj.points[strokeObj.points.length - 1] : null
-                        visible: valid
-                        x: valid ? (Math.min(p0.x, p1.x) - root.viewCropX) * root.displayScale : 0
-                        y: valid ? (Math.min(p0.y, p1.y) - root.viewCropY) * root.displayScale : 0
-                        width: valid ? Math.abs(p1.x - p0.x) * root.displayScale : 0
-                        height: valid ? Math.abs(p1.y - p0.y) * root.displayScale : 0
-                        radius: Math.min(Style.cornerRadius * root.displayScale, Math.min(width, height) / 2)
-                        color: "#ffffff"
-                    }
-                }
-            }
-
-            Rectangle {
+            // Native GPU Shape spotlight overlay: deterministic OddEvenFill cutout for 1..N overlapping spotlights.
+            Shape {
                 id: liveSpotlightOverlay
                 anchors.fill: parent
                 z: 1
                 visible: root.useLiveSpotlightOverlay && root.editorState.showAnnotations && root.liveSpotlights.length > 0
-                color: Qt.rgba(0, 0, 0, Math.max(0, Math.min(1, root.editorState.spotlightIntensity / 100.0)))
-                layer.enabled: visible
-                layer.effect: MultiEffect {
-                    maskEnabled: true
-                    maskInverted: true
-                    maskSource: liveSpotlightMask
+                opacity: Math.max(0, Math.min(1, root.editorState.spotlightIntensity / 100.0))
+
+                ShapePath {
+                    fillRule: ShapePath.OddEvenFill
+                    fillColor: "#000000"
+                    strokeColor: "transparent"
+                    strokeWidth: 0
+                    PathSvg {
+                        path: {
+                            const _rev = root._liveSpotlightRev;
+                            if (_rev < 0 || !liveSpotlightOverlay.visible)
+                                return "";
+                            return root.buildLiveSpotlightSvgPath(liveSpotlightOverlay.width, liveSpotlightOverlay.height);
+                        }
+                    }
                 }
             }
 
