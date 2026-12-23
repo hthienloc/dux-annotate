@@ -4,36 +4,16 @@ Concise reference for **dux-annotate** (Go daemon + Quickshell/`dux-qt-runtime` 
 
 | Document | Scope |
 |---|---|
-| [architecture.md](architecture.md) | Repo layout, Go backend modules, IPC routes, export & notification pipeline, config defaults |
-| [editor-and-ui.md](editor-and-ui.md) | QML structure, canvas & rendering model, tools, shortcuts, Settings, PinWindow |
-| [testing.md](testing.md) | Smoke gates, manual test checks, and key regression items |
-| [cross-cutting-audit.md](cross-cutting-audit.md) | 5-aspect read-only audit (theme hardcodes, sizing, dead code/dups, bugs/lifecycle, UX/a11y/motion) |
+| [architecture.md](architecture.md) | Go backend modules, IPC routes, frame/export pipeline, defaults |
+| [editor-and-ui.md](editor-and-ui.md) | QML layout, rendering model, controls & shortcuts |
+| [testing.md](testing.md) | Build, lint, test commands, and manual smoke checks |
 
-## Project Layout
-
-```text
-core/
-  cmd/dux-annotate/      CLI entrypoint, stdin handling, IPC client
-  internal/backend/      Go daemon (config, editor, export, history, notify, portal_transfer, theme, tools, files)
-  internal/shellembed/   Embedded QML bundle (release builds)
-  internal/qtruntimeembed/ Optional embedded libdux-qt-runtime
-quickshell/
-  shell.qml              Root Quickshell entrypoint & LazyLoader
-  Services/              Singletons (Backend, Capture, Config, Files, History, Theme)
-  Modules/
-    MainWindow.qml       Main window, header, shortcuts, toast, modals
-    HistoryView.qml      Recent captures modal
-    Editor/              EditorState, EditorCanvas, EditorToolbar, popovers, RadialMenu
-      core/              Constants.js, CropMath.js, DrawingRenderer.js, Helpers.js, PalettePresets.js, DrawMouseArea.qml, InlineTextEditor.qml
-    Floating/PinWindow.qml Floating always-on-top pin window (edge-dock pill, Wayland DnD)
-    Settings/            SettingsModal, SettingsSidebar, reusable Settings*Row primitives, 7 pages
-```
-
-## Common Commands
+## Commands
 
 ```sh
 make run              # Dev mode (hot-reload quickshell/)
-make fmt vet test dev # Format, vet, test Go, rebuild core/bin/dux-annotate
-make build            # Release build with embedded QML
+make fmt vet test     # Format, vet, test Go (CGO_ENABLED=0)
+make build            # Release build with embedded QML (run standalone)
 make QTRUNTIME=1      # Release build with embedded dux-qt-runtime
+sudo make install     # Install binary and desktop entry
 ```

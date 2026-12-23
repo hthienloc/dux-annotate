@@ -1,40 +1,37 @@
 # Editor & UI
 
-## Layers (`quickshell/`)
+## Layout (`quickshell/`)
 
-- **`Services/`**: Singletons wrapping IPC and shared helpers:
-  - `Backend.qml` — Unix socket client + pub/sub.
-  - `CaptureService.qml` — open/copy/save/OCR/QR helpers (supports optional `notify` flag on copy/save).
-  - `ConfigService.qml` — `config` + `prefs`, `configDefaults`, `isConfigModified()`, `isPrefModified()`, `resetConfig()`, `resetPref()`.
-  - `FilesService.qml` — directory listing/watching + shared `toFileUri(path)`.
-  - `HistoryService.qml` — history list/delete/clear.
-  - `ThemeService.qml` — DMS/standalone theme tokens, `springPreset()`.
-- **`Modules/Editor/`**:
-  - `EditorState.qml` — single state container for image geometry, strokes, undo/redo, transforms, crop, backdrop, and tool options.
-  - `EditorCanvas.qml` — GPU-scaled `sourceImage`, `fitScale`-sized `drawingCanvas` & unclipped `overlayCanvas`, and 1:1 `exportCanvas`.
-  - `EditorToolbar.qml` / `ToolOptionsPopover.qml` / `BackgroundPopover.qml` / `RadialMenu.qml`.
-  - `core/`: JS geometry/rendering libraries kept synchronous for 60–120fps drag & paint (`DrawingRenderer.js`, `Helpers.js`, `CropMath.js`, `Constants.js`, `PalettePresets.js` incl. shared `QuickColors`), plus `DrawMouseArea.qml` and `InlineTextEditor.qml`.
-- **`Modules/Settings/`**: `SettingsModal`, `SettingsSidebar`, reusable `Settings*Row` primitives (with per-row `restart_alt` reset button when `modified === true`), and 7 pages (`General`, `Appearance`, `Editor`, `RadialMenu`, `Pin`, `ShortcutsCli`, `About`).
-- **`Modules/Floating/PinWindow.qml`**: Wayland layer-shell floating image window with wheel zoom/opacity, hold-to-DnD (`xdg-desktop-portal`), and live edge-docking pill (collapses when dragged past a screen edge, expands on hover).
+- **`Services/`**: `Backend`, `CaptureService`, `ConfigService`, `FilesService`, `HistoryService`, `ThemeService`.
+- **`Modules/MainWindow.qml`**: main window, header, shortcuts, toast, modals.
+- **`Modules/HistoryView.qml`**: recent captures modal.
+- **`Modules/Editor/`**: `EditorState`, `EditorCanvas`, `EditorToolbar`, popovers, `RadialMenu`, and `core/` (`Constants.js`, `CropMath.js`, `DrawingRenderer.js`, `Helpers.js`, `PalettePresets.js`, `DrawMouseArea.qml`, `InlineTextEditor.qml`).
+- **`Modules/Floating/PinWindow.qml`**: Wayland layer-shell pin window with wheel zoom/opacity, edge-docking pill, and portal DnD.
+- **`Modules/Settings/`**: `SettingsModal`, `SettingsSidebar`, reusable `Settings*Row` primitives, and 10 pages (`General`, `Appearance`, `MotionA11y`, `Editor`, `Backdrop`, `Watermark`, `RadialMenu`, `Pin`, `Cli`, `About`).
 
-## Rendering & Performance Model
+## Rendering Notes
 
-- **Zoom**: `drawingCanvas` and `overlayCanvas` stay sized to `fitScale`; zooming uses GPU `Scale { zoomScale }` to avoid allocating huge CPU canvas buffers past 300% zoom.
-- **Frame & Mask**: Corner radius uses `MultiEffect` (`maskThresholdMin: 0.5, maskSpreadAtMin: 1.0`). Full-board `ElevationShadow` hides during active pan/zoom.
-- **Handles & Crop**: Drawn on the unclipped `overlayCanvas` so handles remain visible outside the image bounds.
-- **One-shot OCR/QR**: Region scan uses the same drag interaction as crop (mutually exclusive with crop), then shows a toast when empty or a result dialog with an `Open` button when a URL is detected.
+- **Zoom**: `drawingCanvas` and `overlayCanvas` stay at `fitScale`; zoom uses GPU `Scale { zoomScale }`.
+- **Handles & Crop**: drawn on the unclipped `overlayCanvas` so handles remain interactive outside canvas bounds.
+- **Paste Preview**: when `pastePreviewActive && copiedStroke`, color, style, and size edits target `copiedStroke` without mutating the source stroke.
 
-## Common Shortcuts
+## Controls & Shortcuts
 
-| Shortcut | Action |
+| Input | Action |
 |---|---|
 | `Tab` | Toggle `select` / `lastActiveTool` |
 | `V`, `1..4`, `Q`, `W`, `E`, `R`, `A`, `S`, `D`, `Z` | Select tool |
-| `F` / hold `G` | Color Picker (copies hex to clipboard) / Magnifier Loupe |
-| `Space` + drag | Pan canvas |
-| `Ctrl+X` | Crop mode (`Shift` + drag constrains 1:1) |
+| `Ctrl+1..4`, `Ctrl+Q/W/E/R` | Color slots |
+| `Ctrl+Scroll` / scroll zoom chip | Zoom (`Shift` for fine step) |
+| `Ctrl+Drag` | Pan canvas |
+| `Ctrl+Double-click` | Toggle zoom / reset |
+| Hold `Space` | Peek original image |
+| `F` / hold `G` | Color Picker / Magnifier Loupe |
+| `B` | Toggle backdrop |
+| `C` (with stroke selected) | Copy stroke for paste preview |
+| `Ctrl+X` | Crop mode (`Shift` + drag for 1:1) |
 | `Ctrl+B` / `Ctrl+I` / `Ctrl+U` | Bold / Italic / Underline text |
-| `Ctrl+C` / `Ctrl+S` | Copy / Save (hides immediately + sends D-Bus notification if `closeOn*` enabled) |
-| `Ctrl+F` | Pin to floating `PinWindow` |
+| `Ctrl+C` / `Ctrl+S` | Copy / Save |
+| `Ctrl+F` | Pin to `PinWindow` |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / Redo |
-| `Ctrl+O` / `Ctrl+V` / `Ctrl+H` | Open file / Open clipboard / History |
+| `Ctrl+O` / `Ctrl+V` / `Ctrl+H` | Open file / clipboard / history |
