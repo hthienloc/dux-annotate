@@ -443,7 +443,7 @@ Item {
                 width: Math.max(1, Math.round(root.cropW * root.canvasScale))
                 height: Math.max(1, Math.round(root.cropH * root.canvasScale))
                 renderTarget: Canvas.Image
-                renderStrategy: Canvas.Cooperative
+                renderStrategy: Canvas.Immediate
                 transform: Scale {
                     xScale: root.editorState.zoomScale
                     yScale: root.editorState.zoomScale
@@ -489,7 +489,7 @@ Item {
                 width: Math.max(1, Math.round(root.cropW * root.canvasScale))
                 height: Math.max(1, Math.round(root.cropH * root.canvasScale))
                 renderTarget: Canvas.Image
-                renderStrategy: Canvas.Cooperative
+                renderStrategy: Canvas.Immediate
                 transform: Scale {
                     xScale: root.editorState.zoomScale
                     yScale: root.editorState.zoomScale
@@ -536,7 +536,7 @@ Item {
             height: Math.max(1, Math.round((root.cropH + (pad * 2) / root.canvasScale) * root.canvasScale))
             z: 20
             renderTarget: Canvas.Image
-            renderStrategy: Canvas.Cooperative
+            renderStrategy: Canvas.Immediate
             transform: Scale {
                 xScale: root.editorState.zoomScale
                 yScale: root.editorState.zoomScale
