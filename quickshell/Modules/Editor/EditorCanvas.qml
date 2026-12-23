@@ -81,8 +81,13 @@ Item {
         ? Math.round(root.editorState.backgroundPadding * root._frameScale)
         : 0
     readonly property real innerRadius: root.effectiveRadius * root.displayScale
+    readonly property real fitInnerRadius: root.effectiveRadius * root.fitScale
     readonly property real totalW: root.cropW + root.pad * 2
     readonly property real totalH: root.cropH + root.pad * 2
+    readonly property real vpX: root.pad * root.displayScale
+    readonly property real vpY: root.pad * root.displayScale
+    readonly property real vpW: root.cropW * root.displayScale
+    readonly property real vpH: root.cropH * root.displayScale
     readonly property real availableWidth: Math.max(1, root.width - root.horizontalInset * 2)
     readonly property real availableHeight: Math.max(1, root.height - root.topInset - root.bottomInset)
 
@@ -259,10 +264,10 @@ Item {
                 continue;
             const p0 = raw.points[0];
             const p1 = raw.points[raw.points.length - 1];
-            const rx = (Math.min(p0.x, p1.x) - root.viewCropX) * root.displayScale;
-            const ry = (Math.min(p0.y, p1.y) - root.viewCropY) * root.displayScale;
-            const rw = Math.abs(p1.x - p0.x) * root.displayScale;
-            const rh = Math.abs(p1.y - p0.y) * root.displayScale;
+            const rx = (Math.min(p0.x, p1.x) - root.viewCropX) * root.fitScale;
+            const ry = (Math.min(p0.y, p1.y) - root.viewCropY) * root.fitScale;
+            const rw = Math.abs(p1.x - p0.x) * root.fitScale;
+            const rh = Math.abs(p1.y - p0.y) * root.fitScale;
             if (rw > 0 && rh > 0)
                 rects.push({ x: rx, y: ry, w: rw, h: rh });
         }
@@ -286,7 +291,7 @@ Item {
         if (!overlaps) {
             for (let i = 0; i < rects.length; i++) {
                 const rc = rects[i];
-                const rr = Math.min(Style.cornerRadius * root.displayScale, Math.min(rc.w, rc.h) / 2);
+                const rr = Math.min(Style.cornerRadius * root.fitScale, Math.min(rc.w, rc.h) / 2);
                 d += root._roundedRectSvg(rc.x, rc.y, rc.w, rc.h, rr);
             }
             return d;
@@ -460,8 +465,6 @@ Item {
             if (root.editorState && root.editorState.boardContainerItem === boardContainer)
                 root.editorState.boardContainerItem = null;
         }
-        onWidthChanged: if (root.editorState.effectiveBackgroundMode !== "none") frameBackgroundCanvas.requestPaint()
-        onHeightChanged: if (root.editorState.effectiveBackgroundMode !== "none") frameBackgroundCanvas.requestPaint()
 
         // Elevated shadow frame so screenshots never blend into Style.surface
         ElevationShadow {
@@ -483,204 +486,213 @@ Item {
             border.color: Style.outlineMedium
         }
 
-        // Background frame + shadow (Gradia-style)
-        Canvas {
-            id: frameBackgroundCanvas
-            anchors.fill: parent
-            visible: root.editorState.effectiveBackgroundMode !== "none"
-
-            onPaint: {
-                const ctx = getContext("2d");
-                if (!ctx)
-                    return;
-                ctx.reset();
-                if (root.editorState.effectiveBackgroundMode === "none" || width <= 0 || height <= 0)
-                    return;
-
-                ctx.save();
-                root.drawBackgroundFill(ctx, width, height);
-                ctx.restore();
-            }
-        }
-
-        // GPU SDF RectangularShadow (Qt 6.9+) for zero-lag live shadow preview
-        RectangularShadow {
-            anchors.fill: canvasViewport
-            visible: root.editorState.effectiveBackgroundMode !== "none" && root.editorState.backgroundShadow > 0
-            radius: root.innerRadius
-            blur: (root.editorState.backgroundShadow / 100.0) * Math.min(48, Math.min(canvasViewport.width, canvasViewport.height) * 0.15)
-            spread: 0
-            offset.x: 0
-            offset.y: (root.editorState.backgroundShadow / 100.0) * Math.min(20, Math.min(canvasViewport.width, canvasViewport.height) * 0.06)
-            color: Qt.rgba(0, 0, 0, Math.min(0.65, (root.editorState.backgroundShadow / 100.0) * 0.55))
-        }
-
-        Rectangle {
-            id: viewportMask
-            anchors.fill: canvasViewport
-            radius: root.innerRadius
-            antialiasing: true
-            visible: false
-            layer.enabled: root.innerRadius > 0
-            layer.smooth: true
-            layer.samples: 4
-        }
-
-        // Image + Annotation surface
+        // Fixed fitScale layer GPU-scaled by zoomScale so frameBackgroundCanvas, RectangularShadow,
+        // viewportMask (MSAA 4x), and canvasViewport (MultiEffect) never reallocate FBOs while zooming.
         Item {
-            id: canvasViewport
-            x: root.pad * root.displayScale
-            y: root.pad * root.displayScale
-            width: root.cropW * root.displayScale
-            height: root.cropH * root.displayScale
-            clip: true
-            layer.enabled: root.innerRadius > 0
-            layer.smooth: true
-            layer.effect: MultiEffect {
-                maskEnabled: true
-                maskSource: viewportMask
-                // Matches dux-shell's antialiased rounded mask threshold so frame corners stay crisp.
-                maskThresholdMin: 0.5
-                maskSpreadAtMin: 1.0
+            id: frameZoomLayer
+            x: 0
+            y: 0
+            width: Math.max(1, Math.round(root.totalW * root.fitScale))
+            height: Math.max(1, Math.round(root.totalH * root.fitScale))
+            transformOrigin: Item.TopLeft
+            transform: Scale {
+                xScale: root.editorState.zoomScale
+                yScale: root.editorState.zoomScale
             }
 
-            Image {
-                id: sourceImage
-                width: root.editorState.screenshotWidth
-                height: root.editorState.screenshotHeight
-                x: (root.uncroppedW / 2 - root.viewCropX) * root.displayScale - width / 2
-                y: (root.uncroppedH / 2 - root.viewCropY) * root.displayScale - height / 2
-                source: root.imageUrl
-                cache: true
-                smooth: true
-                mipmap: false
-                fillMode: Image.PreserveAspectFit
-                transform: [
-                    Scale {
-                        origin.x: sourceImage.width / 2
-                        origin.y: sourceImage.height / 2
-                        xScale: (root.editorState.flipH ? -1 : 1) * root.displayScale
-                        yScale: (root.editorState.flipV ? -1 : 1) * root.displayScale
-                    },
-                    Rotation {
-                        origin.x: sourceImage.width / 2
-                        origin.y: sourceImage.height / 2
-                        angle: root.editorState.rotationAngle
-                    }
-                ]
-                onStatusChanged: {
-                    if (status === Image.Ready) {
-                        if (CaptureService.imageWidth <= 0 && implicitWidth > 0)
-                            root.editorState.resetForImage(implicitWidth, implicitHeight);
-                        drawingCanvas.loadImage(root.imageUrl);
-                        drawingCanvas.requestPaint();
-                    }
-                }
-            }
-
+            // Background frame + shadow (Gradia-style)
             Canvas {
-                id: drawingCanvas
-                x: 0
-                y: 0
-                width: Math.max(1, Math.round(root.cropW * root.canvasScale))
-                height: Math.max(1, Math.round(root.cropH * root.canvasScale))
-                renderTarget: Canvas.FramebufferObject
-                renderStrategy: Canvas.Immediate
-                transform: Scale {
-                    xScale: root.editorState.zoomScale
-                    yScale: root.editorState.zoomScale
-                }
-
-                Component.onCompleted: root.editorState.activeCanvas = drawingCanvas
-                Component.onDestruction: {
-                    if (root.editorState && root.editorState.activeCanvas === drawingCanvas)
-                        root.editorState.activeCanvas = null;
-                }
-                onImageLoaded: requestPaint()
+                id: frameBackgroundCanvas
+                anchors.fill: parent
+                visible: root.editorState.effectiveBackgroundMode !== "none"
+                onWidthChanged: if (visible) requestPaint()
+                onHeightChanged: if (visible) requestPaint()
 
                 onPaint: {
                     const ctx = getContext("2d");
                     if (!ctx)
                         return;
                     ctx.reset();
+                    if (root.editorState.effectiveBackgroundMode === "none" || width <= 0 || height <= 0)
+                        return;
+
                     ctx.save();
-                    ctx.scale(root.canvasScale, root.canvasScale);
-                    ctx.translate(-root.viewCropX, -root.viewCropY);
-
-                    const renderConfig = root.buildRenderConfig(drawingCanvas);
-                    root.drawAnnotations(ctx, renderConfig, true);
-
+                    root.drawBackgroundFill(ctx, width, height);
                     ctx.restore();
-
-                    if (root.editorState.watermarkEnabled) {
-                        ctx.save();
-                        ctx.scale(root.canvasScale, root.canvasScale);
-                        root.drawWatermarkOverlay(ctx);
-                        ctx.restore();
-                    }
-                    if (!(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight"))
-                        handlesCanvas.requestPaint();
                 }
             }
 
-            // Native GPU Shape spotlight overlay: deterministic OddEvenFill cutout for 1..N overlapping spotlights.
-            Shape {
-                id: liveSpotlightOverlay
-                anchors.fill: parent
-                z: 1
-                visible: root.useLiveSpotlightOverlay && root.editorState.showAnnotations && root.liveSpotlights.length > 0
-                opacity: Math.max(0, Math.min(1, root.editorState.spotlightIntensity / 100.0))
+            // GPU SDF RectangularShadow (Qt 6.9+) for zero-lag live shadow preview
+            RectangularShadow {
+                anchors.fill: canvasViewport
+                visible: root.editorState.effectiveBackgroundMode !== "none" && root.editorState.backgroundShadow > 0
+                radius: root.fitInnerRadius
+                blur: (root.editorState.backgroundShadow / 100.0) * Math.min(48, Math.min(canvasViewport.width, canvasViewport.height) * 0.15)
+                spread: 0
+                offset.x: 0
+                offset.y: (root.editorState.backgroundShadow / 100.0) * Math.min(20, Math.min(canvasViewport.width, canvasViewport.height) * 0.06)
+                color: Qt.rgba(0, 0, 0, Math.min(0.65, (root.editorState.backgroundShadow / 100.0) * 0.55))
+            }
 
-                ShapePath {
-                    fillRule: ShapePath.OddEvenFill
-                    fillColor: "#000000"
-                    strokeColor: "transparent"
-                    strokeWidth: 0
-                    PathSvg {
-                        path: {
-                            const _rev = root._liveSpotlightRev;
-                            if (_rev < 0 || !liveSpotlightOverlay.visible)
-                                return "";
-                            return root.buildLiveSpotlightSvgPath(liveSpotlightOverlay.width, liveSpotlightOverlay.height);
+            Rectangle {
+                id: viewportMask
+                anchors.fill: canvasViewport
+                radius: root.fitInnerRadius
+                antialiasing: true
+                visible: false
+                layer.enabled: root.fitInnerRadius > 0
+                layer.smooth: true
+                layer.samples: 4
+            }
+
+            // Image + Annotation surface
+            Item {
+                id: canvasViewport
+                x: root.pad * root.fitScale
+                y: root.pad * root.fitScale
+                width: root.cropW * root.fitScale
+                height: root.cropH * root.fitScale
+                clip: true
+                layer.enabled: root.fitInnerRadius > 0
+                layer.smooth: true
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskSource: viewportMask
+                    // Matches dux-shell's antialiased rounded mask threshold so frame corners stay crisp.
+                    maskThresholdMin: 0.5
+                    maskSpreadAtMin: 1.0
+                }
+
+                Image {
+                    id: sourceImage
+                    width: root.editorState.screenshotWidth
+                    height: root.editorState.screenshotHeight
+                    x: (root.uncroppedW / 2 - root.viewCropX) * root.fitScale - width / 2
+                    y: (root.uncroppedH / 2 - root.viewCropY) * root.fitScale - height / 2
+                    source: root.imageUrl
+                    cache: true
+                    smooth: true
+                    mipmap: false
+                    fillMode: Image.PreserveAspectFit
+                    transform: [
+                        Scale {
+                            origin.x: sourceImage.width / 2
+                            origin.y: sourceImage.height / 2
+                            xScale: (root.editorState.flipH ? -1 : 1) * root.fitScale
+                            yScale: (root.editorState.flipV ? -1 : 1) * root.fitScale
+                        },
+                        Rotation {
+                            origin.x: sourceImage.width / 2
+                            origin.y: sourceImage.height / 2
+                            angle: root.editorState.rotationAngle
+                        }
+                    ]
+                    onStatusChanged: {
+                        if (status === Image.Ready) {
+                            if (CaptureService.imageWidth <= 0 && implicitWidth > 0)
+                                root.editorState.resetForImage(implicitWidth, implicitHeight);
+                            drawingCanvas.loadImage(root.imageUrl);
+                            drawingCanvas.requestPaint();
                         }
                     }
                 }
-            }
 
-            // Live overlay layer: draws active non-pixelate/spotlight stroke, dragged stroke,
-            // paste preview, hover outline, and selection handles without repainting baked strokes.
-            Canvas {
-                id: overlayCanvas
-                x: 0
-                y: 0
-                z: 2
-                width: Math.max(1, Math.round(root.cropW * root.canvasScale))
-                height: Math.max(1, Math.round(root.cropH * root.canvasScale))
-                renderTarget: Canvas.FramebufferObject
-                renderStrategy: Canvas.Immediate
-                transform: Scale {
-                    xScale: root.editorState.zoomScale
-                    yScale: root.editorState.zoomScale
+                Canvas {
+                    id: drawingCanvas
+                    x: 0
+                    y: 0
+                    width: Math.max(1, Math.round(root.cropW * root.canvasScale))
+                    height: Math.max(1, Math.round(root.cropH * root.canvasScale))
+                    renderTarget: Canvas.FramebufferObject
+                    renderStrategy: Canvas.Immediate
+
+                    Component.onCompleted: root.editorState.activeCanvas = drawingCanvas
+                    Component.onDestruction: {
+                        if (root.editorState && root.editorState.activeCanvas === drawingCanvas)
+                            root.editorState.activeCanvas = null;
+                    }
+                    onImageLoaded: requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        if (!ctx)
+                            return;
+                        ctx.reset();
+                        ctx.save();
+                        ctx.scale(root.canvasScale, root.canvasScale);
+                        ctx.translate(-root.viewCropX, -root.viewCropY);
+
+                        const renderConfig = root.buildRenderConfig(drawingCanvas);
+                        root.drawAnnotations(ctx, renderConfig, true);
+
+                        ctx.restore();
+
+                        if (root.editorState.watermarkEnabled) {
+                            ctx.save();
+                            ctx.scale(root.canvasScale, root.canvasScale);
+                            root.drawWatermarkOverlay(ctx);
+                            ctx.restore();
+                        }
+                        if (!(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight"))
+                            handlesCanvas.requestPaint();
+                    }
                 }
 
-                onPaint: {
-                    const ctx = getContext("2d");
-                    if (!ctx)
-                        return;
-                    ctx.reset();
-                    if (!root.editorState.showAnnotations)
-                        return;
+                // Native GPU Shape spotlight overlay: deterministic OddEvenFill cutout for 1..N overlapping spotlights.
+                Shape {
+                    id: liveSpotlightOverlay
+                    anchors.fill: parent
+                    z: 1
+                    visible: root.useLiveSpotlightOverlay && root.editorState.showAnnotations && root.liveSpotlights.length > 0
+                    opacity: Math.max(0, Math.min(1, root.editorState.spotlightIntensity / 100.0))
 
-                    ctx.save();
-                    ctx.scale(root.canvasScale, root.canvasScale);
-                    ctx.translate(-root.viewCropX, -root.viewCropY);
+                    ShapePath {
+                        fillRule: ShapePath.OddEvenFill
+                        fillColor: "#000000"
+                        strokeColor: "transparent"
+                        strokeWidth: 0
+                        PathSvg {
+                            path: {
+                                const _rev = root._liveSpotlightRev;
+                                if (_rev < 0 || !liveSpotlightOverlay.visible)
+                                    return "";
+                                return root.buildLiveSpotlightSvgPath(liveSpotlightOverlay.width, liveSpotlightOverlay.height);
+                            }
+                        }
+                    }
+                }
 
-                    const renderConfig = root.buildRenderConfig(overlayCanvas);
-                    const cur = root.editorState.currentStroke;
-                    if (Helpers.isOverlaySafe(cur))
-                        DrawingRenderer.drawStroke(ctx, cur, Helpers, Qt, Style, renderConfig);
+                // Live overlay layer: draws active non-pixelate/spotlight stroke, dragged stroke,
+                // paste preview, hover outline, and selection handles without repainting baked strokes.
+                Canvas {
+                    id: overlayCanvas
+                    x: 0
+                    y: 0
+                    z: 2
+                    width: Math.max(1, Math.round(root.cropW * root.canvasScale))
+                    height: Math.max(1, Math.round(root.cropH * root.canvasScale))
+                    renderTarget: Canvas.FramebufferObject
+                    renderStrategy: Canvas.Immediate
 
-                    ctx.restore();
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        if (!ctx)
+                            return;
+                        ctx.reset();
+                        if (!root.editorState.showAnnotations)
+                            return;
+
+                        ctx.save();
+                        ctx.scale(root.canvasScale, root.canvasScale);
+                        ctx.translate(-root.viewCropX, -root.viewCropY);
+
+                        const renderConfig = root.buildRenderConfig(overlayCanvas);
+                        const cur = root.editorState.currentStroke;
+                        if (Helpers.isOverlaySafe(cur))
+                            DrawingRenderer.drawStroke(ctx, cur, Helpers, Qt, Style, renderConfig);
+
+                        ctx.restore();
+                    }
                 }
             }
         }
@@ -689,8 +701,8 @@ Item {
         Canvas {
             id: handlesCanvas
             readonly property real pad: 48
-            x: canvasViewport.x - pad * root.editorState.zoomScale
-            y: canvasViewport.y - pad * root.editorState.zoomScale
+            x: root.vpX - pad * root.editorState.zoomScale
+            y: root.vpY - pad * root.editorState.zoomScale
             width: Math.max(1, Math.round((root.cropW + (pad * 2) / root.canvasScale) * root.canvasScale))
             height: Math.max(1, Math.round((root.cropH + (pad * 2) / root.canvasScale) * root.canvasScale))
             z: 20
@@ -746,10 +758,10 @@ Item {
 
         // Native Scene Graph crop & OCR/QR scan overlay: zero Canvas repaints.
         CropOverlay {
-            x: canvasViewport.x
-            y: canvasViewport.y
-            width: canvasViewport.width
-            height: canvasViewport.height
+            x: root.vpX
+            y: root.vpY
+            width: root.vpW
+            height: root.vpH
             z: 20
             cropRect: root.editorState.cropRect
             displayScale: root.displayScale
@@ -761,10 +773,10 @@ Item {
         DrawMouseArea {
             id: drawMouseArea
             hitPad: handlesCanvas.pad * root.editorState.zoomScale
-            x: canvasViewport.x - hitPad
-            y: canvasViewport.y - hitPad
-            width: canvasViewport.width + hitPad * 2
-            height: canvasViewport.height + hitPad * 2
+            x: root.vpX - hitPad
+            y: root.vpY - hitPad
+            width: root.vpW + hitPad * 2
+            height: root.vpH + hitPad * 2
             z: 21
             window: root.editorState
             drawingCanvas: drawingCanvas
@@ -781,10 +793,10 @@ Item {
         }
 
         Item {
-            x: canvasViewport.x
-            y: canvasViewport.y
-            width: canvasViewport.width
-            height: canvasViewport.height
+            x: root.vpX
+            y: root.vpY
+            width: root.vpW
+            height: root.vpH
             z: 25
 
             InlineTextEditor {
@@ -815,8 +827,8 @@ Item {
             clip: true
             z: 30
 
-            readonly property real cursorPxX: canvasViewport.x + root.editorState.cursorX * root.displayScale
-            readonly property real cursorPxY: canvasViewport.y + root.editorState.cursorY * root.displayScale
+            readonly property real cursorPxX: root.vpX + root.editorState.cursorX * root.displayScale
+            readonly property real cursorPxY: root.vpY + root.editorState.cursorY * root.displayScale
             x: (cursorPxX + Style.spacingL + width <= parent.width) ? (cursorPxX + Style.spacingL) : Math.max(0, cursorPxX - width - Style.spacingL)
             y: (cursorPxY - height - Style.spacingL >= 0) ? (cursorPxY - height - Style.spacingL) : Math.min(parent.height - height, cursorPxY + Style.spacingL)
 
@@ -939,8 +951,8 @@ Item {
             z: 34
             width: previewPx
             height: previewPx
-            x: canvasViewport.x + (alwaysShowCursor ? root.editorState.cursorX * root.displayScale : root.editorState.previewX) - width / 2
-            y: canvasViewport.y + (alwaysShowCursor ? root.editorState.cursorY * root.displayScale : root.editorState.previewY) - height / 2
+            x: root.vpX + (alwaysShowCursor ? root.editorState.cursorX * root.displayScale : root.editorState.previewX) - width / 2
+            y: root.vpY + (alwaysShowCursor ? root.editorState.cursorY * root.displayScale : root.editorState.previewY) - height / 2
             radius: isPixelate ? 2 : width / 2
             color: toolName === "eraser" || isPixelate
                 ? Style.withAlpha(Style.primary, 0.16)
@@ -971,8 +983,8 @@ Item {
             visible: active
             z: 34
             text: "Aa"
-            x: canvasViewport.x + root.editorState.cursorX * root.displayScale
-            y: canvasViewport.y + root.editorState.cursorY * root.displayScale
+            x: root.vpX + root.editorState.cursorX * root.displayScale
+            y: root.vpY + root.editorState.cursorY * root.displayScale
             font.family: root.editorState.textFontFamily
             font.pixelSize: Math.max(8, Math.round(root.editorState.scaledWidth(root.editorState.textFontSize, "text")))
             transformOrigin: Item.TopLeft
@@ -992,8 +1004,8 @@ Item {
             id: sizePreviewPill
             visible: root.editorState.showSizePreview
             z: 35
-            x: Math.max(0, Math.min(parent.width - width, canvasViewport.x + root.editorState.previewX + Math.max(16, sizePreviewRing.width / 2 + 8)))
-            y: Math.max(0, Math.min(parent.height - height, canvasViewport.y + root.editorState.previewY - height - Math.max(12, sizePreviewRing.height / 2 + 6)))
+            x: Math.max(0, Math.min(parent.width - width, root.vpX + root.editorState.previewX + Math.max(16, sizePreviewRing.width / 2 + 8)))
+            y: Math.max(0, Math.min(parent.height - height, root.vpY + root.editorState.previewY - height - Math.max(12, sizePreviewRing.height / 2 + 6)))
             implicitWidth: Math.max(implicitHeight, sizePreviewLabel.width + Style.spacingM * 2)
             implicitHeight: Math.max(Style.spacingL + Style.spacingXS, Math.ceil(sizePreviewLabel.implicitHeight) + Style.spacingXS * 2)
             radius: height / 2
