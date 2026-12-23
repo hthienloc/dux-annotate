@@ -9,27 +9,38 @@ Item {
     required property rect cropRect
     required property real displayScale
     property bool active: false
+    property bool isScanMode: false
 
     readonly property real rx: cropRect.x * displayScale
     readonly property real ry: cropRect.y * displayScale
     readonly property real rw: Math.max(0, cropRect.width * displayScale)
     readonly property real rh: Math.max(0, cropRect.height * displayScale)
-    readonly property color scrimColor: Style.withAlpha(Style.contrastDark, 0.4)
-    readonly property color accentColor: Style.primary
+    readonly property color accentColor: isScanMode ? (Style.success || Style.primary) : Style.primary
+    readonly property color scrimColor: isScanMode
+        ? Style.withAlpha(accentColor, 0.15)
+        : Style.withAlpha(Style.contrastDark, 0.4)
     readonly property real minSide: Math.min(rw, rh)
     readonly property real arm: Math.max(10, Math.min(24, minSide * 0.25))
     readonly property real sw: 3
-    readonly property bool showGrid: rw > 36 && rh > 36
-    readonly property bool showEdgePills: rw > 56 && rh > 56
-    readonly property bool showBadge: cropRect.width >= 1 && cropRect.height >= 1
+    readonly property bool hasRect: rw > 0 && rh > 0
+    readonly property bool showGrid: !isScanMode && rw > 36 && rh > 36
+    readonly property bool showEdgePills: !isScanMode && rw > 56 && rh > 56
+    readonly property bool showBadge: !isScanMode && cropRect.width >= 1 && cropRect.height >= 1
 
-    visible: active && rw > 0 && rh > 0
+    visible: active && (isScanMode || hasRect)
+
+    // Full-area tint when scan mode is active before a region is dragged
+    Rectangle {
+        visible: overlay.isScanMode && !overlay.hasRect
+        anchors.fill: parent
+        color: overlay.scrimColor
+    }
 
     // 4 outer scrim rectangles
-    Rectangle { x: 0; y: 0; width: Math.max(0, overlay.rx); height: overlay.height; color: overlay.scrimColor }
-    Rectangle { x: overlay.rx + overlay.rw; y: 0; width: Math.max(0, overlay.width - (overlay.rx + overlay.rw)); height: overlay.height; color: overlay.scrimColor }
-    Rectangle { x: overlay.rx; y: 0; width: overlay.rw; height: Math.max(0, overlay.ry); color: overlay.scrimColor }
-    Rectangle { x: overlay.rx; y: overlay.ry + overlay.rh; width: overlay.rw; height: Math.max(0, overlay.height - (overlay.ry + overlay.rh)); color: overlay.scrimColor }
+    Rectangle { visible: overlay.hasRect; x: 0; y: 0; width: Math.max(0, overlay.rx); height: overlay.height; color: overlay.scrimColor }
+    Rectangle { visible: overlay.hasRect; x: overlay.rx + overlay.rw; y: 0; width: Math.max(0, overlay.width - (overlay.rx + overlay.rw)); height: overlay.height; color: overlay.scrimColor }
+    Rectangle { visible: overlay.hasRect; x: overlay.rx; y: 0; width: overlay.rw; height: Math.max(0, overlay.ry); color: overlay.scrimColor }
+    Rectangle { visible: overlay.hasRect; x: overlay.rx; y: overlay.ry + overlay.rh; width: overlay.rw; height: Math.max(0, overlay.height - (overlay.ry + overlay.rh)); color: overlay.scrimColor }
 
     // Rule-of-thirds grid
     Item {
@@ -76,8 +87,9 @@ Item {
         }
     }
 
-    // Crisp crop border with subtle white halo
+    // Crisp border with subtle white halo (crop mode)
     Rectangle {
+        visible: overlay.hasRect && !overlay.isScanMode
         x: overlay.rx - 1
         y: overlay.ry - 1
         width: overlay.rw + 2
@@ -87,12 +99,13 @@ Item {
         border.color: Qt.rgba(1, 1, 1, 0.45)
     }
     Rectangle {
+        visible: overlay.hasRect
         x: overlay.rx
         y: overlay.ry
         width: overlay.rw
         height: overlay.rh
         color: "transparent"
-        border.width: 1.5
+        border.width: overlay.isScanMode ? 2 : 1.5
         border.color: overlay.accentColor
     }
 
@@ -102,6 +115,7 @@ Item {
         property real ay: 0
         property real aw: 0
         property real ah: 0
+        visible: overlay.hasRect && !overlay.isScanMode
         x: ax
         y: ay
         width: aw
