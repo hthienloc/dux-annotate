@@ -719,7 +719,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         ctx.beginPath();
-        
+
         const pts = stroke.points;
         const len = pts.length;
         ctx.moveTo(pts[0].x, pts[0].y);
@@ -852,7 +852,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
             const BASE_FACTOR = Math.cos(SPREAD_ANGLE);
             const angle = Math.atan2(dy, dx);
             const headLength = Math.max(MIN_HEAD_LENGTH, stroke.width * HEAD_LENGTH_MULTIPLIER);
-            
+
             const isDoubleHead = stroke.arrowHeadStyle === "double-filled";
             const isOpenHead = stroke.arrowHeadStyle === "single-open";
 
@@ -1130,12 +1130,12 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
             srcP1 = { x: srcBounds.x2, y: srcBounds.y2 };
             dstP0 = { x: dstBounds.x1, y: dstBounds.y1 };
             dstP1 = { x: dstBounds.x2, y: dstBounds.y2 };
-            
+
             const sx = srcP0.x;
             const sy = srcP0.y;
             const sw = srcP1.x - srcP0.x;
             const sh = srcP1.y - srcP0.y;
-            
+
             const dx = dstP0.x;
             const dy = dstP0.y;
             const dw = dstP1.x - dstP0.x;
@@ -1284,7 +1284,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
     } else if (stroke.tool === "text") {
         const pt = (stroke.isSpeechBubble && stroke.points.length >= 2) ? stroke.points[1] : stroke.points[0];
         ctx.fillStyle = stroke.color;
-        
+
         configureTextContext(ctx, stroke, Theme);
 
         const lines = (stroke.text || "").split("\n");
@@ -1985,7 +1985,7 @@ function drawWatermark(ctx, options, config) {
         const textStr = config.formatWatermarkText(options.text);
         const lines = textStr.split("\n");
         const fontSize = Math.round(Math.max(12, options.canvasHeight * options.textScale));
-        
+
         const watermarkFont = (typeof Theme !== "undefined" && Theme.fontFamily) ? Theme.fontFamily : "sans-serif";
         ctx.font = `bold ${fontSize}px ${watermarkFont}`;
         ctx.fillStyle = "#ffffff";

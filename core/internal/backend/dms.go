@@ -39,7 +39,7 @@ func dmsCopyImage(pngBytes []byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmpPNG)
+	defer func() { _ = os.Remove(tmpPNG) }()
 	return dmsCall("clipboard.copyFileContents", map[string]any{
 		"filePath": tmpPNG,
 		"mimeType": "image/png",

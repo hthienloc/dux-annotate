@@ -25,7 +25,7 @@ func (b *Backend) handleToolsOCR(ctx context.Context, w *ipc.ConnWriter, req ipc
 		w.RespondError(req.ID, err.Error())
 		return
 	}
-	defer os.Remove(tmpPNG)
+	defer func() { _ = os.Remove(tmpPNG) }()
 
 	lang, _ := req.Params["lang"].(string)
 	if lang == "" {
@@ -74,7 +74,7 @@ func (b *Backend) handleToolsQR(ctx context.Context, w *ipc.ConnWriter, req ipc.
 		w.RespondError(req.ID, err.Error())
 		return
 	}
-	defer os.Remove(tmpPNG)
+	defer func() { _ = os.Remove(tmpPNG) }()
 
 	codes, err := runZbarimg(ctx, tmpPNG)
 	if err != nil {
@@ -86,7 +86,7 @@ func (b *Backend) handleToolsQR(ctx context.Context, w *ipc.ConnWriter, req ipc.
 	if len(codes) == 0 {
 		if _, lookErr := exec.LookPath("magick"); lookErr == nil {
 			invPNG := tmpPNG + ".inv.png"
-			defer os.Remove(invPNG)
+			defer func() { _ = os.Remove(invPNG) }()
 			prep := exec.CommandContext(ctx, "magick", tmpPNG, "-colorspace", "Gray", "-negate", "-threshold", "50%", invPNG)
 			if prep.Run() == nil {
 				if retryCodes, retryErr := runZbarimg(ctx, invPNG); retryErr == nil && len(retryCodes) > 0 {

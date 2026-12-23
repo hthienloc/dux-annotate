@@ -292,7 +292,7 @@ func runMagickConvert(ctx context.Context, pngBytes []byte, outPath string, qual
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmpPNG)
+	defer func() { _ = os.Remove(tmpPNG) }()
 	args := []string{tmpPNG}
 	if stripExif {
 		args = append(args, "-strip")
