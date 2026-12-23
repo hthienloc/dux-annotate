@@ -263,6 +263,9 @@ Item {
         if (currentTool === "select") {
             if (!selectedStroke && strokes.length > 0)
                 selectStrokeForEditing(strokes[strokes.length - 1], false);
+            // Re-anchor drag origin to current cursor so mid-drag switch to select moves smoothly with zero jump.
+            pressCoords = getCursorAbsolutePoint();
+            activeHandle = "none";
         } else if (selectedStroke) {
             deselectStrokeForEditing();
         }
