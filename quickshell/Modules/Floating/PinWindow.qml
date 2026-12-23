@@ -554,25 +554,49 @@ PanelWindow {
             Drag.onDragFinished: pinWindow.resetDragState(true)
         }
 
+        // Armed / active external drag-and-drop indicator matching edgePressure style.
+        Rectangle {
+            anchors.fill: parent
+            radius: container.radius
+            color: Style.withAlpha(Style.primary, 0.14)
+            visible: !pinWindow.isMinimized && (pinWindow.dndArmed || pinWindow.isExternalDragging)
+            z: 4
+        }
+
         StyledRect {
             id: dndBadge
             visible: !pinWindow.isMinimized && (pinWindow.dndArmed || pinWindow.isExternalDragging)
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.margins: pinWindow.borderSize + Style.spacingXS
-            implicitWidth: dndBadgeIcon.width + Style.spacingS * 2
-            implicitHeight: dndBadgeIcon.height + Style.spacingXS * 2
-            radius: Style.cornerRadiusS
+            anchors.centerIn: parent
+            implicitWidth: dndBadgeRow.implicitWidth + Style.spacingM * 2
+            width: Math.min(implicitWidth, Math.max(40, parent.width - Style.spacingS * 2))
+            implicitHeight: dndBadgeRow.implicitHeight + Style.spacingS
+            radius: Style.cornerRadiusFull
             color: Style.primary
-            opacity: 0.92
-            z: 2
+            opacity: 0.96
+            z: 5
 
-            DIcon {
-                id: dndBadgeIcon
-                name: "drag_indicator"
+            Row {
+                id: dndBadgeRow
                 anchors.centerIn: parent
-                size: Style.iconSizeSmall
-                color: Style.onPrimary
+                spacing: Style.spacingXS
+
+                DIcon {
+                    id: dndBadgeIcon
+                    name: "drag_indicator"
+                    size: Style.iconSizeSmall
+                    color: Style.onPrimary
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                StyledText {
+                    width: Math.min(implicitWidth, Math.max(0, dndBadge.width - Style.spacingM * 2 - dndBadgeIcon.width - dndBadgeRow.spacing))
+                    text: pinWindow.isExternalDragging ? I18n.tr("Dragging…") : I18n.tr("Drag to drop")
+                    elide: Text.ElideRight
+                    font.pixelSize: Style.fontSizeSmall
+                    font.weight: Style.fontWeightMedium
+                    color: Style.onPrimary
+                    anchors.verticalCenter: parent.verticalCenter
+                }
             }
         }
 
@@ -697,6 +721,10 @@ PanelWindow {
 
         StyledRect {
             id: floatingControls
+            readonly property bool suppressed: dragArea.drag.active
+                || pinWindow.dndArmed
+                || pinWindow.isExternalDragging
+                || Boolean(dragArea.pressedButtons & Qt.LeftButton)
             anchors.top: parent.top
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.topMargin: Style.spacingS
@@ -706,12 +734,12 @@ PanelWindow {
             color: Style.surfaceContainerHigh
             border.width: 1
             border.color: Style.outlineVariant
-            opacity: (!pinWindow.isMinimized && !dragArea.drag.active && (windowHover.hovered || controlsHover.hovered)) ? 0.96 : 0
-            visible: opacity > 0
-            enabled: !dragArea.drag.active
+            opacity: (!pinWindow.isMinimized && !suppressed && (windowHover.hovered || controlsHover.hovered)) ? 0.96 : 0
+            visible: !suppressed && opacity > 0
+            enabled: !suppressed
 
             Behavior on opacity {
-                enabled: !Style.reduceMotion
+                enabled: !Style.reduceMotion && !floatingControls.suppressed
                 NumberAnimation {
                     duration: Style.expressiveDurations.expressiveFastEffects
                     easing.type: Easing.OutCubic
