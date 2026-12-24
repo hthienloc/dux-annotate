@@ -147,7 +147,7 @@ DCard {
 
         DTextField {
             width: parent.width
-            placeholderText: I18n.tr("© {user}")
+            placeholderText: I18n.tr("{date}")
             text: root.editorState.watermarkText ?? ""
             onTextChanged: {
                 if (root.editorState && root.editorState.watermarkText !== text)

@@ -25,7 +25,7 @@ SettingsPage {
                 readonly property string pos: String(ConfigService.pref("watermarkPosition", "bottom_right"))
                 readonly property string wmText: {
                     const t = String(ConfigService.pref("watermarkText", "")).trim();
-                    return t !== "" ? t : "© {user}";
+                    return t !== "" ? t : "{date}";
                 }
                 readonly property real wmOpacity: Math.max(0.05, Math.min(1.0, Number(ConfigService.pref("watermarkOpacity", 25)) / 100.0))
                 readonly property real wmFontPx: Math.max(10, Math.round(height * Number(ConfigService.pref("watermarkScale", 4)) / 100.0 * 1.4))
@@ -77,7 +77,7 @@ SettingsPage {
         SettingsTextFieldRow {
             labelText: I18n.tr("Watermark Text")
             supportingText: I18n.tr("Supports {user}, {date}, {time}")
-            placeholderText: "© {user}"
+            placeholderText: "{date}"
             keywords: "watermark text stamp user date time"
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("watermarkText", "")

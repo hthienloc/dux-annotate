@@ -137,7 +137,7 @@ Item {
     property bool roundHighlighter: false
     property bool stampOuterRing: false
     property bool watermarkEnabled: false
-    property string watermarkText: "© {user}"
+    property string watermarkText: "{date}"
     property real watermarkOpacity: 25
     property string watermarkPosition: "bottom_right"
     property real watermarkScale: 4
@@ -357,7 +357,7 @@ Item {
         else
             effectiveBackgroundMode = "none";
         const wm = ConfigService.pref("watermarkText", "");
-        watermarkText = wm !== "" ? wm : "© {user}";
+        watermarkText = wm !== "" ? wm : "{date}";
         watermarkEnabled = Boolean(ConfigService.pref("watermarkEnabled", false));
         watermarkOpacity = Number(ConfigService.pref("watermarkOpacity", 25));
         watermarkPosition = String(ConfigService.pref("watermarkPosition", "bottom_right"));

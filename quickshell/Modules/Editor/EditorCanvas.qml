@@ -186,7 +186,7 @@ Item {
             "type": "text",
             "opacity": Math.max(0.05, Math.min(1.0, (root.editorState.watermarkOpacity || 25) / 100.0)),
             "position": root.editorState.watermarkPosition || "bottom_right",
-            "text": root.editorState.watermarkText || "© {user}",
+            "text": root.editorState.watermarkText || "{date}",
             "textScale": Math.max(0.01, Math.min(0.12, (root.editorState.watermarkScale || 4) / 100.0)),
             "imageScale": 0.05,
             "canvasWidth": root.cropW,
