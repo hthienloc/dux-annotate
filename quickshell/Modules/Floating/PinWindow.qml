@@ -52,6 +52,11 @@ PanelWindow {
     property real targetHeight: 300
     property real xPos: 24
     property real yPos: 24
+    property real insetTop: 0
+    property real insetBottom: 0
+    property real insetLeft: 0
+    property real insetRight: 0
+    property bool _hasUserMoved: false
     property string dockedEdge: "" // "" | "left" | "right" | "top" | "bottom"
     property real preDockX: 24
     property real preDockY: 24
@@ -184,6 +189,10 @@ PanelWindow {
     function updateInitialPosition() {
         const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
         const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const workX = pinWindow.insetLeft;
+        const workY = pinWindow.insetTop;
+        const workW = Math.max(1, sw - pinWindow.insetLeft - pinWindow.insetRight);
+        const workH = Math.max(1, sh - pinWindow.insetTop - pinWindow.insetBottom);
         const pos = ConfigService.pref("pinSpawnPosition", "top-right");
         const margin = Math.max(0, Number(ConfigService.pref("pinEdgeSpacing", 8)));
         const step = ConfigService.pref("pinAutoTile", false) ? (pinIndex % 8) * 28 : 0;
@@ -194,21 +203,38 @@ PanelWindow {
         const isCenterY = pos === "left" || pos === "center" || pos === "right";
 
         if (isLeft)
-            xPos = margin + step;
+            xPos = workX + margin + step;
         else if (isCenterX)
-            xPos = Math.round((sw - targetWidth) / 2) + (pos === "center" ? step : 0);
+            xPos = workX + Math.round((workW - targetWidth) / 2) + (pos === "center" ? step : 0);
         else
-            xPos = sw - targetWidth - margin - step;
+            xPos = workX + workW - targetWidth - margin - step;
 
         if (isTop)
-            yPos = margin + step;
+            yPos = workY + margin + step;
         else if (isCenterY)
-            yPos = Math.round((sh - targetHeight) / 2) + (pos === "center" ? step : 0);
+            yPos = workY + Math.round((workH - targetHeight) / 2) + (pos === "center" ? step : 0);
         else
-            yPos = sh - targetHeight - margin - step;
+            yPos = workY + workH - targetHeight - margin - step;
 
-        xPos = Math.max(0, Math.min(Math.max(0, sw - targetWidth), Math.round(xPos)));
-        yPos = Math.max(0, Math.min(Math.max(0, sh - targetHeight), Math.round(yPos)));
+        const minX = workX + Math.min(margin, Math.max(0, workW - targetWidth));
+        const maxX = Math.max(minX, workX + workW - targetWidth - margin);
+        const minY = workY + Math.min(margin, Math.max(0, workH - targetHeight));
+        const maxY = Math.max(minY, workY + workH - targetHeight - margin);
+        xPos = Math.max(minX, Math.min(maxX, Math.round(xPos)));
+        yPos = Math.max(minY, Math.min(maxY, Math.round(yPos)));
+    }
+
+    Component.onCompleted: {
+        Backend.call("pin.insets", null, res => {
+            if (!res || res.error)
+                return;
+            pinWindow.insetTop = Number(res.top) || 0;
+            pinWindow.insetBottom = Number(res.bottom) || 0;
+            pinWindow.insetLeft = Number(res.left) || 0;
+            pinWindow.insetRight = Number(res.right) || 0;
+            if (!pinWindow._hasUserMoved && !pinWindow.isMinimized)
+                pinWindow.updateInitialPosition();
+        });
     }
 
     function edgeAtPosition(px, py) {
@@ -661,8 +687,10 @@ PanelWindow {
                     const wasDraggingMove = dragArea.drag.active && !wasExternalDragging && !pinWindow.dndArmed;
                     holdDndTimer.stop();
                     pinWindow.resetDragState(wasExternalDragging ? null : false);
-                    if (wasDraggingMove)
+                    if (wasDraggingMove) {
+                        pinWindow._hasUserMoved = true;
                         pinWindow.checkEdgeDockOnRelease();
+                    }
                 }
             }
 

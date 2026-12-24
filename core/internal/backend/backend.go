@@ -144,6 +144,7 @@ func (b *Backend) routes() *ipc.Mux {
 
 	mux.Handle("pin.open", b.handlePinOpen)
 	mux.Handle("pin.openClipboard", b.handlePinOpenClipboard)
+	mux.Handle("pin.insets", b.handlePinGetInsets)
 
 	mux.Handle("editor.open", b.handleEditorOpen)
 	mux.Handle("editor.openClipboard", b.handleEditorOpenClipboard)
