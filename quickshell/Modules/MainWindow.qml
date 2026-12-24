@@ -1353,8 +1353,8 @@ FloatingWindow {
 
             DCard {
                 anchors.centerIn: parent
-                width: Math.min(parent.width - Style.spacingXL * 2, 760)
-                height: Math.min(parent.height - Style.spacingXL * 2, 520)
+                width: Math.min(parent.width - Style.spacingXL * 2, 920)
+                height: Math.min(parent.height - Style.spacingXL * 2, 580)
                 pad: 0
                 radius: Style.cornerRadiusXL
                 color: Style.surfaceContainerHigh
