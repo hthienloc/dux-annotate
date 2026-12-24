@@ -222,6 +222,13 @@ MouseArea {
         window.lastPanMouse = panRef ? drawMouseArea.mapToItem(panRef, mx, my) : Qt.point(mx, my);
     }
 
+    function isFullCropRect() {
+        return window.cropRect.x <= 0.5
+            && window.cropRect.y <= 0.5
+            && window.cropRect.width >= window.screenshotWidth - 0.5
+            && window.cropRect.height >= window.screenshotHeight - 0.5;
+    }
+
     function handleCropMove(origX, origY, keepSquare) {
         const ox = Helpers.clamp(origX, 0, window.screenshotWidth);
         const oy = Helpers.clamp(origY, 0, window.screenshotHeight);
@@ -230,6 +237,7 @@ MouseArea {
             const ar = keepSquare ? 1.0 : (window.parseCropAspectRatio ? window.parseCropAspectRatio() : 0);
             const r = CropMath.computeDragCropRect(window.selectStart, ox, oy, ar, window.screenshotWidth, window.screenshotHeight);
             window.cropRect = Qt.rect(r.x, r.y, r.width, r.height);
+            window.hasSelection = r.width > 0 && r.height > 0;
             return;
         }
 
@@ -560,7 +568,7 @@ MouseArea {
             return Qt.OpenHandCursor;
 
         const activeOrHovered = (window.activeHandle !== "none" && window.activeHandle !== "new") ? window.activeHandle : hoveredHandle;
-        if (window.currentTool === "crop" && activeOrHovered === "none" && window.hasSelection
+        if (window.currentTool === "crop" && activeOrHovered === "none" && window.hasSelection && !isFullCropRect()
                 && Helpers.isInsideCropRect(window.cursorX, window.cursorY, window.hasSelection, window.cropRect)) {
             return pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor;
         }
@@ -689,7 +697,7 @@ MouseArea {
             return;
         }
 
-        if (window.hasSelection && Helpers.isInsideCropRect(ox, oy, window.hasSelection, window.cropRect)) {
+        if (window.hasSelection && !isFullCropRect() && Helpers.isInsideCropRect(ox, oy, window.hasSelection, window.cropRect)) {
             window.activeHandle = "move";
             cropMoveStart = Qt.point(ox, oy);
             cropMoveOrigin = window.cropRect;

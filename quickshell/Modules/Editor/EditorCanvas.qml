@@ -765,7 +765,7 @@ Item {
             cropRect: root.editorState.cropRect
             displayScale: root.displayScale
             isScanMode: root.editorState.scanMode !== ""
-            active: root.editorState.currentTool === "crop" && (root.editorState.scanMode !== "" || root.editorState.hasSelection)
+            active: root.editorState.currentTool === "crop"
         }
 
         // Unclipped hit area matching handlesCanvas so handles outside the image remain interactive.

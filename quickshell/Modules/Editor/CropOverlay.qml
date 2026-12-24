@@ -27,11 +27,11 @@ Item {
     readonly property bool showEdgePills: !isScanMode && rw > 56 && rh > 56
     readonly property bool showBadge: !isScanMode && cropRect.width >= 1 && cropRect.height >= 1
 
-    visible: active && (isScanMode || hasRect)
+    visible: active
 
-    // Full-area tint when scan mode is active before a region is dragged
+    // Full-area tint when crop/scan mode is active before a region is dragged
     Rectangle {
-        visible: overlay.isScanMode && !overlay.hasRect
+        visible: !overlay.hasRect
         anchors.fill: parent
         color: overlay.scrimColor
     }
