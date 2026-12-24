@@ -26,6 +26,7 @@ DCard {
         { "start": "#43e97b", "end": "#38f9d7", "name": "Mint" },
         { "start": "#fa709a", "end": "#fee140", "name": "Sunset" },
         { "start": "#4facfe", "end": "#00f2fe", "name": "Ocean" },
+        { "start": "#f6d365", "end": "#fda085", "name": "Peach" },
         { "start": "#232526", "end": "#414345", "name": "Slate" }
     ]
     readonly property var solidPresets: [
@@ -36,149 +37,6 @@ DCard {
         id: col
         width: parent.width
         spacing: Style.spacingM
-
-        Row {
-            spacing: Style.spacingS
-
-            DIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                name: "wallpaper"
-                size: Style.iconSizeMedium
-                color: Style.primary
-            }
-
-            StyledText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: I18n.tr("Background Frame")
-                font.pixelSize: Style.fontSizeMedium
-                font.weight: Style.fontWeightMedium
-                color: Style.onSurface
-            }
-        }
-
-        DButtonGroup {
-            width: parent.width
-            fillWidth: true
-            size: "small"
-            model: [
-                { "text": I18n.tr("None") },
-                { "text": I18n.tr("Gradient") },
-                { "text": I18n.tr("Solid") }
-            ]
-            currentIndex: Math.max(0, root.modes.indexOf(root.editorState.effectiveBackgroundMode))
-            onSelectionChanged: (index, selected) => {
-                if (selected && index >= 0 && index < root.modes.length)
-                    root.editorState.effectiveBackgroundMode = root.modes[index];
-            }
-        }
-
-        // Gradient presets
-        Row {
-            visible: root.editorState.effectiveBackgroundMode === "gradient"
-            spacing: Style.spacingS
-
-            Repeater {
-                model: root.gradientPresets
-                delegate: StyledButton {
-                    id: gradBtn
-                    required property var modelData
-                    readonly property bool selected: root.editorState.backgroundGradientStart.toString().toLowerCase() === modelData.start.toLowerCase()
-
-                    implicitWidth: Style.iconButtonSize
-                    implicitHeight: Style.iconButtonSize
-                    radius: Style.fullRadius(width, height)
-                    Accessible.role: Accessible.RadioButton
-                    Accessible.name: modelData.name
-                    Accessible.checked: selected
-                    onClicked: {
-                        root.editorState.backgroundGradientStart = modelData.start;
-                        root.editorState.backgroundGradientEnd = modelData.end;
-                    }
-
-                    DColorSwatch {
-                        anchors.centerIn: parent
-                        width: parent.width - Style.spacingS
-                        height: width
-                        swatchColor: gradBtn.modelData.start
-                        secondaryColor: gradBtn.modelData.end
-                        tertiaryColor: gradBtn.modelData.end
-                        ringColor: gradBtn.selected ? Style.primary : Style.outlineVariant
-                        ringWidth: gradBtn.selected ? Style.outlineWidthFocused : Style.outlineWidth
-                    }
-
-                    StateLayer {
-                        control: gradBtn
-                        stateColor: Style.onSurface
-                        tooltipText: gradBtn.modelData.name
-                    }
-                }
-            }
-        }
-
-        // Solid presets
-        Row {
-            visible: root.editorState.effectiveBackgroundMode === "solid"
-            spacing: Style.spacingXS
-
-            Repeater {
-                model: root.solidPresets
-                delegate: DColorButton {
-                    required property string modelData
-                    implicitWidth: Style.buttonHeightXS + Style.spacingXXS
-                    implicitHeight: Style.buttonHeightXS + Style.spacingXXS
-                    swatchColor: modelData
-                    selected: root.editorState.backgroundSolidColor.toString().toLowerCase() === modelData.toLowerCase()
-                    tooltipText: modelData
-                    onClicked: root.editorState.backgroundSolidColor = modelData
-                }
-            }
-        }
-
-        // Padding slider
-        Column {
-            visible: root.editorState.effectiveBackgroundMode !== "none"
-            width: parent.width
-            spacing: Style.spacingXS
-
-            RowLayout {
-                width: parent.width
-                spacing: Style.spacingS
-
-                StyledText {
-                    Layout.fillWidth: true
-                    text: I18n.tr("Padding")
-                    font.pixelSize: Style.fontSizeSmall
-                    color: Style.onSurfaceVariant
-                }
-
-                NumericText {
-                    text: Math.round(root.editorState.backgroundPadding) + "px"
-                    reserveText: "120px"
-                    horizontalAlignment: Text.AlignRight
-                    font.pixelSize: Style.fontSizeSmall
-                    font.weight: Style.fontWeightMedium
-                    font.features: ({ "tnum": 1 })
-                    color: Style.onSurface
-                }
-            }
-
-            DSlider {
-                id: paddingSlider
-                width: parent.width
-                minimum: 0
-                maximum: 120
-                step: 5
-                onSliderValueChanged: val => root.editorState.backgroundPadding = Math.round(val)
-
-                Binding {
-                    target: paddingSlider
-                    property: "value"
-                    value: Math.round(root.editorState.backgroundPadding)
-                    when: !paddingSlider.isDragging
-                    restoreMode: Binding.RestoreBindingOrValue
-                }
-            }
-        }
 
         // Gradient angle slider
         Column {
@@ -221,52 +79,6 @@ DCard {
                     property: "value"
                     value: Math.round(root.editorState.backgroundGradientAngle)
                     when: !angleSlider.isDragging
-                    restoreMode: Binding.RestoreBindingOrValue
-                }
-            }
-        }
-
-        // Radius slider
-        Column {
-            visible: root.editorState.effectiveBackgroundMode !== "none"
-            width: parent.width
-            spacing: Style.spacingXS
-
-            RowLayout {
-                width: parent.width
-                spacing: Style.spacingS
-
-                StyledText {
-                    Layout.fillWidth: true
-                    text: I18n.tr("Corner Radius")
-                    font.pixelSize: Style.fontSizeSmall
-                    color: Style.onSurfaceVariant
-                }
-
-                NumericText {
-                    text: Math.round(root.editorState.backgroundRadius) + "px"
-                    reserveText: "48px"
-                    horizontalAlignment: Text.AlignRight
-                    font.pixelSize: Style.fontSizeSmall
-                    font.weight: Style.fontWeightMedium
-                    font.features: ({ "tnum": 1 })
-                    color: Style.onSurface
-                }
-            }
-
-            DSlider {
-                id: radiusSlider
-                width: parent.width
-                minimum: 0
-                maximum: 48
-                step: 2
-                onSliderValueChanged: val => root.editorState.backgroundRadius = Math.round(val)
-
-                Binding {
-                    target: radiusSlider
-                    property: "value"
-                    value: Math.round(root.editorState.backgroundRadius)
-                    when: !radiusSlider.isDragging
                     restoreMode: Binding.RestoreBindingOrValue
                 }
             }
@@ -318,24 +130,175 @@ DCard {
             }
         }
 
-        // Watermark toggle & text
-        DToggle {
+        // Radius slider
+        Column {
+            visible: root.editorState.effectiveBackgroundMode !== "none"
             width: parent.width
-            text: I18n.tr("Watermark")
-            checked: Boolean(root.editorState.watermarkEnabled)
-            checkedIcon: ThemeService.toggleCheckedIcon
-            uncheckedIcon: ThemeService.toggleUncheckedIcon
-            onToggled: isChecked => root.editorState.watermarkEnabled = isChecked
+            spacing: Style.spacingXS
+
+            RowLayout {
+                width: parent.width
+                spacing: Style.spacingS
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: I18n.tr("Corner Radius")
+                    font.pixelSize: Style.fontSizeSmall
+                    color: Style.onSurfaceVariant
+                }
+
+                NumericText {
+                    text: Math.round(root.editorState.backgroundRadius) + "px"
+                    reserveText: "48px"
+                    horizontalAlignment: Text.AlignRight
+                    font.pixelSize: Style.fontSizeSmall
+                    font.weight: Style.fontWeightMedium
+                    font.features: ({ "tnum": 1 })
+                    color: Style.onSurface
+                }
+            }
+
+            DSlider {
+                id: radiusSlider
+                width: parent.width
+                minimum: 0
+                maximum: 48
+                step: 2
+                onSliderValueChanged: val => root.editorState.backgroundRadius = Math.round(val)
+
+                Binding {
+                    target: radiusSlider
+                    property: "value"
+                    value: Math.round(root.editorState.backgroundRadius)
+                    when: !radiusSlider.isDragging
+                    restoreMode: Binding.RestoreBindingOrValue
+                }
+            }
         }
 
-        DTextField {
-            visible: Boolean(root.editorState.watermarkEnabled)
+        // Padding slider
+        Column {
+            visible: root.editorState.effectiveBackgroundMode !== "none"
             width: parent.width
-            placeholderText: I18n.tr("© {user}")
-            text: root.editorState.watermarkText ?? ""
-            onTextChanged: {
-                if (root.editorState && root.editorState.watermarkText !== text)
-                    root.editorState.watermarkText = text;
+            spacing: Style.spacingXS
+
+            RowLayout {
+                width: parent.width
+                spacing: Style.spacingS
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: I18n.tr("Padding")
+                    font.pixelSize: Style.fontSizeSmall
+                    color: Style.onSurfaceVariant
+                }
+
+                NumericText {
+                    text: Math.round(root.editorState.backgroundPadding) + "px"
+                    reserveText: "120px"
+                    horizontalAlignment: Text.AlignRight
+                    font.pixelSize: Style.fontSizeSmall
+                    font.weight: Style.fontWeightMedium
+                    font.features: ({ "tnum": 1 })
+                    color: Style.onSurface
+                }
+            }
+
+            DSlider {
+                id: paddingSlider
+                width: parent.width
+                minimum: 0
+                maximum: 120
+                step: 5
+                onSliderValueChanged: val => root.editorState.backgroundPadding = Math.round(val)
+
+                Binding {
+                    target: paddingSlider
+                    property: "value"
+                    value: Math.round(root.editorState.backgroundPadding)
+                    when: !paddingSlider.isDragging
+                    restoreMode: Binding.RestoreBindingOrValue
+                }
+            }
+        }
+
+        // Gradient presets
+        Flow {
+            visible: root.editorState.effectiveBackgroundMode === "gradient"
+            width: parent.width
+            spacing: Style.spacingXS
+
+            Repeater {
+                model: root.gradientPresets
+                delegate: StyledButton {
+                    id: gradBtn
+                    required property var modelData
+                    readonly property bool selected: root.editorState.backgroundGradientStart.toString().toLowerCase() === modelData.start.toLowerCase()
+
+                    implicitWidth: Style.iconButtonSize
+                    implicitHeight: Style.iconButtonSize
+                    radius: Style.fullRadius(width, height)
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: modelData.name
+                    Accessible.checked: selected
+                    onClicked: {
+                        root.editorState.backgroundGradientStart = modelData.start;
+                        root.editorState.backgroundGradientEnd = modelData.end;
+                    }
+
+                    DColorSwatch {
+                        anchors.centerIn: parent
+                        width: parent.width - Style.spacingS
+                        height: width
+                        swatchColor: gradBtn.modelData.start
+                        secondaryColor: gradBtn.modelData.end
+                        tertiaryColor: gradBtn.modelData.end
+                        ringColor: gradBtn.selected ? Style.primary : Style.outlineVariant
+                        ringWidth: gradBtn.selected ? Style.outlineWidthFocused : Style.outlineWidth
+                    }
+
+                    StateLayer {
+                        control: gradBtn
+                        stateColor: Style.onSurface
+                        tooltipText: gradBtn.modelData.name
+                    }
+                }
+            }
+        }
+
+        // Solid presets
+        Flow {
+            visible: root.editorState.effectiveBackgroundMode === "solid"
+            width: parent.width
+            spacing: Style.spacingXS
+
+            Repeater {
+                model: root.solidPresets
+                delegate: DColorButton {
+                    required property string modelData
+                    implicitWidth: Style.iconButtonSize
+                    implicitHeight: Style.iconButtonSize
+                    swatchColor: modelData
+                    selected: root.editorState.backgroundSolidColor.toString().toLowerCase() === modelData.toLowerCase()
+                    tooltipText: modelData
+                    onClicked: root.editorState.backgroundSolidColor = modelData
+                }
+            }
+        }
+
+        DButtonGroup {
+            width: parent.width
+            fillWidth: true
+            size: "small"
+            model: [
+                { "text": I18n.tr("None") },
+                { "text": I18n.tr("Gradient") },
+                { "text": I18n.tr("Solid") }
+            ]
+            currentIndex: Math.max(0, root.modes.indexOf(root.editorState.effectiveBackgroundMode))
+            onSelectionChanged: (index, selected) => {
+                if (selected && index >= 0 && index < root.modes.length)
+                    root.editorState.effectiveBackgroundMode = root.modes[index];
             }
         }
     }

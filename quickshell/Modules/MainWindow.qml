@@ -63,6 +63,7 @@ FloatingWindow {
     property bool historyOpen: false
     property bool settingsOpen: false
     property bool framePopoverOpen: false
+    property bool watermarkPopoverOpen: false
     property bool menuOpen: false
     property bool shortcutsOpen: false
     property bool ocrBusy: false
@@ -103,6 +104,7 @@ FloatingWindow {
     onFilePickerOpenChanged: if (!filePickerOpen) focusScope.forceActiveFocus()
     onMenuOpenChanged: if (!menuOpen) focusScope.forceActiveFocus()
     onFramePopoverOpenChanged: if (!framePopoverOpen) focusScope.forceActiveFocus()
+    onWatermarkPopoverOpenChanged: if (!watermarkPopoverOpen) focusScope.forceActiveFocus()
 
     function showToast(msg, icon, accentColor) {
         if (icon !== "error" && !ConfigService.pref("exportToast", true))
@@ -115,9 +117,17 @@ FloatingWindow {
     }
 
     function toggleFramePopover() {
+        window.watermarkPopoverOpen = false;
         window.framePopoverOpen = !window.framePopoverOpen;
         if (window.framePopoverOpen && editorState.effectiveBackgroundMode === "none")
             editorState.effectiveBackgroundMode = "gradient";
+    }
+
+    function toggleWatermarkPopover() {
+        window.framePopoverOpen = false;
+        window.watermarkPopoverOpen = !window.watermarkPopoverOpen;
+        if (window.watermarkPopoverOpen && !editorState.watermarkEnabled)
+            editorState.watermarkEnabled = true;
     }
 
     function withCompositeFile(onReady, onError, ext, includeFrame) {
@@ -435,7 +445,7 @@ FloatingWindow {
         }
 
         function handleEscapeAction() {
-            const modalFlags = ["filePickerOpen", "scanDialogOpen", "shortcutsOpen", "menuOpen", "historyOpen", "settingsOpen", "framePopoverOpen"];
+            const modalFlags = ["filePickerOpen", "scanDialogOpen", "shortcutsOpen", "menuOpen", "historyOpen", "settingsOpen", "framePopoverOpen", "watermarkPopoverOpen"];
             for (let i = 0; i < modalFlags.length; i++) {
                 if (window[modalFlags[i]]) {
                     window[modalFlags[i]] = false;
@@ -502,7 +512,7 @@ FloatingWindow {
             const ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
             const shift = (event.modifiers & Qt.ShiftModifier) !== 0;
 
-            const blockingModal = window.filePickerOpen || window.scanDialogOpen || window.shortcutsOpen || window.historyOpen || window.settingsOpen || window.menuOpen || window.framePopoverOpen;
+            const blockingModal = window.filePickerOpen || window.scanDialogOpen || window.shortcutsOpen || window.historyOpen || window.settingsOpen || window.menuOpen || window.framePopoverOpen || window.watermarkPopoverOpen;
             if (blockingModal && event.key !== Qt.Key_Escape && !(ctrl && event.key === Qt.Key_H && window.historyOpen) && !(!ctrl && !shift && event.key === Qt.Key_B && window.framePopoverOpen))
                 return;
 
@@ -595,7 +605,7 @@ FloatingWindow {
         }
 
         Keys.onTabPressed: event => {
-            if (!CaptureService.hasImage || editorState.isTyping || window.settingsOpen || window.historyOpen || window.filePickerOpen || window.scanDialogOpen || window.shortcutsOpen || window.menuOpen || window.framePopoverOpen)
+            if (!CaptureService.hasImage || editorState.isTyping || window.settingsOpen || window.historyOpen || window.filePickerOpen || window.scanDialogOpen || window.shortcutsOpen || window.menuOpen || window.framePopoverOpen || window.watermarkPopoverOpen)
                 return;
             editorState.selectTool(editorState.currentTool === "select" ? editorState.lastActiveTool : "select");
             event.accepted = true;
@@ -896,13 +906,17 @@ FloatingWindow {
                 onOcrRequested: window.runOCR()
                 onQrRequested: window.runQR()
                 onFrameToggled: window.toggleFramePopover()
+                onWatermarkToggled: window.toggleWatermarkPopover()
             }
 
             MouseArea {
-                visible: window.framePopoverOpen && CaptureService.hasImage
+                visible: (window.framePopoverOpen || window.watermarkPopoverOpen) && CaptureService.hasImage
                 anchors.fill: parent
                 z: 54
-                onClicked: window.framePopoverOpen = false
+                onClicked: {
+                    window.framePopoverOpen = false;
+                    window.watermarkPopoverOpen = false;
+                }
             }
 
             Loader {
@@ -912,6 +926,17 @@ FloatingWindow {
                 anchors.bottomMargin: Style.spacingS
                 z: 55
                 sourceComponent: BackgroundPopover {
+                    editorState: editorState
+                }
+            }
+
+            Loader {
+                active: window.watermarkPopoverOpen && CaptureService.hasImage
+                anchors.right: editorToolbar.right
+                anchors.bottom: editorToolbar.top
+                anchors.bottomMargin: Style.spacingS
+                z: 55
+                sourceComponent: WatermarkPopover {
                     editorState: editorState
                 }
             }

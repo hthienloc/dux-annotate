@@ -271,26 +271,33 @@ function expandDateTokens(pattern, now) {
     const pad = (num, size) => String(num).padStart(size || 2, "0");
     const year = String(date.getFullYear());
     const month = pad(date.getMonth() + 1);
+    const day = pad(date.getDate());
+    const hour = pad(date.getHours());
+    const minute = pad(date.getMinutes());
+    const second = pad(date.getSeconds());
     const tokens = {
         "%Y": year,
         "%y": pad(date.getFullYear() % 100),
         "%m": month,
-        "%d": pad(date.getDate()),
-        "%H": pad(date.getHours()),
-        "%M": pad(date.getMinutes()),
-        "%S": pad(date.getSeconds()),
+        "%d": day,
+        "%H": hour,
+        "%M": minute,
+        "%S": second,
         "{yyyy}": year,
-        "{dd}": pad(date.getDate()),
-        "{hh}": pad(date.getHours()),
-        "{mm}": pad(date.getMinutes()),
-        "{ss}": pad(date.getSeconds()),
+        "{dd}": day,
+        "{hh}": hour,
+        "{mm}": minute,
+        "{ss}": second,
         "{zzz}": pad(date.getMilliseconds(), 3)
     };
-    return String(pattern || "").replace(/%[YymdHMS]|\{(?:yyyy|MM|mm|dd|HH|hh|ss|zzz)\}/g, token => {
-        if (token === "{MM}")
-            return month;
-        return tokens[token.startsWith("{") ? token.toLowerCase() : token] ?? token;
-    });
+    return String(pattern || "")
+        .replace(/\{date\}/gi, year + "-" + month + "-" + day)
+        .replace(/\{time\}/gi, hour + ":" + minute + ":" + second)
+        .replace(/%[YymdHMS]|\{(?:yyyy|MM|mm|dd|HH|hh|ss|zzz)\}/g, token => {
+            if (token === "{MM}")
+                return month;
+            return tokens[token.startsWith("{") ? token.toLowerCase() : token] ?? token;
+        });
 }
 
 function formatWatermarkText(pattern, Quickshell) {

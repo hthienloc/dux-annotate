@@ -17,6 +17,7 @@ Item {
     signal ocrRequested
     signal qrRequested
     signal frameToggled
+    signal watermarkToggled
 
     implicitWidth: Math.max(mainPill.implicitWidth, optionsPill.implicitWidth)
     implicitHeight: mainPill.implicitHeight + optionsPill.implicitHeight + Style.spacingS
@@ -175,6 +176,20 @@ Item {
                 tooltipText: I18n.tr("Background Frame Options (B)")
                 onClicked: {
                     root.frameToggled();
+                    root.editorState.focusModalAfterToolbarAction();
+                }
+            }
+
+            // Watermark popup trigger
+            DIconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                iconName: "branding_watermark"
+                buttonSize: Style.buttonHeightXS
+                checkable: true
+                checked: Boolean(root.editorState.watermarkEnabled)
+                tooltipText: I18n.tr("Watermark Options")
+                onClicked: {
+                    root.watermarkToggled();
                     root.editorState.focusModalAfterToolbarAction();
                 }
             }
