@@ -98,6 +98,33 @@ PanelWindow {
         if (best === dTop) return "top";
         return "bottom";
     }
+    readonly property real edgeScale: {
+        if (edgePressure <= 0 || isMinimized || isEdgeDocked || targetWidth <= 0 || targetHeight <= 0)
+            return 1.0;
+        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
+        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const visW = Math.min(targetWidth, sw - Math.max(0, xPos), xPos + targetWidth);
+        const visH = Math.min(targetHeight, sh - Math.max(0, yPos), yPos + targetHeight);
+        return Math.max(0.25, Math.min(1.0, visW / targetWidth, visH / targetHeight));
+    }
+    readonly property int effectiveWidth: {
+        if (edgePressure <= 0 || isMinimized || isEdgeDocked)
+            return Math.round(targetWidth);
+        const b = borderSize;
+        const baseW = Math.max(1, targetWidth - 2 * b);
+        return Math.max(1, Math.round(baseW * edgeScale)) + 2 * b;
+    }
+    readonly property int effectiveHeight: {
+        if (edgePressure <= 0 || isMinimized || isEdgeDocked)
+            return Math.round(targetHeight);
+        const b = borderSize;
+        const baseW = Math.max(1, targetWidth - 2 * b);
+        const ratio = (img.implicitWidth > 0 && img.implicitHeight > 0)
+            ? (img.implicitWidth / img.implicitHeight)
+            : (baseW / Math.max(1, targetHeight - 2 * b));
+        const effContentW = Math.max(1, Math.round(baseW * edgeScale));
+        return Math.max(1, Math.round(effContentW / ratio)) + 2 * b;
+    }
     readonly property int borderSize: isMinimized ? 0 : Math.max(0, Number(ConfigService.pref("pinBorderWidth", 2)))
     readonly property color configuredBorderColor: {
         const key = String(ConfigService.pref("pinBorderColor", "outlineVariant"));
@@ -127,12 +154,30 @@ PanelWindow {
     }
 
     margins {
-        left: Math.round(xPos)
-        top: Math.round(yPos)
+        left: {
+            if (isMinimized || isEdgeDocked || edgePressure <= 0)
+                return Math.round(xPos);
+            const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
+            if (approachingEdge === "left")
+                return 0;
+            if (approachingEdge === "right")
+                return Math.round(sw - effectiveWidth);
+            return Math.round(xPos + (targetWidth - effectiveWidth) / 2);
+        }
+        top: {
+            if (isMinimized || isEdgeDocked || edgePressure <= 0)
+                return Math.round(yPos);
+            const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+            if (approachingEdge === "top")
+                return 0;
+            if (approachingEdge === "bottom")
+                return Math.round(sh - effectiveHeight);
+            return Math.round(yPos + (targetHeight - effectiveHeight) / 2);
+        }
     }
 
-    implicitWidth: isEdgeDocked ? ((dockedEdge === "left" || dockedEdge === "right") ? edgePillShort : edgePillLong) : (isMinimized ? minimizedSize : Math.round(targetWidth))
-    implicitHeight: isEdgeDocked ? ((dockedEdge === "left" || dockedEdge === "right") ? edgePillLong : edgePillShort) : (isMinimized ? minimizedSize : Math.round(targetHeight))
+    implicitWidth: isEdgeDocked ? ((dockedEdge === "left" || dockedEdge === "right") ? edgePillShort : edgePillLong) : (isMinimized ? minimizedSize : effectiveWidth)
+    implicitHeight: isEdgeDocked ? ((dockedEdge === "left" || dockedEdge === "right") ? edgePillLong : edgePillShort) : (isMinimized ? minimizedSize : effectiveHeight)
 
     Behavior on targetWidth {
         enabled: pinWindow.isScaling && !Style.reduceMotion
@@ -409,20 +454,11 @@ PanelWindow {
         anchors.fill: parent
         radius: pinWindow.isMinimized ? pinWindow.minimizedSize / 2 : Style.cornerRadiusL
         color: pinWindow.isMinimized ? Style.primary : Style.surfaceContainer
-        border.width: pinWindow.isMinimized ? 0 : ((pinWindow.dndArmed || pinWindow.isExternalDragging) ? 2 : pinWindow.borderSize + Math.round(pinWindow.edgePressure * 2))
+        border.width: pinWindow.isMinimized ? 0 : ((pinWindow.dndArmed || pinWindow.isExternalDragging) ? 2 : pinWindow.borderSize)
         border.color: (pinWindow.dndArmed || pinWindow.isExternalDragging || windowHover.hovered || pinWindow.edgePressure > 0.05) ? Style.primary : pinWindow.configuredBorderColor
         clip: true
         antialiasing: true
-        scale: pinWindow.isMinimized ? 1.0 : (1.0 - pinWindow.edgePressure * 0.14)
         opacity: pinWindow.imageLoaded ? (pinWindow.isMinimized ? 0.72 : (1.0 - pinWindow.edgePressure * 0.25)) : 0
-
-        Behavior on scale {
-            enabled: !Style.reduceMotion
-            NumberAnimation {
-                duration: Style.expressiveDurations.expressiveFastEffects
-                easing.type: Easing.OutCubic
-            }
-        }
 
         Behavior on radius {
             enabled: !Style.reduceMotion
