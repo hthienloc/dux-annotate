@@ -764,8 +764,7 @@ MouseArea {
                 hasLeaderLine: false
             };
             window.pressCoords = absPt;
-            if (window.activeCanvas)
-                window.activeCanvas.requestPaint();
+            requestLivePaint(window.currentStroke);
             return;
         }
 
