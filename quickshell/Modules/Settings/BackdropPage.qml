@@ -23,8 +23,8 @@ SettingsPage {
             body: Rectangle {
                 id: backdropPreviewBox
                 readonly property string mode: ConfigService.pref("defaultBackdropMode", "gradient")
-                readonly property real padPx: Math.round(ConfigService.pref("defaultBackdropPadding", 40) * 0.35)
-                readonly property real radPx: Math.round(ConfigService.pref("defaultBackdropRadius", 12) * 0.6)
+                readonly property real padPx: Math.round(ConfigService.pref("defaultBackdropPadding", 5) * 2.4)
+                readonly property real radPx: Math.round(ConfigService.pref("defaultBackdropRadius", 2) * 1.6)
                 readonly property real shadowPct: Math.max(0, Math.min(1, ConfigService.pref("defaultBackdropShadow", 35) / 100.0))
 
                 width: parent.width
@@ -101,13 +101,13 @@ SettingsPage {
             title: I18n.tr("Backdrop Padding")
             keywords: "backdrop frame padding margin"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("defaultBackdropPadding", 40)
+            modified: ConfigService.isPrefModified("defaultBackdropPadding", 5)
             onResetRequested: ConfigService.resetPref("defaultBackdropPadding")
-            value: ConfigService.pref("defaultBackdropPadding", 40)
+            value: ConfigService.pref("defaultBackdropPadding", 5)
             minimum: 0
-            maximum: 150
-            step: 5
-            unit: "px"
+            maximum: 10
+            step: 1
+            unit: ""
             onSliderValueChanged: val => ConfigService.setPref("defaultBackdropPadding", Math.round(val))
         }
 
@@ -115,13 +115,13 @@ SettingsPage {
             title: I18n.tr("Backdrop Corner Radius")
             keywords: "backdrop frame corner radius round"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("defaultBackdropRadius", 12)
+            modified: ConfigService.isPrefModified("defaultBackdropRadius", 2)
             onResetRequested: ConfigService.resetPref("defaultBackdropRadius")
-            value: ConfigService.pref("defaultBackdropRadius", 12)
+            value: ConfigService.pref("defaultBackdropRadius", 2)
             minimum: 0
-            maximum: 60
-            step: 2
-            unit: "px"
+            maximum: 10
+            step: 1
+            unit: ""
             onSliderValueChanged: val => ConfigService.setPref("defaultBackdropRadius", Math.round(val))
         }
 
@@ -139,18 +139,16 @@ SettingsPage {
             onSliderValueChanged: val => ConfigService.setPref("defaultBackdropShadow", Math.round(val))
         }
 
-        SettingsSliderRow {
+        SettingsButtonGroupRow {
             title: I18n.tr("Gradient Angle")
-            keywords: "backdrop gradient angle degrees"
+            keywords: "backdrop gradient angle degrees direction"
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("defaultBackdropAngle", 45)
             onResetRequested: ConfigService.resetPref("defaultBackdropAngle")
-            value: ConfigService.pref("defaultBackdropAngle", 45)
-            minimum: 0
-            maximum: 360
-            step: 15
-            unit: "°"
-            onSliderValueChanged: val => ConfigService.setPref("defaultBackdropAngle", Math.round(val))
+            options: ["0", "45", "90", "135"]
+            model: ["→", "↘", "↓", "↙"]
+            value: String(Math.round(ConfigService.pref("defaultBackdropAngle", 45)))
+            onValueSelected: val => ConfigService.setPref("defaultBackdropAngle", Number(val))
         }
 
         SettingsToggleRow {

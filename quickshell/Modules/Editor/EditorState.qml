@@ -166,8 +166,8 @@ Item {
     property color backgroundGradientStart: "#667eea"
     property color backgroundGradientEnd: "#764ba2"
     property real backgroundGradientAngle: 135
-    property real backgroundPadding: 48
-    property real backgroundRadius: 16
+    property real backgroundPadding: 5
+    property real backgroundRadius: 2
     property real backgroundShadow: 35
 
     // Strokes & undo/redo
@@ -349,8 +349,8 @@ Item {
             roundHighlighter = Boolean(ConfigService.pref("roundHighlighter", false));
             stampOuterRing = Boolean(ConfigService.pref("stampOuterRing", false));
         }
-        backgroundPadding = Number(ConfigService.pref("defaultBackdropPadding", 40));
-        backgroundRadius = Number(ConfigService.pref("defaultBackdropRadius", 12));
+        backgroundPadding = Number(ConfigService.pref("defaultBackdropPadding", 5));
+        backgroundRadius = Number(ConfigService.pref("defaultBackdropRadius", 2));
         backgroundShadow = Number(ConfigService.pref("defaultBackdropShadow", 35));
         backgroundGradientAngle = Number(ConfigService.pref("defaultBackdropAngle", 45));
         if (ConfigService.pref("autoApplyBackdrop", false))

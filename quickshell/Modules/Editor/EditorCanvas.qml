@@ -71,14 +71,13 @@ Item {
     readonly property int cropH: root.isCropping ? root.uncroppedH : Math.max(1, Math.round(root.editorState.cropRect.height > 0 ? root.editorState.cropRect.height : root.uncroppedH))
     readonly property real viewCropX: root.isCropping ? 0 : root.editorState.cropRect.x
     readonly property real viewCropY: root.isCropping ? 0 : root.editorState.cropRect.y
-    // Scale frame padding and corner radius relative to the shorter image side (800px reference) so tiny and 4K captures look balanced.
+    // Scale frame padding (2%/step) and corner radius (1%/step) on a 0..10 scale relative to the shorter image side.
     readonly property real _frameRefSide: Math.max(1, Math.min(root.cropW, root.cropH))
-    readonly property real _frameScale: Math.max(0.25, Math.min(3.0, root._frameRefSide / 800.0))
     readonly property real effectiveRadius: root.editorState.effectiveBackgroundMode !== "none"
-        ? Math.round(Math.min(root.editorState.backgroundRadius * root._frameScale, root._frameRefSide * 0.25))
+        ? Math.round(Math.min(root._frameRefSide * (root.editorState.backgroundRadius * 0.01), root._frameRefSide * 0.25))
         : 0
     readonly property real pad: root.editorState.effectiveBackgroundMode !== "none"
-        ? Math.round(root.editorState.backgroundPadding * root._frameScale)
+        ? Math.round(root._frameRefSide * (root.editorState.backgroundPadding * 0.02))
         : 0
     readonly property real fitInnerRadius: root.effectiveRadius * root.fitScale
     readonly property real totalW: root.cropW + root.pad * 2
@@ -135,7 +134,7 @@ Item {
             "hasActiveCropSelection": hasCrop,
             "cropRect": root.editorState.cropRect,
             "effectiveBackgroundMode": root.editorState.effectiveBackgroundMode,
-            "backgroundCornerRadius": root.editorState.backgroundRadius,
+            "backgroundCornerRadius": root.effectiveRadius,
             "roundRect": true,
             "cornerRadius": Style.cornerRadius
         };

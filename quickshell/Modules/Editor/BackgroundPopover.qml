@@ -44,42 +44,33 @@ DCard {
             width: parent.width
             spacing: Style.spacingXS
 
-            RowLayout {
+            StyledText {
                 width: parent.width
-                spacing: Style.spacingS
-
-                StyledText {
-                    Layout.fillWidth: true
-                    text: I18n.tr("Gradient Angle")
-                    font.pixelSize: Style.fontSizeSmall
-                    color: Style.onSurfaceVariant
-                }
-
-                NumericText {
-                    text: Math.round(root.editorState.backgroundGradientAngle) + "°"
-                    reserveText: "360°"
-                    horizontalAlignment: Text.AlignRight
-                    font.pixelSize: Style.fontSizeSmall
-                    font.weight: Style.fontWeightMedium
-                    font.features: ({ "tnum": 1 })
-                    color: Style.onSurface
-                }
+                text: I18n.tr("Gradient Angle")
+                font.pixelSize: Style.fontSizeSmall
+                color: Style.onSurfaceVariant
             }
 
-            DSlider {
-                id: angleSlider
-                width: parent.width
-                minimum: 0
-                maximum: 360
-                step: 15
-                onSliderValueChanged: val => root.editorState.backgroundGradientAngle = Math.round(val / 15) * 15
+            Row {
+                spacing: Style.spacingXS
 
-                Binding {
-                    target: angleSlider
-                    property: "value"
-                    value: Math.round(root.editorState.backgroundGradientAngle)
-                    when: !angleSlider.isDragging
-                    restoreMode: Binding.RestoreBindingOrValue
+                Repeater {
+                    model: [
+                        { "angle": 0, "icon": "east", "label": "0°" },
+                        { "angle": 45, "icon": "south_east", "label": "45°" },
+                        { "angle": 90, "icon": "south", "label": "90°" },
+                        { "angle": 135, "icon": "south_west", "label": "135°" }
+                    ]
+                    delegate: DIconButton {
+                        required property var modelData
+                        buttonSize: Style.buttonHeightXS
+                        iconName: modelData.icon
+                        tooltipText: modelData.label
+                        checkable: true
+                        checked: Math.round(root.editorState.backgroundGradientAngle) === modelData.angle
+                        variant: checked ? "filled" : "standard"
+                        onClicked: root.editorState.backgroundGradientAngle = modelData.angle
+                    }
                 }
             }
         }
@@ -148,8 +139,8 @@ DCard {
                 }
 
                 NumericText {
-                    text: Math.round(root.editorState.backgroundRadius) + "px"
-                    reserveText: "48px"
+                    text: Math.round(root.editorState.backgroundRadius).toString()
+                    reserveText: "10"
                     horizontalAlignment: Text.AlignRight
                     font.pixelSize: Style.fontSizeSmall
                     font.weight: Style.fontWeightMedium
@@ -162,8 +153,8 @@ DCard {
                 id: radiusSlider
                 width: parent.width
                 minimum: 0
-                maximum: 48
-                step: 2
+                maximum: 10
+                step: 1
                 onSliderValueChanged: val => root.editorState.backgroundRadius = Math.round(val)
 
                 Binding {
@@ -194,8 +185,8 @@ DCard {
                 }
 
                 NumericText {
-                    text: Math.round(root.editorState.backgroundPadding) + "px"
-                    reserveText: "120px"
+                    text: Math.round(root.editorState.backgroundPadding).toString()
+                    reserveText: "10"
                     horizontalAlignment: Text.AlignRight
                     font.pixelSize: Style.fontSizeSmall
                     font.weight: Style.fontWeightMedium
@@ -208,8 +199,8 @@ DCard {
                 id: paddingSlider
                 width: parent.width
                 minimum: 0
-                maximum: 120
-                step: 5
+                maximum: 10
+                step: 1
                 onSliderValueChanged: val => root.editorState.backgroundPadding = Math.round(val)
 
                 Binding {
