@@ -72,10 +72,16 @@ Item {
             anchors.centerIn: parent
             spacing: Style.spacingM
 
-            // Color slots
+            // Color slots (grayed out instead of hidden to prevent toolbar flicker)
             Row {
+                readonly property bool supportsColor: {
+                    const t = root.editorState.effectiveTool;
+                    return t !== "pixelate" && t !== "spotlight" && t !== "eraser" && t !== "select" && t !== "crop";
+                }
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.spacingXXS
+                enabled: supportsColor
+                opacity: supportsColor ? 1.0 : 0.38
 
                 Repeater {
                     model: root.editorState.colorSlots

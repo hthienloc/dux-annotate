@@ -87,27 +87,16 @@ SettingsPage {
             onAccepted: val => ConfigService.setPref("watermarkText", val.trim())
         }
 
-        SettingsDropdownRow {
+        SettingsButtonGroupRow {
             title: I18n.tr("Position")
             keywords: "watermark position corner center top bottom left right"
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("watermarkPosition", "bottom_right")
             onResetRequested: ConfigService.resetPref("watermarkPosition")
-            dropdownWidth: 180
-            options: [
-                I18n.tr("Top Left"),
-                I18n.tr("Top"),
-                I18n.tr("Top Right"),
-                I18n.tr("Left"),
-                I18n.tr("Center"),
-                I18n.tr("Right"),
-                I18n.tr("Bottom Left"),
-                I18n.tr("Bottom"),
-                I18n.tr("Bottom Right")
-            ]
-            optionValues: ["top_left", "top", "top_right", "left", "center", "right", "bottom_left", "bottom", "bottom_right"]
-            currentValue: ConfigService.pref("watermarkPosition", "bottom_right")
-            onValueChanged: val => ConfigService.setPref("watermarkPosition", val)
+            options: ["top_left", "top_right", "bottom_left", "bottom_right", "center"]
+            model: ["↖", "↗", "↙", "↘", "•"]
+            value: ConfigService.pref("watermarkPosition", "bottom_right")
+            onValueSelected: val => ConfigService.setPref("watermarkPosition", val)
         }
 
         SettingsSliderRow {
@@ -130,11 +119,11 @@ SettingsPage {
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("watermarkScale", 4)
             onResetRequested: ConfigService.resetPref("watermarkScale")
-            value: Math.round(ConfigService.pref("watermarkScale", 4))
+            value: Math.min(10, Math.max(1, Math.round(ConfigService.pref("watermarkScale", 4))))
             minimum: 1
-            maximum: 12
+            maximum: 10
             step: 1
-            unit: "%"
+            unit: ""
             onSliderValueChanged: val => ConfigService.setPref("watermarkScale", Math.round(val))
         }
     }

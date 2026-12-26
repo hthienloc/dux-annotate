@@ -20,16 +20,27 @@ DCard {
     border.color: Style.outlineMedium
 
     readonly property var positionValues: ["top_left", "top_right", "bottom_left", "bottom_right", "center"]
-    readonly property var positionLabels: ["TL", "TR", "BL", "BR", "C"]
+    readonly property var positionLabels: ["↖", "↗", "↙", "↘", "•"]
 
     Column {
         id: col
         width: parent.width
         spacing: Style.spacingM
 
+        DToggle {
+            width: parent.width
+            text: I18n.tr("Watermark")
+            checked: Boolean(root.editorState.watermarkEnabled)
+            checkedIcon: ThemeService.toggleCheckedIcon
+            uncheckedIcon: ThemeService.toggleUncheckedIcon
+            onToggled: isChecked => root.editorState.watermarkEnabled = isChecked
+        }
+
         Column {
             width: parent.width
             spacing: Style.spacingXS
+            enabled: Boolean(root.editorState.watermarkEnabled)
+            opacity: enabled ? 1.0 : 0.45
 
             RowLayout {
                 width: parent.width
@@ -43,8 +54,8 @@ DCard {
                 }
 
                 NumericText {
-                    text: Math.round(root.editorState.watermarkScale ?? 4) + "%"
-                    reserveText: "12%"
+                    text: Math.min(10, Math.max(1, Math.round(root.editorState.watermarkScale ?? 4))).toString()
+                    reserveText: "10"
                     horizontalAlignment: Text.AlignRight
                     font.pixelSize: Style.fontSizeSmall
                     font.weight: Style.fontWeightMedium
@@ -57,7 +68,7 @@ DCard {
                 id: sizeSlider
                 width: parent.width
                 minimum: 1
-                maximum: 12
+                maximum: 10
                 step: 1
                 onSliderValueChanged: val => {
                     root.editorState.watermarkScale = Math.round(val);
@@ -66,7 +77,7 @@ DCard {
                 Binding {
                     target: sizeSlider
                     property: "value"
-                    value: Math.round(root.editorState.watermarkScale ?? 4)
+                    value: Math.min(10, Math.max(1, Math.round(root.editorState.watermarkScale ?? 4)))
                     when: !sizeSlider.isDragging
                     restoreMode: Binding.RestoreBindingOrValue
                 }
@@ -147,21 +158,14 @@ DCard {
 
         DTextField {
             width: parent.width
+            enabled: Boolean(root.editorState.watermarkEnabled)
+            opacity: enabled ? 1.0 : 0.45
             placeholderText: I18n.tr("{date}")
             text: root.editorState.watermarkText ?? ""
             onTextChanged: {
                 if (root.editorState && root.editorState.watermarkText !== text)
                     root.editorState.watermarkText = text;
             }
-        }
-
-        DToggle {
-            width: parent.width
-            text: I18n.tr("Watermark")
-            checked: Boolean(root.editorState.watermarkEnabled)
-            checkedIcon: ThemeService.toggleCheckedIcon
-            uncheckedIcon: ThemeService.toggleUncheckedIcon
-            onToggled: isChecked => root.editorState.watermarkEnabled = isChecked
         }
     }
 }

@@ -126,44 +126,53 @@ SettingsPage {
             onSliderValueChanged: val => ConfigService.setPref("defaultTextFontSize", Math.round(val))
         }
 
-        SettingsToggleRow {
-            title: I18n.tr("Bold Text by Default")
-            keywords: "text bold default"
+        SettingsRow {
+            title: I18n.tr("Default Text Style")
+            keywords: "text bold italic underline background pill default"
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("defaultTextBold", false)
-            onResetRequested: ConfigService.resetPref("defaultTextBold")
-            checked: ConfigService.pref("defaultTextBold", false)
-            onToggled: val => ConfigService.setPref("defaultTextBold", val)
-        }
+                || ConfigService.isPrefModified("defaultTextItalic", false)
+                || ConfigService.isPrefModified("defaultTextUnderline", false)
+                || ConfigService.isPrefModified("defaultTextBackground", false)
+            onResetRequested: {
+                ConfigService.resetPref("defaultTextBold");
+                ConfigService.resetPref("defaultTextItalic");
+                ConfigService.resetPref("defaultTextUnderline");
+                ConfigService.resetPref("defaultTextBackground");
+            }
 
-        SettingsToggleRow {
-            title: I18n.tr("Italic Text by Default")
-            keywords: "text italic default"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("defaultTextItalic", false)
-            onResetRequested: ConfigService.resetPref("defaultTextItalic")
-            checked: ConfigService.pref("defaultTextItalic", false)
-            onToggled: val => ConfigService.setPref("defaultTextItalic", val)
-        }
+            DButtonGroup {
+                id: defaultTextStyleGroup
+                readonly property var styleOptions: [
+                    { "key": "defaultTextBold", "icon": "format_bold", "text": I18n.tr("Bold") },
+                    { "key": "defaultTextItalic", "icon": "format_italic", "text": I18n.tr("Italic") },
+                    { "key": "defaultTextUnderline", "icon": "format_underlined", "text": I18n.tr("Underline") },
+                    { "key": "defaultTextBackground", "icon": "layers", "text": I18n.tr("Text Background") }
+                ]
+                readonly property var groupModel: styleOptions.map(o => ({
+                    "key": o.key,
+                    "icon": o.icon,
+                    "text": o.text,
+                    "tooltip": o.text
+                }))
+                size: "small"
+                iconOnly: true
+                checkEnabled: false
+                minButtonWidth: Style.buttonHeightXS
+                buttonPadding: Style.spacingS
+                selectionMode: "multi"
+                model: groupModel
+                onSelectionChanged: (idx, selected) => {
+                    if (idx >= 0 && idx < styleOptions.length)
+                        ConfigService.setPref(styleOptions[idx].key, selected);
+                }
 
-        SettingsToggleRow {
-            title: I18n.tr("Underline Text by Default")
-            keywords: "text underline default"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("defaultTextUnderline", false)
-            onResetRequested: ConfigService.resetPref("defaultTextUnderline")
-            checked: ConfigService.pref("defaultTextUnderline", false)
-            onToggled: val => ConfigService.setPref("defaultTextUnderline", val)
-        }
-
-        SettingsToggleRow {
-            title: I18n.tr("Text Background by Default")
-            keywords: "text background pill default"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("defaultTextBackground", false)
-            onResetRequested: ConfigService.resetPref("defaultTextBackground")
-            checked: ConfigService.pref("defaultTextBackground", false)
-            onToggled: val => ConfigService.setPref("defaultTextBackground", val)
+                Binding {
+                    target: defaultTextStyleGroup
+                    property: "currentSelection"
+                    value: defaultTextStyleGroup.groupModel.filter(o => Boolean(ConfigService.pref(o.key, false)))
+                }
+            }
         }
 
         SettingsToggleRow {

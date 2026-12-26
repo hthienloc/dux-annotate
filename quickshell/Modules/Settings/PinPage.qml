@@ -43,27 +43,16 @@ SettingsPage {
     SettingsCard {
         title: I18n.tr("Size & Placement")
 
-        SettingsDropdownRow {
+        SettingsButtonGroupRow {
             title: I18n.tr("Spawn Position")
             keywords: "spawn position corner top right left bottom center"
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("pinSpawnPosition", "top-right")
             onResetRequested: ConfigService.resetPref("pinSpawnPosition")
-            dropdownWidth: 180
-            options: [
-                I18n.tr("Top Left"),
-                I18n.tr("Top"),
-                I18n.tr("Top Right"),
-                I18n.tr("Left"),
-                I18n.tr("Center"),
-                I18n.tr("Right"),
-                I18n.tr("Bottom Left"),
-                I18n.tr("Bottom"),
-                I18n.tr("Bottom Right")
-            ]
-            optionValues: ["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"]
-            currentValue: ConfigService.pref("pinSpawnPosition", "top-right")
-            onValueChanged: value => ConfigService.setPref("pinSpawnPosition", value)
+            options: ["top-left", "top-right", "bottom-left", "bottom-right", "center"]
+            model: ["↖", "↗", "↙", "↘", "•"]
+            value: ConfigService.pref("pinSpawnPosition", "top-right")
+            onValueSelected: value => ConfigService.setPref("pinSpawnPosition", value)
         }
 
         SettingsSliderRow {
@@ -173,7 +162,7 @@ SettingsPage {
             title: I18n.tr("Minimize Delay")
             keywords: "minimize delay timeout ms"
             searchQuery: root.searchQuery
-            enabled: ConfigService.pref("pinAutoMinimize", false)
+            visible: ConfigService.pref("pinAutoMinimize", false)
             modified: ConfigService.isPrefModified("pinMinimizeDelay", 3000)
             onResetRequested: ConfigService.resetPref("pinMinimizeDelay")
             value: ConfigService.pref("pinMinimizeDelay", 3000)
