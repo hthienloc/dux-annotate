@@ -21,6 +21,22 @@ MouseArea {
 
     property bool isDraggingSelectedStroke: false
     property bool isDraggingStampLeader: false
+    readonly property bool _altMoveActive: Boolean(window && window.altMoveActive)
+    on_AltMoveActiveChanged: {
+        if (_altMoveActive && window && window.selectedStroke) {
+            window.activeHandle = "move";
+            window.pressCoords = getAbsolutePoint(mouseX, mouseY);
+            window.originalPoints = window.copyStrokePoints(window.selectedStroke.points);
+            _selectUndoPending = true;
+            drawingCanvas.requestPaint();
+        } else if (!_altMoveActive && window && (isDraggingSelectedStroke || window.activeHandle === "move")) {
+            isDraggingSelectedStroke = false;
+            window.activeHandle = "none";
+            window.originalPoints = [];
+            _selectUndoPending = false;
+            drawingCanvas.requestPaint();
+        }
+    }
     property string hoveredHandle: "none"
     property int hoveredStrokeIdx: -1
     onHoveredStrokeIdxChanged: {
@@ -400,7 +416,7 @@ MouseArea {
         }
 
         const prevHandle = hoveredHandle;
-        const isDragging = window.originalPoints.length > 0 && !!(mouse.buttons & Qt.LeftButton);
+        const isDragging = window.originalPoints.length > 0 && (!!(mouse.buttons & Qt.LeftButton) || Boolean(window.altMoveActive));
         hoveredHandle = window.getSelectedStrokeHandleAt(absPt.x, absPt.y);
 
         if (isDragging) {
@@ -566,6 +582,8 @@ MouseArea {
             return Qt.ClosedHandCursor;
         if (window.isPanSpacePressed)
             return Qt.OpenHandCursor;
+        if (window.altMoveActive && window.selectedStroke)
+            return Qt.SizeAllCursor;
 
         const activeOrHovered = (window.activeHandle !== "none" && window.activeHandle !== "new") ? window.activeHandle : hoveredHandle;
         if (window.currentTool === "crop" && activeOrHovered === "none" && window.hasSelection && !isFullCropRect()
@@ -607,6 +625,15 @@ MouseArea {
 
     function handleSelectPress(mouse, absPt) {
         if (window.selectedStroke) {
+            if (mouse.modifiers & Qt.AltModifier) {
+                window.activeHandle = "move";
+                window.pressCoords = absPt;
+                window.originalPoints = window.copyStrokePoints(window.selectedStroke.points);
+                _selectUndoPending = true;
+                drawingCanvas.requestPaint();
+                return;
+            }
+
             const sh = window.getSelectedStrokeHandleAt(absPt.x, absPt.y);
             if (sh !== "none") {
                 window.activeHandle = sh;

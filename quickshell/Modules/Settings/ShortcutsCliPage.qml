@@ -96,6 +96,7 @@ SettingsPage {
         id: canvasShortcuts
         model: [
             { "title": I18n.tr("Pan Canvas"), "desc": "", "keys": ["Ctrl + Drag"] },
+            { "title": I18n.tr("Move Selected Stroke"), "desc": I18n.tr("Hold Alt to move selected stroke with cursor"), "keys": ["Alt"] },
             { "title": I18n.tr("Peek Original"), "desc": I18n.tr("Hold to hide annotations temporarily"), "keys": ["Space"] },
             { "title": I18n.tr("Zoom In / Out"), "desc": "", "keys": ["Ctrl + Scroll", "+ / -"] },
             { "title": I18n.tr("Reset Zoom"), "desc": "", "keys": ["0", "Ctrl+0"] },

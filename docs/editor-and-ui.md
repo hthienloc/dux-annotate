@@ -24,6 +24,7 @@
 | `Ctrl+1..4`, `Ctrl+Q/W/E/R` | Color slots |
 | `Ctrl+Scroll` / scroll zoom chip | Zoom (`Shift` for fine step) |
 | `Ctrl+Drag` | Pan canvas |
+| Hold `Alt` (with stroke selected) | Move selected stroke with cursor (no click/drag needed) |
 | `Ctrl+Double-click` | Toggle zoom / reset |
 | Hold `Space` | Peek original image |
 | `F` / hold `G` | Color Picker / Magnifier Loupe |

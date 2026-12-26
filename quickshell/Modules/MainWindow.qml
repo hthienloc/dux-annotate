@@ -568,6 +568,12 @@ FloatingWindow {
                     editorState.enableMagnifier = true;
                     return true;
                 },
+                [Qt.Key_Alt]: () => {
+                    if (event.isAutoRepeat || editorState.isTyping || editorState.currentTool !== "select" || !editorState.selectedStroke)
+                        return false;
+                    editorState.altMoveActive = true;
+                    return true;
+                },
                 [Qt.Key_Space]: () => {
                     if (event.isAutoRepeat || editorState.isTyping)
                         return false;
@@ -600,6 +606,8 @@ FloatingWindow {
         Keys.onReleased: event => {
             if (event.key === Qt.Key_G && !event.isAutoRepeat)
                 editorState.enableMagnifier = false;
+            else if (event.key === Qt.Key_Alt && !event.isAutoRepeat)
+                editorState.altMoveActive = false;
             else if (event.key === Qt.Key_Space && !event.isAutoRepeat && !editorState.isTyping)
                 editorState.showAnnotations = true;
         }

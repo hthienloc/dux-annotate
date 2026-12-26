@@ -39,6 +39,7 @@ Item {
     property point lastPanMouse: Qt.point(0, 0)
     property bool isPanSpacePressed: false
     property bool enableMagnifier: false
+    property bool altMoveActive: false
 
     // Cursor & preview
     property real cursorX: 0
