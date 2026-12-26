@@ -28,7 +28,7 @@ MouseArea {
             window.pressCoords = getAbsolutePoint(mouseX, mouseY);
             window.originalPoints = window.copyStrokePoints(window.selectedStroke.points);
             _selectUndoPending = true;
-            drawingCanvas.requestPaint();
+            requestOverlayOnlyPaint();
         } else if (!_altMoveActive && window && (isDraggingSelectedStroke || window.activeHandle === "move")) {
             isDraggingSelectedStroke = false;
             window.activeHandle = "none";
@@ -630,7 +630,7 @@ MouseArea {
                 window.pressCoords = absPt;
                 window.originalPoints = window.copyStrokePoints(window.selectedStroke.points);
                 _selectUndoPending = true;
-                drawingCanvas.requestPaint();
+                requestOverlayOnlyPaint();
                 return;
             }
 
@@ -647,7 +647,7 @@ MouseArea {
                     rotationCenter = Qt.point(frame.center.x, frame.center.y);
                     rotationStartAngle = Math.atan2(absPt.y - frame.center.y, absPt.x - frame.center.x);
                 }
-                drawingCanvas.requestPaint();
+                requestOverlayOnlyPaint();
                 return;
             }
 
@@ -656,7 +656,7 @@ MouseArea {
                 window.pressCoords = absPt;
                 window.originalPoints = window.copyStrokePoints(window.selectedStroke.points);
                 _selectUndoPending = true;
-                drawingCanvas.requestPaint();
+                requestOverlayOnlyPaint();
                 return;
             }
         }
@@ -666,7 +666,7 @@ MouseArea {
             if (window.selectedStroke)
                 window.deselectStrokeForEditing();
             hoveredHandle = "none";
-            drawingCanvas.requestPaint();
+            requestOverlayOnlyPaint();
             return;
         }
 
@@ -728,7 +728,6 @@ MouseArea {
             window.activeHandle = "move";
             cropMoveStart = Qt.point(ox, oy);
             cropMoveOrigin = window.cropRect;
-            drawingCanvas.requestPaint();
             return;
         }
 
@@ -736,7 +735,6 @@ MouseArea {
         window.selectStart = Qt.point(Helpers.clamp(ox, 0, window.screenshotWidth), Helpers.clamp(oy, 0, window.screenshotHeight));
         window.cropRect = Qt.rect(window.selectStart.x, window.selectStart.y, 0, 0);
         window.hasSelection = false;
-        drawingCanvas.requestPaint();
     }
 
     function handleEraserPress(absPt) {
@@ -826,7 +824,6 @@ MouseArea {
                 window.hasSelection = false;
                 window.cropRect = Qt.rect(0, 0, 0, 0);
                 window.activeHandle = "none";
-                drawingCanvas.requestPaint();
                 return;
             }
             window.cropRect = window.clampCropRect(window.cropRect.x, window.cropRect.y, window.cropRect.width, window.cropRect.height);
@@ -842,7 +839,6 @@ MouseArea {
             window.applyCrop();
             return;
         }
-        drawingCanvas.requestPaint();
     }
 
     function finalizeDrawStroke() {
