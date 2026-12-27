@@ -928,7 +928,13 @@ MouseArea {
             return;
         }
 
-        const step = wheel.angleDelta.y > 0 ? 1 : -1;
+        // Qt swaps Alt+vertical wheel into angleDelta.x; fall back to x so Alt-move scrolling keeps its direction.
+        const rawDelta = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x;
+        if (rawDelta === 0) {
+            wheel.accepted = true;
+            return;
+        }
+        const step = rawDelta > 0 ? 1 : -1;
         const fineStep = Boolean(wheel.modifiers & Qt.ShiftModifier);
 
         if (window.currentTool === "select" && window.selectedStroke && window.selectedStroke.tool === "callout") {
