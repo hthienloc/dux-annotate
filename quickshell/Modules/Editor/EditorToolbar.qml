@@ -74,10 +74,7 @@ Item {
 
             // Color slots (grayed out instead of hidden to prevent toolbar flicker)
             Row {
-                readonly property bool supportsColor: {
-                    const t = root.editorState.effectiveTool;
-                    return t !== "pixelate" && t !== "spotlight" && t !== "eraser" && t !== "select" && t !== "crop";
-                }
+                readonly property bool supportsColor: Constants.toolSupportsColor(root.editorState.effectiveTool)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.spacingXXS
                 enabled: supportsColor
@@ -94,11 +91,10 @@ Item {
                         implicitWidth: Style.buttonHeightXS
                         implicitHeight: Style.buttonHeightXS
                         swatchColor: modelData
-                        selected: root.editorState.activeColorSlotIndex === index
+                        selected: root.editorState.displayColorSlotIndex === index
                         tooltipText: modelData.toString()
                         onClicked: {
-                            root.editorState.activeColorSlotIndex = swatch.index;
-                            root.editorState.currentColor = swatch.modelData;
+                            root.editorState.selectColorSlot(swatch.index);
                             root.editorState.focusModalAfterToolbarAction();
                         }
                     }

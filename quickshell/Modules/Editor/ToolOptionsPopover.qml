@@ -388,7 +388,7 @@ Item {
 
             // Color swatches
             Row {
-                visible: root.tool !== "pixelate" && root.tool !== "spotlight" && root.editorState !== null
+                visible: Constants.toolSupportsColor(root.tool) && root.editorState !== null
                 spacing: Style.spacingXXS
 
                 Repeater {
@@ -400,13 +400,12 @@ Item {
                         implicitWidth: Style.buttonHeightXS
                         implicitHeight: Style.buttonHeightXS
                         swatchColor: modelData
-                        selected: root.editorState ? root.editorState.activeColorSlotIndex === index : false
+                        selected: root.editorState ? root.editorState.displayColorSlotIndex === index : false
                         tooltipText: modelData.toString()
                         onClicked: {
                             if (!root.editorState)
                                 return;
-                            root.editorState.activeColorSlotIndex = colorBtn.index;
-                            root.editorState.currentColor = colorBtn.modelData;
+                            root.editorState.selectColorSlot(colorBtn.index);
                         }
                     }
                 }

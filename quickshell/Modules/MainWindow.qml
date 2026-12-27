@@ -469,8 +469,7 @@ FloatingWindow {
         function handleCtrlShortcut(event, shift) {
             const slotIdx = colorSlotShortcutMap[event.key];
             if (slotIdx !== undefined && slotIdx < editorState.colorSlots.length) {
-                editorState.activeColorSlotIndex = slotIdx;
-                editorState.currentColor = editorState.colorSlots[slotIdx];
+                editorState.selectColorSlot(slotIdx);
                 event.accepted = true;
                 return;
             }

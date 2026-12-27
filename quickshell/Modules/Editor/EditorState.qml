@@ -72,6 +72,15 @@ Item {
     )
     property int activeColorSlotIndex: 0
     property color currentColor: colorSlots[activeColorSlotIndex] || "#FF5252"
+    property int _selectionColorRev: 0
+    readonly property int displayColorSlotIndex: {
+        void _selectionColorRev;
+        if (pastePreviewActive && copiedStroke && copiedStroke.color)
+            return Helpers.findColorSlotIndex(colorSlots, copiedStroke.color);
+        if (currentTool === "select" && selectedStroke && selectedStroke.color)
+            return Helpers.findColorSlotIndex(colorSlots, selectedStroke.color);
+        return activeColorSlotIndex;
+    }
 
     property var toolIntensities: ({
         "pen": 12,
@@ -241,7 +250,7 @@ Item {
             copiedStroke.color = col;
             changed = true;
         } else if (selectedStroke && currentTool === "select") {
-            if (selectedStroke.color !== col)
+            if (!Helpers.colorsEqual(selectedStroke.color, col))
                 pushUndoSnapshot();
             selectedStroke.color = col;
             changed = true;
@@ -462,14 +471,11 @@ Item {
     function duplicateSelectedStroke() {
         if (!selectedStroke)
             return;
-        const copy = {
-            "tool": selectedStroke.tool,
-            "color": selectedStroke.color ? selectedStroke.color.toString() : currentColor.toString(),
-            "width": selectedStroke.width,
-            "points": selectedStroke.points ? selectedStroke.points.map(p => Qt.point(p.x + 16, p.y + 16)) : []
-        };
-        if (Helpers.copyStrokeProperties)
-            Helpers.copyStrokeProperties(selectedStroke, copy);
+        const copy = Helpers.cloneStroke(
+            selectedStroke,
+            currentColor.toString(),
+            selectedStroke.points ? selectedStroke.points.map(p => Qt.point(p.x + 16, p.y + 16)) : []
+        );
         if (copy.tool === "stamp") {
             copy.id = stampIdCounter++;
             copy.counter = stampCounter++;
@@ -485,19 +491,14 @@ Item {
 
     function reindexStamps() {
         const stamps = [];
-        let maxId = 0;
         for (let i = 0; i < strokes.length; i++) {
             const stroke = strokes[i];
-            if (stroke && stroke.tool === "stamp") {
+            if (stroke && stroke.tool === "stamp")
                 stamps.push(stroke);
-                const id = Number(stroke.id);
-                if (isFinite(id))
-                    maxId = Math.max(maxId, id);
-            }
         }
 
         let modified = false;
-        let nextId = Math.max(maxId + 1, stampIdCounter);
+        let nextId = Helpers.getNextStampId(strokes, stampIdCounter);
         const usedIds = {};
         for (let i = 0; i < stamps.length; i++) {
             const stroke = stamps[i];
@@ -535,9 +536,9 @@ Item {
 
     function rotateScreenshot(direction) {
         const isLeft = (direction === "left");
-        const isRotated90 = (rotationAngle === 90 || rotationAngle === 270);
-        const uncroppedW = isRotated90 ? screenshotHeight : screenshotWidth;
-        const uncroppedH = isRotated90 ? screenshotWidth : screenshotHeight;
+        const dims = CropMath.getUncroppedDimensions(screenshotWidth, screenshotHeight, rotationAngle);
+        const uncroppedW = dims.width;
+        const uncroppedH = dims.height;
 
         if (hasSelection) {
             const r = CropMath.rotateCropRect(cropRect, isLeft, uncroppedW, uncroppedH);
@@ -555,9 +556,9 @@ Item {
 
     function mirrorScreenshot(direction) {
         const isVertical = (direction === "vertical" || direction === "v");
-        const isRotated90 = (rotationAngle === 90 || rotationAngle === 270);
-        const uncroppedW = isRotated90 ? screenshotHeight : screenshotWidth;
-        const uncroppedH = isRotated90 ? screenshotWidth : screenshotHeight;
+        const dims = CropMath.getUncroppedDimensions(screenshotWidth, screenshotHeight, rotationAngle);
+        const uncroppedW = dims.width;
+        const uncroppedH = dims.height;
 
         if (hasSelection) {
             const r = CropMath.mirrorCropRect(cropRect, isVertical, uncroppedW, uncroppedH);
@@ -644,8 +645,6 @@ Item {
         selectedStroke = stroke;
         originalPoints = copyStrokePoints(stroke ? stroke.points : null);
         originalRotation = stroke ? (Number(stroke.rotation) || 0) : 0;
-        if (stroke && stroke.color)
-            currentColor = stroke.color;
         if (stroke && stroke.width > 0) {
             const cfg = Constants.getIntensityConfig(stroke.tool);
             if (stroke.tool === "callout") {
@@ -712,16 +711,7 @@ Item {
     }
 
     function getNextStampId() {
-        let maxId = 0;
-        for (let i = 0; i < strokes.length; i++) {
-            const stroke = strokes[i];
-            if (!stroke || stroke.tool !== "stamp")
-                continue;
-            const id = Number(stroke.id);
-            if (isFinite(id))
-                maxId = Math.max(maxId, id);
-        }
-        return Math.max(maxId + 1, stampIdCounter);
+        return Helpers.getNextStampId(strokes, stampIdCounter);
     }
 
     function prepareStampCopyForPaste(stroke) {
@@ -745,14 +735,7 @@ Item {
         const dy = absPt.y - (isFinite(centerY) ? centerY : 0);
         const newPoints = (copiedStroke.points || []).map(p => Qt.point(p.x + dx, p.y + dy));
 
-        const pasted = {
-            "tool": copiedStroke.tool,
-            "color": copiedStroke.color ? copiedStroke.color.toString() : currentColor.toString(),
-            "width": copiedStroke.width,
-            "points": newPoints
-        };
-        if (Helpers.copyStrokeProperties)
-            Helpers.copyStrokeProperties(copiedStroke, pasted);
+        const pasted = Helpers.cloneStroke(copiedStroke, currentColor.toString(), newPoints);
         prepareStampCopyForPaste(pasted);
         return pasted;
     }
@@ -811,14 +794,11 @@ Item {
             currentTool = "select";
         }
         if (selectedStroke) {
-            copiedStroke = {
-                "tool": selectedStroke.tool,
-                "color": selectedStroke.color ? selectedStroke.color.toString() : currentColor.toString(),
-                "width": selectedStroke.width,
-                "points": selectedStroke.points ? selectedStroke.points.map(p => Qt.point(p.x, p.y)) : []
-            };
-            if (Helpers.copyStrokeProperties)
-                Helpers.copyStrokeProperties(selectedStroke, copiedStroke);
+            copiedStroke = Helpers.cloneStroke(
+                selectedStroke,
+                currentColor.toString(),
+                selectedStroke.points ? selectedStroke.points.map(p => Qt.point(p.x, p.y)) : []
+            );
             prepareStampCopyForPaste(copiedStroke);
             beginPastePreview();
             return true;
@@ -1037,6 +1017,28 @@ Item {
         return resizeCropFromCorner(handle, ox, oy, origin, offset, keepSquare);
     }
 
+    function selectColorSlot(index) {
+        if (index < 0 || index >= colorSlots.length)
+            return;
+        const col = colorSlots[index].toString();
+        if (pastePreviewActive && copiedStroke) {
+            copiedStroke.color = col;
+            _selectionColorRev += 1;
+            requestAnnotationPaintAll();
+            return;
+        }
+        if (currentTool === "select" && selectedStroke) {
+            if (!Helpers.colorsEqual(selectedStroke.color, col))
+                pushUndoSnapshot();
+            selectedStroke.color = col;
+            _selectionColorRev += 1;
+            requestAnnotationPaintAll();
+            return;
+        }
+        activeColorSlotIndex = index;
+        currentColor = colorSlots[index];
+    }
+
     function updateColorSlot(index, col) {
         if (index < 0 || index >= colorSlots.length)
             return;
@@ -1093,14 +1095,9 @@ Item {
         if (target) {
             target.width = scaledWidth(strokeArg, t);
             if (t === "callout" && target.points && target.points.length === 4) {
-                const srcP0 = target.points[0];
-                const srcP1 = target.points[1];
-                const dstP0 = target.points[2];
-                const zoom = clamped / 100.0;
-                const srcW = Math.abs(srcP1.x - srcP0.x);
-                const srcH = Math.abs(srcP1.y - srcP0.y);
+                const dstEnd = Helpers.computeCalloutDestEnd(target.points[0], target.points[1], target.points[2], clamped / 100.0);
                 const pts = target.points.slice();
-                pts[3] = Qt.point(dstP0.x + srcW * zoom, dstP0.y + srcH * zoom);
+                pts[3] = Qt.point(dstEnd.x, dstEnd.y);
                 target.points = pts;
             }
         }
@@ -1205,9 +1202,9 @@ Item {
             const cropY = hasActiveCropSelection ? cropRect.y : 0;
             const absX = (x / Math.max(0.01, editScale)) + cropX;
             const absY = (y / Math.max(0.01, editScale)) + cropY;
-            const isRotated90 = rotationAngle === 90 || rotationAngle === 270;
-            const maxW = Math.max(1, isRotated90 ? screenshotHeight : screenshotWidth);
-            const maxH = Math.max(1, isRotated90 ? screenshotWidth : screenshotHeight);
+            const dims = CropMath.getUncroppedDimensions(screenshotWidth, screenshotHeight, rotationAngle);
+            const maxW = Math.max(1, dims.width);
+            const maxH = Math.max(1, dims.height);
             const sx = Math.max(0, Math.min(maxW - 1, Math.floor(absX)));
             const sy = Math.max(0, Math.min(maxH - 1, Math.floor(absY)));
             const c = _lastSampleCache;
