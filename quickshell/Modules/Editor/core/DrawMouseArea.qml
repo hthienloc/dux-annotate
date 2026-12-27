@@ -21,15 +21,37 @@ MouseArea {
 
     property bool isDraggingSelectedStroke: false
     property bool isDraggingStampLeader: false
+    property var _altTargetStroke: null
     readonly property bool _altMoveActive: Boolean(window && window.altMoveActive)
+
+    function resolveAltMoveTarget(absPt) {
+        // Priority: active selection in select mode -> topmost stroke under cursor -> most recent stroke.
+        if (window.currentTool === "select" && window.selectedStroke)
+            return window.selectedStroke;
+        const hitIdx = window.findStrokeAt(absPt.x, absPt.y);
+        if (hitIdx >= 0 && hitIdx < window.strokes.length)
+            return window.strokes[hitIdx];
+        return window.strokes.length > 0 ? window.strokes[window.strokes.length - 1] : null;
+    }
+
     on_AltMoveActiveChanged: {
-        if (_altMoveActive && window && window.selectedStroke) {
+        if (_altMoveActive && window) {
+            const absPt = getAbsolutePoint(mouseX, mouseY);
+            const target = resolveAltMoveTarget(absPt);
+            if (!target)
+                return;
+            _altTargetStroke = target;
+            if (window.currentTool === "select" && window.selectedStroke !== target) {
+                window.selectedStroke = target;
+                handlesCanvas.requestPaint();
+            }
             window.activeHandle = "move";
-            window.pressCoords = getAbsolutePoint(mouseX, mouseY);
-            window.originalPoints = window.copyStrokePoints(window.selectedStroke.points);
+            window.pressCoords = absPt;
+            window.originalPoints = window.copyStrokePoints(target.points);
             _selectUndoPending = true;
-        } else if (!_altMoveActive && window && (isDraggingSelectedStroke || window.activeHandle === "move")) {
+        } else if (!_altMoveActive && window && (_altTargetStroke || isDraggingSelectedStroke || window.activeHandle === "move")) {
             const wasDragging = isDraggingSelectedStroke;
+            _altTargetStroke = null;
             isDraggingSelectedStroke = false;
             window.activeHandle = "none";
             window.originalPoints = [];
@@ -205,25 +227,31 @@ MouseArea {
         }
     }
 
+    function shiftStrokePoints(stroke, dx, dy) {
+        if (!stroke || window.originalPoints.length === 0)
+            return;
+        const newPoints = [];
+        for (let i = 0; i < window.originalPoints.length; i++)
+            newPoints.push(Qt.point(window.originalPoints[i].x + dx, window.originalPoints[i].y + dy));
+        stroke.points = newPoints;
+        if (stroke.tool === "redact")
+            stroke.cachedCleanColor = undefined;
+    }
+
     function moveSelectedStroke(dx, dy, moveCalloutDestination) {
         if (!window.selectedStroke || window.originalPoints.length === 0)
             return;
-        const newPoints = [];
         if (moveCalloutDestination && window.selectedStroke.tool === "callout" && window.calloutDestDragging && window.originalPoints.length === 4) {
+            const newPoints = [];
             for (let i = 0; i < window.originalPoints.length; i++) {
                 newPoints.push(Qt.point(window.originalPoints[i].x, window.originalPoints[i].y));
             }
             newPoints[2] = Qt.point(window.originalPoints[2].x + dx, window.originalPoints[2].y + dy);
             newPoints[3] = Qt.point(window.originalPoints[3].x + dx, window.originalPoints[3].y + dy);
-        } else {
-            for (let i = 0; i < window.originalPoints.length; i++) {
-                newPoints.push(Qt.point(window.originalPoints[i].x + dx, window.originalPoints[i].y + dy));
-            }
+            window.selectedStroke.points = newPoints;
+            return;
         }
-        window.selectedStroke.points = newPoints;
-        if (window.selectedStroke.tool === "redact") {
-            window.selectedStroke.cachedCleanColor = undefined;
-        }
+        shiftStrokePoints(window.selectedStroke, dx, dy);
     }
 
     function applyShiftLockedMove(mouse, absPt) {
@@ -508,7 +536,7 @@ MouseArea {
             return Qt.ClosedHandCursor;
         if (window.isPanSpacePressed)
             return Qt.OpenHandCursor;
-        if (window.altMoveActive && window.selectedStroke)
+        if (window.altMoveActive && _altTargetStroke)
             return Qt.SizeAllCursor;
 
         const activeOrHovered = (window.activeHandle !== "none" && window.activeHandle !== "new") ? window.activeHandle : hoveredHandle;
@@ -783,6 +811,22 @@ MouseArea {
         }
 
         const absPt = getAbsolutePoint(mouse.x, mouse.y);
+        if (window.altMoveActive && _altTargetStroke && window.currentTool !== "select") {
+            if (_selectUndoPending) {
+                window.pushUndoSnapshot();
+                _selectUndoPending = false;
+            }
+            shiftStrokePoints(_altTargetStroke, absPt.x - window.pressCoords.x, absPt.y - window.pressCoords.y);
+            window.replaceStroke(_altTargetStroke);
+            if (_altTargetStroke.tool === "spotlight" && editorCanvas) {
+                editorCanvas._liveSpotlightRev += 1;
+                if (!editorCanvas.useLiveSpotlightOverlay)
+                    drawingCanvas.requestPaint();
+            } else {
+                drawingCanvas.requestPaint();
+            }
+            return;
+        }
         if (window.currentTool === "select")
             handleSelectMove(mouse, absPt);
         else if (window.currentTool === "crop")

@@ -525,7 +525,8 @@ FloatingWindow {
                     return true;
                 },
                 [Qt.Key_Alt]: () => {
-                    if (event.isAutoRepeat || editorState.isTyping || editorState.currentTool !== "select" || !editorState.selectedStroke)
+                    if (event.isAutoRepeat || editorState.isTyping || editorState.currentStroke || editorState.pastePreviewActive
+                        || editorState.currentTool === "crop" || editorState.strokes.length === 0)
                         return false;
                     editorState.altMoveActive = true;
                     return true;
