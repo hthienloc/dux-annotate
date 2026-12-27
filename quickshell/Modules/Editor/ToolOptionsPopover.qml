@@ -30,28 +30,10 @@ Item {
     property real menuX: 0
     property real menuY: 0
 
-    readonly property var lineStyles: [
-        { "icon": "line_weight", "value": "solid", "text": I18n.tr("Solid") },
-        { "icon": "border_style", "value": "dashed", "text": I18n.tr("Dashed") },
-        { "icon": "linear_scale", "value": "dotted", "text": I18n.tr("Dotted") }
-    ]
-
-    readonly property var arrowHeadStyles: [
-        { "icon": "trending_flat", "value": "single-filled", "text": I18n.tr("Filled") },
-        { "icon": "chevron_right", "value": "single-open", "text": I18n.tr("Open") },
-        { "icon": "swap_horiz", "value": "double-filled", "text": I18n.tr("Double") }
-    ]
-
     readonly property var stampFormats: [
         { "icon": "looks_one", "value": "numeric", "text": "1, 2" },
         { "icon": "title", "value": "alpha", "text": "A, B" },
         { "icon": "tag", "value": "roman", "text": "I, II" }
-    ]
-
-    readonly property var redactShapes: [
-        { "icon": "crop_square", "value": "rect", "text": I18n.tr("Rect") },
-        { "icon": "rounded_corner", "value": "roundRect", "text": I18n.tr("Round") },
-        { "icon": "circle", "value": "ellipse", "text": I18n.tr("Ellipse") }
     ]
 
     readonly property var calloutShapes: [
@@ -184,47 +166,6 @@ Item {
                 }
             }
 
-            // Line style
-            DButtonGroup {
-                visible: root.tool === "line"
-                width: parent.width
-                fillWidth: true
-                size: "small"
-                model: root.lineStyles
-                currentIndex: root.editorState ? root.indexForValue(root.lineStyles, root.editorState.activeLineStyle) : 0
-                onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState)
-                        root.editorState.activeLineStyle = root.lineStyles[index].value;
-                }
-            }
-
-            // Arrow head & line styles
-            DButtonGroup {
-                visible: root.tool === "arrow"
-                width: parent.width
-                fillWidth: true
-                size: "small"
-                model: root.arrowHeadStyles
-                currentIndex: root.editorState ? root.indexForValue(root.arrowHeadStyles, root.editorState.activeArrowHeadStyle) : 0
-                onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState)
-                        root.editorState.activeArrowHeadStyle = root.arrowHeadStyles[index].value;
-                }
-            }
-
-            DButtonGroup {
-                visible: root.tool === "arrow"
-                width: parent.width
-                fillWidth: true
-                size: "small"
-                model: root.lineStyles
-                currentIndex: root.editorState ? root.indexForValue(root.lineStyles, root.editorState.activeArrowLineStyle) : 0
-                onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState)
-                        root.editorState.activeArrowLineStyle = root.lineStyles[index].value;
-                }
-            }
-
             // Stamp format
             DButtonGroup {
                 visible: root.tool === "stamp"
@@ -236,20 +177,6 @@ Item {
                 onSelectionChanged: (index, selected) => {
                     if (selected && root.editorState)
                         root.editorState.stampCounterFormat = root.stampFormats[index].value;
-                }
-            }
-
-            // Redact shape
-            DButtonGroup {
-                visible: root.tool === "redact"
-                width: parent.width
-                fillWidth: true
-                size: "small"
-                model: root.redactShapes
-                currentIndex: root.editorState ? root.indexForValue(root.redactShapes, root.editorState.activeRedactShape) : 0
-                onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState)
-                        root.editorState.activeRedactShape = root.redactShapes[index].value;
                 }
             }
 

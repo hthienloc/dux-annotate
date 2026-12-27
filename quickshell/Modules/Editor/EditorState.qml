@@ -153,10 +153,6 @@ Item {
     property string watermarkPosition: "bottom_right"
     property real watermarkScale: 4
 
-    property string activeArrowHeadStyle: "single-filled"
-    property string activeArrowLineStyle: "solid"
-    property string activeLineStyle: "solid"
-    property string activeRedactShape: "rect"
     property int stampCounter: 1
     property string stampCounterFormat: ConfigService.pref("stampCounterFormat", "numeric")
     property int stampIdCounter: 1
@@ -231,12 +227,6 @@ Item {
     onShowAnnotationsChanged: requestAnnotationPaintAll()
     onStampCounterFormatChanged: reindexStamps()
 
-    onActiveLineStyleChanged: updateToolStrokeState("line", s => { s.lineStyle = state.activeLineStyle; })
-    onActiveArrowLineStyleChanged: updateToolStrokeState("arrow", s => { s.arrowLineStyle = state.activeArrowLineStyle; })
-    onActiveArrowHeadStyleChanged: updateToolStrokeState("arrow", s => { s.arrowHeadStyle = state.activeArrowHeadStyle; })
-    onActiveRedactShapeChanged: updateToolStrokeState("redact", s => {
-        s.redactShape = state.activeRedactShape;
-    })
     onCalloutShapeChanged: updateToolStrokeState("callout", s => {
         s.calloutShape = state.calloutShape;
     })

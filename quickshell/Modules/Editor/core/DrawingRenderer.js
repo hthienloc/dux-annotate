@@ -29,14 +29,6 @@ function fillRoundedRect(ctx, rx, ry, rw, rh, radius) {
     }
 }
 
-function applyLineDash(ctx, lineStyle, width) {
-    if (lineStyle === "dashed") {
-        ctx.setLineDash([width * Constants.lineDashMultiplier, width * Constants.lineGapMultiplier]);
-    } else if (lineStyle === "dotted") {
-        ctx.setLineDash([width * Constants.lineDashMultiplier, width * Constants.dottedGapMultiplier, 0.01, width * Constants.dottedGapMultiplier]);
-    }
-}
-
 function drawTextLinesAndUnderline(ctx, lines, x, y, lineHeight, color, fontSize, isUnderline, underlineOffsetFactor, lineWidths) {
     for (let li = 0; li < lines.length; li++) {
         ctx.fillText(lines[li], x, y + li * lineHeight);
@@ -688,15 +680,10 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
         ctx.lineJoin = "round";
         const p0 = stroke.points[0];
         const p1 = stroke.points[stroke.points.length - 1];
-
-        ctx.save();
-        applyLineDash(ctx, stroke.lineStyle, stroke.width);
-
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p1.x, p1.y);
         ctx.stroke();
-        ctx.restore();
 
     } else if (stroke.tool === "highlighter") {
         const rgb = Helpers.hexToRgb(stroke.color, Qt);
@@ -764,74 +751,27 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
             const BASE_FACTOR = Math.cos(SPREAD_ANGLE);
             const angle = Math.atan2(dy, dx);
             const headLength = Math.max(MIN_HEAD_LENGTH, stroke.width * HEAD_LENGTH_MULTIPLIER);
-
-            const isDoubleHead = stroke.arrowHeadStyle === "double-filled";
-            const isOpenHead = stroke.arrowHeadStyle === "single-open";
-
-            const startOffset = isDoubleHead ? headLength * BASE_FACTOR : 0;
-            const endOffset = isOpenHead ? 0 : headLength * BASE_FACTOR;
-            const shaftLength = Math.max(0, len - startOffset - endOffset);
-
-            const shaftStartX = p0.x + startOffset * Math.cos(angle);
-            const shaftStartY = p0.y + startOffset * Math.sin(angle);
-            const shaftEndX = shaftStartX + shaftLength * Math.cos(angle);
-            const shaftEndY = shaftStartY + shaftLength * Math.sin(angle);
+            const shaftLength = Math.max(0, len - headLength * BASE_FACTOR);
 
             // Draw arrow shaft
-            ctx.save();
-            applyLineDash(ctx, stroke.arrowLineStyle, stroke.width);
-
             ctx.beginPath();
-            ctx.moveTo(shaftStartX, shaftStartY);
-            ctx.lineTo(shaftEndX, shaftEndY);
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p0.x + shaftLength * Math.cos(angle), p0.y + shaftLength * Math.sin(angle));
             ctx.stroke();
-            ctx.restore();
 
-            // Draw primary head (at p1)
-            if (isOpenHead) {
-                ctx.beginPath();
-                ctx.moveTo(p1.x - headLength * Math.cos(angle - SPREAD_ANGLE), p1.y - headLength * Math.sin(angle - SPREAD_ANGLE));
-                ctx.lineTo(p1.x, p1.y);
-                ctx.lineTo(p1.x - headLength * Math.cos(angle + SPREAD_ANGLE), p1.y - headLength * Math.sin(angle + SPREAD_ANGLE));
-                ctx.stroke();
-            } else {
-                drawRoundedArrowHead(ctx, p1.x, p1.y, angle, headLength, SPREAD_ANGLE, stroke.width);
-            }
-
-            // Draw secondary head (at p0) if double-headed
-            if (isDoubleHead) {
-                const oppositeAngle = angle + Math.PI;
-                drawRoundedArrowHead(ctx, p0.x, p0.y, oppositeAngle, headLength, SPREAD_ANGLE, stroke.width);
-            }
+            drawRoundedArrowHead(ctx, p1.x, p1.y, angle, headLength, SPREAD_ANGLE, stroke.width);
         }
 
     } else if (stroke.tool === "redact") {
-        const p0 = stroke.points[0];
-        const p1 = stroke.points[stroke.points.length - 1];
-        const bounds = Helpers.getRectBounds(p0, p1);
+        const bounds = Helpers.getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
         const rx = Math.floor(bounds.x1);
         const ry = Math.floor(bounds.y1);
         const rw = Math.floor(bounds.x2 - bounds.x1);
         const rh = Math.floor(bounds.y2 - bounds.y1);
-        const shape = stroke.redactShape || "rect";
 
         if (rw > 0 && rh > 0) {
-            ctx.save();
-
-            if (shape === "ellipse") {
-                drawEllipsePath(ctx, rx + rw / 2, ry + rh / 2, rw / 2, rh / 2);
-            } else if (shape === "roundRect") {
-                const radius = Math.min(Theme.cornerRadius, Math.min(rw, rh) / 2);
-                ctx.beginPath();
-                appendRoundedRectPath(ctx, rx, ry, rw, rh, radius);
-            } else {
-                ctx.beginPath();
-                ctx.rect(rx, ry, rw, rh);
-            }
-
             ctx.fillStyle = stroke.color;
-            ctx.fill();
-            ctx.restore();
+            ctx.fillRect(rx, ry, rw, rh);
         }
 
     } else if (stroke.tool === "pixelate") {

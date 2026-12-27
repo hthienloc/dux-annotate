@@ -555,14 +555,6 @@ function findStrokeAt(mx, my, strokes, measureTextBoundsFn) {
                 if (dx <= threshold || dy <= threshold)
                     return i;
             }
-        } else if (stroke.tool === "redact" && (stroke.redactShape || "rect") === "ellipse") {
-            const bounds = getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
-            const rx = Math.max((bounds.x2 - bounds.x1) / 2, 1);
-            const ry = Math.max((bounds.y2 - bounds.y1) / 2, 1);
-            const cx = bounds.x1 + rx;
-            const cy = bounds.y1 + ry;
-            if (Math.pow((mx - cx) / rx, 2) + Math.pow((my - cy) / ry, 2) <= 1.1)
-                return i;
         } else if (stroke.tool === "redact" || stroke.tool === "pixelate" || stroke.tool === "spotlight" || stroke.tool === "image") {
             const bounds = getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
             if (mx >= bounds.x1 - Constants.rectSelectionPadding && mx <= bounds.x2 + Constants.rectSelectionPadding && my >= bounds.y1 - Constants.rectSelectionPadding && my <= bounds.y2 + Constants.rectSelectionPadding) {
@@ -845,7 +837,6 @@ function formatHexColor(color) {
 const STROKE_COPY_FIELDS = [
     "text", "fontFamily", "isBold", "isItalic", "isUnderline", "lineSpacingRatio",
     "counter", "format", "hasBackground", "cornerRadius", "borderWidth",
-    "lineStyle", "arrowLineStyle", "arrowHeadStyle", "redactShape",
     "hasLeaderLine", "isSpeechBubble", "calloutLinkLines", "calloutShape",
     "id", "randomize", "randomSeed", "rotation", "source", "originalAspectRatio", "opacity"
 ];
