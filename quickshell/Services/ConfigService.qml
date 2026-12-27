@@ -36,12 +36,12 @@ Singleton {
     // UI preferences stored under config.prefs; `fallback` is used until the user sets a value.
     function pref(key, fallback) {
         const prefs = root.config.prefs;
-        return prefs && prefs[key] !== undefined ? prefs[key] : fallback;
+        return prefs && prefs[key] !== undefined && prefs[key] !== null ? prefs[key] : fallback;
     }
 
     function isPrefModified(key, fallback) {
         const prefs = root.config.prefs;
-        if (!prefs || prefs[key] === undefined)
+        if (!prefs || prefs[key] === undefined || prefs[key] === null)
             return false;
         return JSON.stringify(prefs[key]) !== JSON.stringify(fallback);
     }

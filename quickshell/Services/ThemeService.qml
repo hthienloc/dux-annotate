@@ -83,6 +83,7 @@ Singleton {
         "on_error_container": "#F9DEDC"
     })
     readonly property bool backgroundBlurActive: ConfigService.pref("backgroundBlur", false) && ConfigService.pref("windowOpacity", 100) < 100
+    readonly property bool blurLayersActive: backgroundBlurActive
 
     // Inside Flatpak XDG_CACHE_HOME is the sandbox cache; DMS writes to the host one.
     readonly property string xdgCacheDir: {

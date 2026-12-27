@@ -31,11 +31,25 @@ Singleton {
         return "file://" + path.split("/").map(seg => encodeURIComponent(seg)).join("/");
     }
 
+    function fromFileUri(uri) {
+        if (!uri)
+            return "";
+        if (!uri.startsWith("file://"))
+            return uri.startsWith("/") ? uri : "";
+        const raw = uri.slice(7);
+        try {
+            return decodeURIComponent(raw);
+        } catch (e) {
+            return raw;
+        }
+    }
+
     function listDirectory(path, opts, buildPayload, callback) {
+        const safeOpts = opts || {};
         Backend.call("files.list", {
             "path": path,
-            "showHidden": !!opts.showHidden,
-            "filters": opts.filters || []
+            "showHidden": !!safeOpts.showHidden,
+            "filters": safeOpts.filters || []
         }, res => {
             if (!callback)
                 return;

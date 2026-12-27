@@ -9,33 +9,25 @@ Singleton {
 
     property var items: []
 
-    function refresh() {
-        Backend.call("history.list", null, res => {
+    function applyListCall(method, params) {
+        Backend.call(method, params, res => {
             if (res?.error)
-                console.warn("history.list failed:", res.error);
+                console.warn(method + " failed:", res.error);
             else if (res && res.items)
                 root.items = res.items;
         });
+    }
+
+    function refresh() {
+        applyListCall("history.list", null);
     }
 
     function deleteItem(id) {
-        Backend.call("history.delete", {
-            "id": id
-        }, res => {
-            if (res?.error)
-                console.warn("history.delete failed:", res.error);
-            else if (res && res.items)
-                root.items = res.items;
-        });
+        applyListCall("history.delete", { "id": id });
     }
 
     function clear() {
-        Backend.call("history.clear", null, res => {
-            if (res?.error)
-                console.warn("history.clear failed:", res.error);
-            else if (res && res.items)
-                root.items = res.items;
-        });
+        applyListCall("history.clear", null);
     }
 
     Component.onCompleted: {
