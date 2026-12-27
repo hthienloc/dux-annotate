@@ -182,7 +182,11 @@ func (b *Backend) handleExportCopy(ctx context.Context, w *ipc.ConnWriter, req i
 			previewPath = tmpPreview
 			time.AfterFunc(15*time.Second, func() { _ = os.Remove(tmpPreview) })
 		}
-		sendDesktopNotification(ctx, "Copied to clipboard", "Screenshot copied to clipboard.", previewPath)
+		body := ""
+		if width, height := probeImageSizeBytes(pngBytes); width > 0 && height > 0 {
+			body = fmt.Sprintf("%d × %d PNG", width, height)
+		}
+		sendDesktopNotification(ctx, "Copied to clipboard", body, previewPath)
 	}
 	w.Respond(req.ID, map[string]any{"ok": true})
 }
