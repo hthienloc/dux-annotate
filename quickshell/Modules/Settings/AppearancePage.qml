@@ -70,7 +70,7 @@ SettingsPage {
 
         SettingsDropdownRow {
             title: I18n.tr("Palette Preset")
-            keywords: "palette preset adaptive classic nord dracula gruvbox catppuccin everforest rose pine kanagawa tokyo night synthwave dank violet custom"
+            keywords: "palette preset adaptive classic nord dracula gruvbox catppuccin everforest rose pine kanagawa tokyo night synthwave dux violet custom"
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("palettePreset", "adaptive")
             onResetRequested: ConfigService.resetPref("palettePreset")

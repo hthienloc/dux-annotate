@@ -12,7 +12,7 @@ const PresetOrder = [
     "kanagawaWl",
     "tokyoNight",
     "synthwaveElectric",
-    "dankViolet",
+    "duxViolet",
     "custom"
 ];
 
@@ -28,7 +28,7 @@ const PresetLabels = {
     "kanagawaWl": "Kanagawa",
     "tokyoNight": "Tokyo Night",
     "synthwaveElectric": "Synthwave Electric",
-    "dankViolet": "Dank Violet",
+    "duxViolet": "Dux Violet",
     "custom": "Custom"
 };
 
@@ -76,7 +76,7 @@ const Palettes = {
         "dark": ["#ff4d94", "#ff8a3d", "#fede5d", "#36f9f6", "#00b4ff", "#b86bff", "#f0e6ff", "#1a1026"],
         "light": ["#d62872", "#d95f18", "#a88300", "#008f8c", "#0069c0", "#7a33d4", "#2a1640", "#fff5fb"]
     },
-    "dankViolet": {
+    "duxViolet": {
         "dark": ["#ff6b8b", "#ffb067", "#f6d76b", "#6be3a6", "#7cb2ff", "#b98aff", "#efe9ff", "#1e162e"],
         "light": ["#c93c61", "#cc6e1c", "#9e7c00", "#228c5c", "#3566c9", "#7b46d1", "#2c2042", "#faf7ff"]
     }
