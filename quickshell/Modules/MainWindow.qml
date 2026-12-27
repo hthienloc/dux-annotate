@@ -672,36 +672,32 @@ FloatingWindow {
                     onClicked: window.pinComposite()
                 }
 
-                StyledRect {
+                DButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    implicitWidth: exportActionsRow.implicitWidth + Style.spacingXXS * 2
-                    implicitHeight: exportActionsRow.implicitHeight + Style.spacingXXS * 2
-                    radius: Style.cornerRadiusFull
-                    color: Style.surfaceContainerHigh
+                    text: I18n.tr("Copy")
+                    iconName: "content_copy"
+                    iconSize: Style.iconSizeSmall
+                    buttonHeight: Style.buttonHeightXS
+                    variant: "tonal"
+                    focusPolicy: Qt.NoFocus
+                    activeFocusOnTab: false
+                    enabled: CaptureService.hasImage
+                    tooltipText: I18n.tr("Copy to Clipboard (Ctrl+C)")
+                    onClicked: window.copyComposite()
+                }
 
-                    Row {
-                        id: exportActionsRow
-                        anchors.centerIn: parent
-                        spacing: Style.spacingXXS
-
-                        HeaderButton {
-                            anchors.verticalCenter: parent.verticalCenter
-                            iconName: "content_copy"
-                            variant: "tonal"
-                            enabled: CaptureService.hasImage
-                            tooltipText: I18n.tr("Copy to Clipboard (Ctrl+C)")
-                            onClicked: window.copyComposite()
-                        }
-
-                        HeaderButton {
-                            anchors.verticalCenter: parent.verticalCenter
-                            iconName: "save"
-                            variant: "filled"
-                            enabled: CaptureService.hasImage
-                            tooltipText: I18n.tr("Save Image (Ctrl+S)")
-                            onClicked: window.saveComposite()
-                        }
-                    }
+                DButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: I18n.tr("Save")
+                    iconName: "save"
+                    iconSize: Style.iconSizeSmall
+                    buttonHeight: Style.buttonHeightXS
+                    variant: "filled"
+                    focusPolicy: Qt.NoFocus
+                    activeFocusOnTab: false
+                    enabled: CaptureService.hasImage
+                    tooltipText: I18n.tr("Save Image (Ctrl+S)")
+                    onClicked: window.saveComposite()
                 }
             }
         }
