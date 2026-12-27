@@ -3,7 +3,7 @@ module github.com/hthienloc/dux-annotate/core
 go 1.27.3
 
 require (
-	github.com/duxlabs-dev/dux-go v1.6.3-0.20261216025238-4c34faf8f642
+	github.com/duxlabs-dev/dux-go v1.6.3-0.20261227142709-7f516ed7904a
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
