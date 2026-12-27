@@ -1197,89 +1197,93 @@ FloatingWindow {
                     embedded: false
                     opened: window.shortcutsOpen
                     onActiveChanged: if (!active && !window.shortcutsOpen) window.shortcutsKeepAlive = false
+                    maximumWidth: 880
                     title: I18n.tr("Keyboard Shortcuts")
                     onRejected: window.shortcutsOpen = false
                     onAccepted: window.shortcutsOpen = false
 
-                    DFlickable {
+                    Column {
+                        id: shortcutsCol
                         width: parent.width
-                        implicitHeight: Math.min(420, shortcutsCol.implicitHeight)
-                        contentHeight: shortcutsCol.implicitHeight
-                        clip: true
+                        spacing: Style.spacingM
+                        readonly property bool twoCol: width >= 620
 
-                        Column {
-                            id: shortcutsCol
-                            width: parent.width
-                            spacing: Style.spacingM
+                        Repeater {
+                            model: [
+                                {
+                                    "section": I18n.tr("Tools & Overlays"),
+                                    "items": [
+                                        { "label": I18n.tr("Pen / Line / Arrow / Rect"), "keys": ["1", "2", "3", "4"] },
+                                        { "label": I18n.tr("Ellipse / Text / Pixelate / Redact"), "keys": ["Q", "W", "E", "R"] },
+                                        { "label": I18n.tr("Step Stamp / Highlighter / Spotlight / Callout"), "keys": ["A", "S", "D", "Z"] },
+                                        { "label": I18n.tr("Color Picker (Copy Hex)"), "keys": ["F"] },
+                                        { "label": I18n.tr("Color Slots 1–8"), "keys": ["Ctrl", "1 2 3 4 Q W E R"] },
+                                        { "label": I18n.tr("Tool Size / Intensity (Shift+Scroll: ±1)"), "keys": ["[", "]"] },
+                                        { "label": I18n.tr("Select Tool"), "keys": ["V", "Tab"] },
+                                        { "label": I18n.tr("Magnifier Loupe (hold)"), "keys": ["G"] },
+                                        { "label": I18n.tr("Backdrop Frame"), "keys": ["B"] },
+                                        { "label": I18n.tr("Watermark Overlay"), "keys": ["M"] },
+                                        { "label": I18n.tr("Toggle Annotations"), "keys": ["X"] }
+                                    ]
+                                },
+                                {
+                                    "section": I18n.tr("Editing & Text"),
+                                    "items": [
+                                        { "label": I18n.tr("Bold / Italic / Underline"), "keys": ["Ctrl", "B / I / U"] },
+                                        { "label": I18n.tr("Undo / Redo"), "keys": ["Ctrl", "Z / Y"] },
+                                        { "label": I18n.tr("Duplicate Selection"), "keys": ["Ctrl", "D"] },
+                                        { "label": I18n.tr("Copy / Paste Annotation"), "keys": ["C"] },
+                                        { "label": I18n.tr("Nudge Selection (Shift: 10px)"), "keys": ["Arrow"] },
+                                        { "label": I18n.tr("Delete Stroke"), "keys": ["Del / Middle-click"] }
+                                    ]
+                                },
+                                {
+                                    "section": I18n.tr("Canvas & Export"),
+                                    "items": [
+                                        { "label": I18n.tr("Pan Canvas"), "keys": ["Ctrl + Drag"] },
+                                        { "label": I18n.tr("Move Selected Stroke (hold)"), "keys": ["Alt"] },
+                                        { "label": I18n.tr("Peek Original (hold)"), "keys": ["Space"] },
+                                        { "label": I18n.tr("Zoom In / Out"), "keys": ["Ctrl + Scroll", "+ / -"] },
+                                        { "label": I18n.tr("Reset Zoom"), "keys": ["0", "Ctrl+0"] },
+                                        { "label": I18n.tr("Crop Mode (Shift: 1:1)"), "keys": ["Ctrl", "X"] },
+                                        { "label": I18n.tr("Rotate 90° Left / Right"), "keys": ["Ctrl", "← / →"] },
+                                        { "label": I18n.tr("Flip Horizontal / Vertical"), "keys": ["Shift", "H / V"] },
+                                        { "label": I18n.tr("Copy Image"), "keys": ["Ctrl", "C"] },
+                                        { "label": I18n.tr("Save Image"), "keys": ["Ctrl", "S"] },
+                                        { "label": I18n.tr("Pin to Screen"), "keys": ["Ctrl", "F"] },
+                                        { "label": I18n.tr("Open File / Clipboard"), "keys": ["Ctrl", "O / V"] },
+                                        { "label": I18n.tr("History Drawer"), "keys": ["Ctrl", "H"] }
+                                    ]
+                                }
+                            ]
 
-                            Repeater {
-                                model: [
-                                    {
-                                        "section": I18n.tr("Tools & Overlays"),
-                                        "items": [
-                                            { "label": I18n.tr("Pen / Line / Arrow / Rect"), "keys": ["1", "2", "3", "4"] },
-                                            { "label": I18n.tr("Ellipse / Text / Pixelate / Redact"), "keys": ["Q", "W", "E", "R"] },
-                                            { "label": I18n.tr("Step Stamp / Highlighter / Spotlight / Callout"), "keys": ["A", "S", "D", "Z"] },
-                                            { "label": I18n.tr("Color Picker (Copy Hex)"), "keys": ["F"] },
-                                            { "label": I18n.tr("Color Slots 1–8"), "keys": ["Ctrl", "1 2 3 4 Q W E R"] },
-                                            { "label": I18n.tr("Tool Size / Intensity (Shift+Scroll: ±1)"), "keys": ["[", "]"] },
-                                            { "label": I18n.tr("Select Tool"), "keys": ["V", "Tab"] },
-                                            { "label": I18n.tr("Magnifier Loupe (hold)"), "keys": ["G"] },
-                                            { "label": I18n.tr("Backdrop Frame"), "keys": ["B"] },
-                                            { "label": I18n.tr("Watermark Overlay"), "keys": ["M"] },
-                                            { "label": I18n.tr("Toggle Annotations"), "keys": ["X"] }
-                                        ]
-                                    },
-                                    {
-                                        "section": I18n.tr("Editing & Text"),
-                                        "items": [
-                                            { "label": I18n.tr("Bold / Italic / Underline"), "keys": ["Ctrl", "B / I / U"] },
-                                            { "label": I18n.tr("Undo / Redo"), "keys": ["Ctrl", "Z / Y"] },
-                                            { "label": I18n.tr("Duplicate Selection"), "keys": ["Ctrl", "D"] },
-                                            { "label": I18n.tr("Copy / Paste Annotation"), "keys": ["C"] },
-                                            { "label": I18n.tr("Nudge Selection (Shift: 10px)"), "keys": ["Arrow"] },
-                                            { "label": I18n.tr("Delete Stroke"), "keys": ["Del / Middle-click"] }
-                                        ]
-                                    },
-                                    {
-                                        "section": I18n.tr("Canvas & Export"),
-                                        "items": [
-                                            { "label": I18n.tr("Pan Canvas"), "keys": ["Ctrl + Drag"] },
-                                            { "label": I18n.tr("Move Selected Stroke (hold)"), "keys": ["Alt"] },
-                                            { "label": I18n.tr("Peek Original (hold)"), "keys": ["Space"] },
-                                            { "label": I18n.tr("Zoom In / Out"), "keys": ["Ctrl + Scroll", "+ / -"] },
-                                            { "label": I18n.tr("Reset Zoom"), "keys": ["0", "Ctrl+0"] },
-                                            { "label": I18n.tr("Crop Mode (Shift: 1:1)"), "keys": ["Ctrl", "X"] },
-                                            { "label": I18n.tr("Rotate 90° Left / Right"), "keys": ["Ctrl", "← / →"] },
-                                            { "label": I18n.tr("Flip Horizontal / Vertical"), "keys": ["Shift", "H / V"] },
-                                            { "label": I18n.tr("Copy Image"), "keys": ["Ctrl", "C"] },
-                                            { "label": I18n.tr("Save Image"), "keys": ["Ctrl", "S"] },
-                                            { "label": I18n.tr("Pin to Screen"), "keys": ["Ctrl", "F"] },
-                                            { "label": I18n.tr("Open File / Clipboard"), "keys": ["Ctrl", "O / V"] },
-                                            { "label": I18n.tr("History Drawer"), "keys": ["Ctrl", "H"] }
-                                        ]
-                                    }
-                                ]
+                            delegate: Column {
+                                id: secCol
+                                required property var modelData
+                                width: shortcutsCol.width
+                                spacing: Style.spacingXS
 
-                                delegate: Column {
-                                    id: secCol
-                                    required property var modelData
-                                    width: shortcutsCol.width
-                                    spacing: Style.spacingXS
+                                StyledText {
+                                    text: secCol.modelData.section
+                                    font.pixelSize: Style.fontSizeSmall
+                                    font.weight: Style.fontWeightMedium
+                                    color: Style.primary
+                                }
 
-                                    StyledText {
-                                        text: secCol.modelData.section
-                                        font.pixelSize: Style.fontSizeSmall
-                                        font.weight: Style.fontWeightMedium
-                                        color: Style.primary
-                                    }
+                                GridLayout {
+                                    width: secCol.width
+                                    columns: shortcutsCol.twoCol ? 2 : 1
+                                    columnSpacing: Style.spacingXL
+                                    rowSpacing: Style.spacingXS
 
                                     Repeater {
                                         model: secCol.modelData.items
                                         delegate: RowLayout {
                                             id: scRow
                                             required property var modelData
-                                            width: secCol.width
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 0
+                                            Layout.alignment: Qt.AlignTop
                                             spacing: Style.spacingS
 
                                             StyledText {
@@ -1291,6 +1295,7 @@ FloatingWindow {
                                             }
 
                                             Row {
+                                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                                                 spacing: Style.spacingXXS
                                                 Repeater {
                                                     model: scRow.modelData.keys
