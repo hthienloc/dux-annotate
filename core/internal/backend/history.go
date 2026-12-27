@@ -30,10 +30,18 @@ type HistoryItem struct {
 }
 
 type historyStore struct {
-	mu    sync.RWMutex
-	path  string
-	seq   uint64
-	items []HistoryItem
+	mu       sync.RWMutex
+	writeMu  sync.Mutex
+	path     string
+	seq      uint64
+	items    []HistoryItem
+	dirtySeq uint64
+	savedSeq uint64
+	closed   bool
+	saveCh   chan struct{}
+	stopCh   chan struct{}
+	stopOnce sync.Once
+	wg       sync.WaitGroup
 }
 
 func newHistoryStore() *historyStore {
@@ -42,10 +50,82 @@ func newHistoryStore() *historyStore {
 		dataDir = filepath.Join(os.TempDir(), "dux-annotate")
 	}
 	s := &historyStore{
-		path: filepath.Join(dataDir, "history.json"),
+		path:   filepath.Join(dataDir, "history.json"),
+		saveCh: make(chan struct{}, 1),
+		stopCh: make(chan struct{}),
 	}
 	s.load()
+	s.wg.Add(1)
+	go s.saveLoop()
 	return s
+}
+
+func (s *historyStore) saveLoop() {
+	defer s.wg.Done()
+	for {
+		select {
+		case <-s.saveCh:
+			s.flushDirty()
+		case <-s.stopCh:
+			s.flushDirty()
+			return
+		}
+	}
+}
+
+func (s *historyStore) writeSnapshot(snap []HistoryItem, seq uint64) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	s.mu.RLock()
+	alreadySaved := seq <= s.savedSeq
+	s.mu.RUnlock()
+	if alreadySaved {
+		return
+	}
+	if err := writeJSONFile(s.path, snap); err != nil {
+		log.Warnf("failed to persist %s: %v", s.path, err)
+		return
+	}
+	s.mu.Lock()
+	if seq > s.savedSeq {
+		s.savedSeq = seq
+	}
+	s.mu.Unlock()
+}
+
+func (s *historyStore) flushDirty() {
+	s.mu.RLock()
+	if s.dirtySeq <= s.savedSeq {
+		s.mu.RUnlock()
+		return
+	}
+	seq := s.dirtySeq
+	snap := cloneHistory(s.items)
+	s.mu.RUnlock()
+	s.writeSnapshot(snap, seq)
+}
+
+func (s *historyStore) markDirtyLocked() (snap []HistoryItem, seq uint64, syncWrite bool) {
+	s.dirtySeq++
+	if s.closed {
+		return cloneHistory(s.items), s.dirtySeq, true
+	}
+	select {
+	case s.saveCh <- struct{}{}:
+	default:
+	}
+	return nil, s.dirtySeq, false
+}
+
+func (s *historyStore) close() {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	s.stopOnce.Do(func() {
+		close(s.stopCh)
+	})
+	s.wg.Wait()
 }
 
 func (s *historyStore) load() {
@@ -72,10 +152,6 @@ func (s *historyStore) load() {
 	})
 }
 
-func (s *historyStore) saveLocked(items []HistoryItem) error {
-	return writeJSONFile(s.path, items)
-}
-
 func cloneHistory(items []HistoryItem) []HistoryItem {
 	if len(items) == 0 {
 		return []HistoryItem{}
@@ -89,9 +165,8 @@ func (s *historyStore) list() []HistoryItem {
 	return cloneHistory(s.items)
 }
 
-func (s *historyStore) add(item HistoryItem) ([]HistoryItem, error) {
+func (s *historyStore) add(item HistoryItem) []HistoryItem {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if item.ID == "" {
 		s.seq++
 		item.ID = fmt.Sprintf("%d-%d", time.Now().UnixNano(), s.seq)
@@ -113,40 +188,52 @@ func (s *historyStore) add(item HistoryItem) ([]HistoryItem, error) {
 	if len(next) > maxHistoryItems {
 		next = next[:maxHistoryItems]
 	}
-	if err := s.saveLocked(next); err != nil {
-		return nil, err
-	}
 	s.items = next
-	return cloneHistory(s.items), nil
+	res := cloneHistory(s.items)
+	snap, seq, syncWrite := s.markDirtyLocked()
+	s.mu.Unlock()
+	if syncWrite {
+		s.writeSnapshot(snap, seq)
+	}
+	return res
 }
 
-func (s *historyStore) remove(id string) ([]HistoryItem, error) {
+func (s *historyStore) remove(id string) []HistoryItem {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	filtered := slices.DeleteFunc(slices.Clone(s.items), func(it HistoryItem) bool {
 		return it.ID == id
 	})
 	if len(filtered) == len(s.items) {
-		return cloneHistory(s.items), nil
+		res := cloneHistory(s.items)
+		s.mu.Unlock()
+		return res
 	}
 	if filtered == nil {
 		filtered = []HistoryItem{}
 	}
-	if err := s.saveLocked(filtered); err != nil {
-		return nil, err
-	}
 	s.items = filtered
-	return cloneHistory(s.items), nil
+	res := cloneHistory(s.items)
+	snap, seq, syncWrite := s.markDirtyLocked()
+	s.mu.Unlock()
+	if syncWrite {
+		s.writeSnapshot(snap, seq)
+	}
+	return res
 }
 
-func (s *historyStore) clear() ([]HistoryItem, error) {
+func (s *historyStore) clear() []HistoryItem {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.saveLocked([]HistoryItem{}); err != nil {
-		return nil, err
+	if len(s.items) == 0 {
+		s.mu.Unlock()
+		return []HistoryItem{}
 	}
 	s.items = nil
-	return []HistoryItem{}, nil
+	snap, seq, syncWrite := s.markDirtyLocked()
+	s.mu.Unlock()
+	if syncWrite {
+		s.writeSnapshot(snap, seq)
+	}
+	return []HistoryItem{}
 }
 
 func (b *Backend) publishHistory(items []HistoryItem) {
@@ -163,21 +250,13 @@ func (b *Backend) handleHistoryDelete(_ context.Context, w *ipc.ConnWriter, req 
 		w.RespondError(req.ID, "id is required")
 		return
 	}
-	items, err := b.history.remove(id)
-	if err != nil {
-		w.RespondError(req.ID, err.Error())
-		return
-	}
+	items := b.history.remove(id)
 	b.publishHistory(items)
 	w.Respond(req.ID, map[string]any{"items": items})
 }
 
 func (b *Backend) handleHistoryClear(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	items, err := b.history.clear()
-	if err != nil {
-		w.RespondError(req.ID, err.Error())
-		return
-	}
+	items := b.history.clear()
 	b.publishHistory(items)
 	w.Respond(req.ID, map[string]any{"items": items})
 }

@@ -37,7 +37,6 @@ func findDMSColorsPath() string {
 
 func newThemeStore() *themeStore {
 	s := &themeStore{
-		path:    findDMSColorsPath(),
 		current: ThemePayload{Mode: "dark", Palette: map[string]string{}},
 	}
 	s.reload()

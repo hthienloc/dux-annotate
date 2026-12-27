@@ -18,20 +18,23 @@ const APIVersion = 1
 
 // Backend hosts the dux-annotate IPC server, state stores, and background watchers.
 type Backend struct {
-	version   string
-	bus       *ipc.EventBus
-	server    *ipc.Server
-	done      chan error
-	cancel    context.CancelFunc
-	wg        sync.WaitGroup
-	editor    editorState
-	portal    portalState
-	files     *files.Service
-	config    *configStore
-	history   *historyStore
-	theme     *themeStore
-	clipMu    sync.Mutex
-	clipOwner *wlclipboard.Owner
+	version     string
+	bus         *ipc.EventBus
+	server      *ipc.Server
+	done        chan error
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
+	editor      editorState
+	portal      portalState
+	cacheDir    string
+	filesMu     sync.RWMutex
+	filesClosed bool
+	files       *files.Service
+	config      *configStore
+	history     *historyStore
+	theme       *themeStore
+	clipMu      sync.Mutex
+	clipOwner   *wlclipboard.Owner
 }
 
 // Start initializes stores, starts the IPC server and theme watcher, and returns a running Backend.
@@ -43,14 +46,14 @@ func Start(ctx context.Context, appID, version string) (*Backend, error) {
 	}
 	bus := ipc.NewEventBus()
 	b := &Backend{
-		version: version,
-		bus:     bus,
-		done:    make(chan error, 1),
-		cancel:  cancel,
-		files:   files.NewService(bus, filepath.Join(cacheBase, "dux-annotate"), nil),
-		config:  newConfigStore(),
-		history: newHistoryStore(),
-		theme:   newThemeStore(),
+		version:  version,
+		bus:      bus,
+		done:     make(chan error, 1),
+		cancel:   cancel,
+		cacheDir: filepath.Join(cacheBase, "dux-annotate"),
+		config:   newConfigStore(),
+		history:  newHistoryStore(),
+		theme:    newThemeStore(),
 	}
 	b.server = ipc.NewServer(ipc.Config{
 		AppName:                appID,
@@ -63,8 +66,9 @@ func Start(ctx context.Context, appID, version string) (*Backend, error) {
 
 	if err := b.server.Listen(); err != nil {
 		cancel()
-		if b.files != nil {
-			b.files.Close()
+		b.closeFiles()
+		if b.history != nil {
+			b.history.close()
 		}
 		return nil, err
 	}
@@ -92,9 +96,6 @@ func (b *Backend) Close() {
 	b.portal.closed = true
 	b.portal.stopLocked()
 	b.portal.mu.Unlock()
-	if b.files != nil {
-		b.files.Close()
-	}
 	b.clipMu.Lock()
 	if b.clipOwner != nil {
 		b.clipOwner.Close()
@@ -102,6 +103,10 @@ func (b *Backend) Close() {
 	}
 	b.clipMu.Unlock()
 	b.server.Close()
+	b.closeFiles()
+	if b.history != nil {
+		b.history.close()
+	}
 	b.wg.Wait()
 }
 

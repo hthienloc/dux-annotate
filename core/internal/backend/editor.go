@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -112,9 +113,28 @@ func (b *Backend) handleEditorOpen(_ context.Context, w *ipc.ConnWriter, req ipc
 		return
 	}
 	info, err := os.Stat(absPath)
-	if err != nil || info.IsDir() {
-		w.RespondError(req.ID, fmt.Sprintf("file not found: %s", absPath))
+	if err != nil {
+		if os.IsNotExist(err) {
+			w.RespondError(req.ID, fmt.Sprintf("file not found: %s", absPath))
+		} else {
+			w.RespondError(req.ID, fmt.Sprintf("open file: %v", err))
+		}
 		return
+	}
+	if !info.Mode().IsRegular() {
+		w.RespondError(req.ID, fmt.Sprintf("not a regular file: %s", absPath))
+		return
+	}
+	f, err := os.Open(absPath)
+	if err != nil {
+		w.RespondError(req.ID, fmt.Sprintf("open file: %v", err))
+		return
+	}
+	cfg, _, cfgErr := image.DecodeConfig(f)
+	f.Close()
+	width, height := 0, 0
+	if cfgErr == nil {
+		width, height = cfg.Width, cfg.Height
 	}
 
 	source, _ := req.Params["source"].(string)
@@ -122,12 +142,11 @@ func (b *Backend) handleEditorOpen(_ context.Context, w *ipc.ConnWriter, req ipc
 		source = "file"
 	}
 
-	sess := b.openEditorSession(absPath, source)
+	sess := b.openEditorSessionWithSize(absPath, source, width, height)
 	w.Respond(req.ID, sess)
 }
 
-func (b *Backend) openEditorSession(path, source string) *EditorSession {
-	width, height := probeImageSize(path)
+func (b *Backend) openEditorSessionWithSize(path, source string, width, height int) *EditorSession {
 	sess := &EditorSession{
 		Path:     path,
 		Source:   source,
@@ -137,20 +156,18 @@ func (b *Backend) openEditorSession(path, source string) *EditorSession {
 	}
 	b.editor.set(sess)
 	b.publishEditor(sess)
+	b.bus.Publish("ui", map[string]any{"action": "show"})
 
 	// Skip transient /tmp clipboard and stdin images so history.json never records files that disappear on reboot.
 	if source != "clipboard" && source != "stdin" {
-		items, err := b.history.add(HistoryItem{
+		items := b.history.add(HistoryItem{
 			Kind:   "image",
 			Path:   path,
 			Width:  width,
 			Height: height,
 		})
-		if err == nil {
-			b.publishHistory(items)
-		}
+		b.publishHistory(items)
 	}
-	b.bus.Publish("ui", map[string]any{"action": "show"})
 	return sess
 }
 
@@ -217,7 +234,8 @@ func (b *Backend) handleEditorOpenClipboard(ctx context.Context, w *ipc.ConnWrit
 		return
 	}
 
-	sess := b.openEditorSession(tmpPath, "clipboard")
+	width, height := probeImageSizeBytes(data)
+	sess := b.openEditorSessionWithSize(tmpPath, "clipboard", width, height)
 	w.Respond(req.ID, sess)
 }
 
@@ -308,13 +326,8 @@ func viewToImageCoords(vx, vy, rawW, rawH, rot int, flipH, flipV bool) (int, int
 	return clampIndex(ix, rawW), clampIndex(iy, rawH)
 }
 
-func probeImageSize(path string) (int, int) {
-	f, err := os.Open(path)
-	if err != nil {
-		return 0, 0
-	}
-	defer f.Close()
-	cfg, _, err := image.DecodeConfig(f)
+func probeImageSizeBytes(data []byte) (int, int) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return 0, 0
 	}

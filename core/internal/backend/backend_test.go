@@ -628,3 +628,78 @@ func TestDecodeImagePayloadDeleteTemp(t *testing.T) {
 	_, err = os.Stat(bmpPath)
 	assert.True(t, os.IsNotExist(err))
 }
+
+func TestHistoryStoreAsyncPersistAndDoubleClose(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+
+	s := newHistoryStore()
+	// Clearing an already empty store does not create history.json.
+	assert.Empty(t, s.clear())
+	_, err := os.Stat(s.path)
+	assert.True(t, os.IsNotExist(err))
+
+	items := s.add(HistoryItem{Kind: "image", Path: "/tmp/a.png", Width: 10, Height: 20})
+	require.Len(t, items, 1)
+	s.close()
+	// Repeated close must be idempotent.
+	s.close()
+
+	raw, err := os.ReadFile(s.path)
+	require.NoError(t, err)
+	var saved []HistoryItem
+	require.NoError(t, json.Unmarshal(raw, &saved))
+	require.Len(t, saved, 1)
+	assert.Equal(t, "/tmp/a.png", saved[0].Path)
+
+	// Late mutation after close still persists synchronously.
+	s.add(HistoryItem{Kind: "image", Path: "/tmp/b.png", Width: 30, Height: 40})
+	raw, err = os.ReadFile(s.path)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &saved))
+	require.Len(t, saved, 2)
+	assert.Equal(t, "/tmp/b.png", saved[0].Path)
+}
+
+func TestFilesServiceLazyInit(t *testing.T) {
+	b := startBackend(t)
+	b.filesMu.RLock()
+	initial := b.files
+	b.filesMu.RUnlock()
+	assert.Nil(t, initial)
+
+	// files.info does not require initializing files.Service.
+	info := call(t, b, "files.info", nil)
+	assert.NotEmpty(t, info["home"])
+	b.filesMu.RLock()
+	afterInfo := b.files
+	b.filesMu.RUnlock()
+	assert.Nil(t, afterInfo)
+
+	// First delegated files.* call initializes files.Service lazily.
+	dir := t.TempDir()
+	listed := call(t, b, "files.list", map[string]any{"path": dir})
+	assert.NotNil(t, listed["entries"])
+	b.filesMu.RLock()
+	afterList := b.files
+	b.filesMu.RUnlock()
+	assert.NotNil(t, afterList)
+
+	// Repeated Backend.Close() must not panic.
+	b.Close()
+	b.Close()
+}
+
+func TestProbeImageSizeBytesInvalid(t *testing.T) {
+	w, h := probeImageSizeBytes(nil)
+	assert.Equal(t, 0, w)
+	assert.Equal(t, 0, h)
+
+	w, h = probeImageSizeBytes([]byte("not an image"))
+	assert.Equal(t, 0, w)
+	assert.Equal(t, 0, h)
+
+	w, h = probeImageSizeBytes(makeTestPNG(t, 42, 17))
+	assert.Equal(t, 42, w)
+	assert.Equal(t, 17, h)
+}
