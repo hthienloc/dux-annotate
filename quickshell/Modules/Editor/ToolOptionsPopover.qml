@@ -48,12 +48,6 @@ Item {
         { "icon": "tag", "value": "roman", "text": "I, II" }
     ]
 
-    readonly property var redactModes: [
-        { "icon": "blur_on", "value": "pixelate", "text": I18n.tr("Blur") },
-        { "icon": "square", "value": "solid", "text": I18n.tr("Solid") },
-        { "icon": "auto_fix_high", "value": "clean", "text": I18n.tr("Clean") }
-    ]
-
     readonly property var redactShapes: [
         { "icon": "crop_square", "value": "rect", "text": I18n.tr("Rect") },
         { "icon": "rounded_corner", "value": "roundRect", "text": I18n.tr("Round") },
@@ -199,10 +193,8 @@ Item {
                 model: root.lineStyles
                 currentIndex: root.editorState ? root.indexForValue(root.lineStyles, root.editorState.activeLineStyle) : 0
                 onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState) {
+                    if (selected && root.editorState)
                         root.editorState.activeLineStyle = root.lineStyles[index].value;
-                        root.editorState.requestAnnotationPaintAll();
-                    }
                 }
             }
 
@@ -215,10 +207,8 @@ Item {
                 model: root.arrowHeadStyles
                 currentIndex: root.editorState ? root.indexForValue(root.arrowHeadStyles, root.editorState.activeArrowHeadStyle) : 0
                 onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState) {
+                    if (selected && root.editorState)
                         root.editorState.activeArrowHeadStyle = root.arrowHeadStyles[index].value;
-                        root.editorState.requestAnnotationPaintAll();
-                    }
                 }
             }
 
@@ -230,10 +220,8 @@ Item {
                 model: root.lineStyles
                 currentIndex: root.editorState ? root.indexForValue(root.lineStyles, root.editorState.activeArrowLineStyle) : 0
                 onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState) {
+                    if (selected && root.editorState)
                         root.editorState.activeArrowLineStyle = root.lineStyles[index].value;
-                        root.editorState.requestAnnotationPaintAll();
-                    }
                 }
             }
 
@@ -246,29 +234,12 @@ Item {
                 model: root.stampFormats
                 currentIndex: root.editorState ? root.indexForValue(root.stampFormats, root.editorState.stampCounterFormat) : 0
                 onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState) {
+                    if (selected && root.editorState)
                         root.editorState.stampCounterFormat = root.stampFormats[index].value;
-                        root.editorState.requestAnnotationPaintAll();
-                    }
                 }
             }
 
-            // Redact mode & shape
-            DButtonGroup {
-                visible: root.tool === "redact"
-                width: parent.width
-                fillWidth: true
-                size: "small"
-                model: root.redactModes
-                currentIndex: root.editorState ? root.indexForValue(root.redactModes, root.editorState.activeRedactMode) : 0
-                onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState) {
-                        root.editorState.activeRedactMode = root.redactModes[index].value;
-                        root.editorState.requestAnnotationPaintAll();
-                    }
-                }
-            }
-
+            // Redact shape
             DButtonGroup {
                 visible: root.tool === "redact"
                 width: parent.width
@@ -277,10 +248,8 @@ Item {
                 model: root.redactShapes
                 currentIndex: root.editorState ? root.indexForValue(root.redactShapes, root.editorState.activeRedactShape) : 0
                 onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState) {
+                    if (selected && root.editorState)
                         root.editorState.activeRedactShape = root.redactShapes[index].value;
-                        root.editorState.requestAnnotationPaintAll();
-                    }
                 }
             }
 
@@ -293,10 +262,8 @@ Item {
                 model: root.calloutShapes
                 currentIndex: root.editorState ? root.indexForValue(root.calloutShapes, root.editorState.calloutShape) : 0
                 onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState) {
+                    if (selected && root.editorState)
                         root.editorState.calloutShape = root.calloutShapes[index].value;
-                        root.editorState.requestAnnotationPaintAll();
-                    }
                 }
             }
 
@@ -308,10 +275,8 @@ Item {
                 model: root.calloutLinkOptions
                 currentIndex: root.editorState ? root.indexForValue(root.calloutLinkOptions, root.editorState.calloutLinkLines) : 0
                 onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState) {
+                    if (selected && root.editorState)
                         root.editorState.calloutLinkLines = root.calloutLinkOptions[index].value;
-                        root.editorState.requestAnnotationPaintAll();
-                    }
                 }
             }
 

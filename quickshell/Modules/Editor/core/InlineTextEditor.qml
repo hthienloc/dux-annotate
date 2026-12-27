@@ -134,14 +134,12 @@ Item {
                 return;
             editor.window.currentTypingText = text;
             editor.window.typingCursorIndex = cursorPosition;
-            editor.window.requestAnnotationPaintAll();
         }
 
         onCursorPositionChanged: {
             if (!editor.window || editor.synchronizing || !editor.editing)
                 return;
             editor.window.typingCursorIndex = cursorPosition;
-            editor.window.requestAnnotationPaintAll();
         }
 
         function applyEnterAction(shouldCommit) {

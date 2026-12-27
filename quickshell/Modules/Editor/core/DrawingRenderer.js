@@ -2,26 +2,42 @@
 .import "Helpers.js" as Helpers
 .import "Constants.js" as Constants
 
+function appendRoundedRectPath(ctx, rx, ry, rw, rh, radius) {
+    if (radius <= 0) {
+        ctx.rect(rx, ry, rw, rh);
+        return;
+    }
+    ctx.moveTo(rx + radius, ry);
+    ctx.lineTo(rx + rw - radius, ry);
+    ctx.arcTo(rx + rw, ry, rx + rw, ry + radius, radius);
+    ctx.lineTo(rx + rw, ry + rh - radius);
+    ctx.arcTo(rx + rw, ry + rh, rx + rw - radius, ry + rh, radius);
+    ctx.lineTo(rx + radius, ry + rh);
+    ctx.arcTo(rx, ry + rh, rx, ry + rh - radius, radius);
+    ctx.lineTo(rx, ry + radius);
+    ctx.arcTo(rx, ry, rx + radius, ry, radius);
+    ctx.closePath();
+}
+
 function fillRoundedRect(ctx, rx, ry, rw, rh, radius) {
     if (radius > 0) {
         ctx.beginPath();
-        ctx.moveTo(rx + radius, ry);
-        ctx.lineTo(rx + rw - radius, ry);
-        ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + radius);
-        ctx.lineTo(rx + rw, ry + rh - radius);
-        ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - radius, ry + rh);
-        ctx.lineTo(rx + radius, ry + rh);
-        ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - radius);
-        ctx.lineTo(rx, ry + radius);
-        ctx.quadraticCurveTo(rx, ry, rx + radius, ry);
-        ctx.closePath();
+        appendRoundedRectPath(ctx, rx, ry, rw, rh, radius);
         ctx.fill();
     } else {
         ctx.fillRect(rx, ry, rw, rh);
     }
 }
 
-function drawTextLinesAndUnderline(ctx, lines, x, y, lineHeight, color, fontSize, isUnderline, underlineOffsetFactor) {
+function applyLineDash(ctx, lineStyle, width) {
+    if (lineStyle === "dashed") {
+        ctx.setLineDash([width * Constants.lineDashMultiplier, width * Constants.lineGapMultiplier]);
+    } else if (lineStyle === "dotted") {
+        ctx.setLineDash([width * Constants.lineDashMultiplier, width * Constants.dottedGapMultiplier, 0.01, width * Constants.dottedGapMultiplier]);
+    }
+}
+
+function drawTextLinesAndUnderline(ctx, lines, x, y, lineHeight, color, fontSize, isUnderline, underlineOffsetFactor, lineWidths) {
     for (let li = 0; li < lines.length; li++) {
         ctx.fillText(lines[li], x, y + li * lineHeight);
     }
@@ -30,7 +46,7 @@ function drawTextLinesAndUnderline(ctx, lines, x, y, lineHeight, color, fontSize
         ctx.lineWidth = Math.max(1.5, Math.round(fontSize * 0.08));
         const offset = fontSize * (underlineOffsetFactor !== undefined ? underlineOffsetFactor : 1.1);
         for (let li = 0; li < lines.length; li++) {
-            const textWidth = ctx.measureText(lines[li]).width;
+            const textWidth = (lineWidths && li < lineWidths.length) ? lineWidths[li] : ctx.measureText(lines[li]).width;
             ctx.beginPath();
             ctx.moveTo(x, y + li * lineHeight + offset);
             ctx.lineTo(x + textWidth, y + li * lineHeight + offset);
@@ -55,59 +71,6 @@ function ellipseEdgePoint(cx, cy, rx, ry, tx, ty) {
     if (dx === 0 && dy === 0) { return { x: cx + rx, y: cy }; }
     const angle = Math.atan2(dy, dx);
     return { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) };
-}
-
-/**
- * Maps absolute canvas coordinates (x, y) to the un-transformed source image pixel coordinates (sx, sy)
- * taking into account rotation and horizontal/vertical flips.
- */
-function getTransformedSourcePos(x, y, config) {
-    if (!config || !config.bgImageItem) return { x: Math.floor(x), y: Math.floor(y) };
-
-    const rawW = (config.bgImageItem.sourceSize && config.bgImageItem.sourceSize.width > 0)
-        ? config.bgImageItem.sourceSize.width
-        : (config.sourceWidth || config.canvasWidth);
-    const rawH = (config.bgImageItem.sourceSize && config.bgImageItem.sourceSize.height > 0)
-        ? config.bgImageItem.sourceSize.height
-        : (config.sourceHeight || config.canvasHeight);
-    const rot = (config.bgRotation !== undefined) ? config.bgRotation : 0;
-    const flipH = !!config.bgFlipH;
-    const flipV = !!config.bgFlipV;
-
-    const isRotated90 = (rot === 90 || rot === 270);
-    const uncroppedW = isRotated90 ? rawH : rawW;
-    const uncroppedH = isRotated90 ? rawW : rawH;
-
-    // 1. Position relative to uncropped canvas center
-    let cx = x - uncroppedW / 2;
-    let cy = y - uncroppedH / 2;
-
-    // 2. Inverse rotation transform
-    let rcx = cx;
-    let rcy = cy;
-    if (rot === 90) {
-        rcx = cy;
-        rcy = -cx;
-    } else if (rot === 180) {
-        rcx = -cx;
-        rcy = -cy;
-    } else if (rot === 270) {
-        rcx = -cy;
-        rcy = cx;
-    }
-
-    // 3. Inverse flip transform
-    if (flipH) rcx = -rcx;
-    if (flipV) rcy = -rcy;
-
-    // 4. Translate back to raw image top-left
-    const sx = rcx + rawW / 2;
-    const sy = rcy + rawH / 2;
-
-    return {
-        x: Math.max(0, Math.min(Math.floor(sx), rawW - 1)),
-        y: Math.max(0, Math.min(Math.floor(sy), rawH - 1))
-    };
 }
 
 /**
@@ -268,6 +231,7 @@ function measureTextLayout(ctx, stroke, Theme) {
     const fontSize = stroke.width;
     const lines = String(stroke.text || "").split("\n");
     const lineHeight = textLineHeight(stroke);
+    const lineWidths = new Array(lines.length);
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -280,6 +244,7 @@ function measureTextLayout(ctx, stroke, Theme) {
     for (let i = 0; i < lines.length; i++) {
         const metrics = ctx.measureText(lines[i]);
         const advance = metrics.width || 0;
+        lineWidths[i] = advance;
         const left = pt.x;
         const right = pt.x + advance;
         const top = pt.y + i * lineHeight;
@@ -313,7 +278,16 @@ function measureTextLayout(ctx, stroke, Theme) {
     }
 
     ctx.restore();
-    return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+    return {
+        minX: minX,
+        minY: minY,
+        maxX: maxX,
+        maxY: maxY,
+        maxAdvanceWidth: maxAdvanceWidth,
+        lines: lines,
+        lineHeight: lineHeight,
+        lineWidths: lineWidths
+    };
 }
 
 /**
@@ -341,33 +315,15 @@ function drawSpotlightOverlay(ctx, spotlights, config) {
     const cropX = config.hasActiveCropSelection ? config.cropRect.x : 0;
     const cropY = config.hasActiveCropSelection ? config.cropRect.y : 0;
 
-    function appendRectPath(x, y, w, h, radius) {
-        if (radius <= 0) {
-            ctx.rect(x, y, w, h);
-            return;
-        }
-
-        ctx.moveTo(x + radius, y);
-        ctx.lineTo(x + w - radius, y);
-        ctx.arcTo(x + w, y, x + w, y + radius, radius);
-        ctx.lineTo(x + w, y + h - radius);
-        ctx.arcTo(x + w, y + h, x + w - radius, y + h, radius);
-        ctx.lineTo(x + radius, y + h);
-        ctx.arcTo(x, y + h, x, y + h - radius, radius);
-        ctx.lineTo(x, y + radius);
-        ctx.arcTo(x, y, x + radius, y, radius);
-        ctx.closePath();
-    }
-
     ctx.save();
     ctx.beginPath();
 
     // Outer rectangle covering the whole view (rounded if background active)
     if (config.effectiveBackgroundMode !== "none" && config.backgroundCornerRadius > 0) {
         const r = Math.min(config.backgroundCornerRadius, sw / 2, sh / 2);
-        appendRectPath(cropX, cropY, sw, sh, r);
+        appendRoundedRectPath(ctx, cropX, cropY, sw, sh, r);
     } else {
-        appendRectPath(cropX, cropY, sw, sh, 0);
+        appendRoundedRectPath(ctx, cropX, cropY, sw, sh, 0);
     }
 
     // Decompose the spotlight union into non-overlapping vertical bands.
@@ -406,7 +362,7 @@ function drawSpotlightOverlay(ctx, spotlights, config) {
             const rect = rawRects[i];
             const radius = config.roundRect ? Math.min(config.cornerRadius,
                 (rect.x2 - rect.x1) / 2, (rect.y2 - rect.y1) / 2) : 0;
-            appendRectPath(rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1, radius);
+            appendRoundedRectPath(ctx, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1, radius);
         }
     } else {
         const xEdges = [];
@@ -483,7 +439,7 @@ function drawEllipsePath(ctx, cx, cy, rx, ry) {
  * @param {object} Theme - The Theme object.
  * @param {boolean} dashed - Whether to dash the primary accent stroke.
  */
-function strokeSelectionPath(ctx, drawPathFn, Theme, dashed, invScale, fillTint) {
+function strokeSelectionPath(ctx, drawPathFn, Theme, invScale, fillTint) {
     const colors = handleColors(Theme);
     const inv = invScale || 1.0;
     ctx.save();
@@ -568,19 +524,10 @@ function drawHoverOutline(ctx, stroke, Theme, Helpers, viewScale) {
         return;
     }
 
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (let i = 0; i < stroke.points.length; i++) {
-        const p = stroke.points[i];
-        minX = Math.min(minX, p.x);
-        minY = Math.min(minY, p.y);
-        maxX = Math.max(maxX, p.x);
-        maxY = Math.max(maxY, p.y);
-    }
-    // Percent-based tools store zoom/dimming/intensity in stroke.width instead of px.
-    const isPercentWidth = stroke.tool === "callout" || stroke.tool === "spotlight" || stroke.tool === "pixelate";
+    const b = Helpers.getPointsBounds(stroke.points);
     const visualWidth = stroke.tool === "highlighter" ? (stroke.width || 0) * Constants.highlighterScale : (stroke.width || 0);
-    const pad = isPercentWidth ? (6 * inv) : (visualWidth * 0.5 + 6 * inv);
-    ctx.strokeRect(minX - pad, minY - pad, (maxX - minX) + pad * 2, (maxY - minY) + pad * 2);
+    const pad = visualWidth * 0.5 + 6 * inv;
+    ctx.strokeRect(b.minX - pad, b.minY - pad, (b.maxX - b.minX) + pad * 2, (b.maxY - b.minY) + pad * 2);
     ctx.restore();
 }
 
@@ -704,8 +651,6 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
     ctx.setLineDash([]);
     ctx.lineDashOffset = 0;
 
-    const rgb = Helpers.hexToRgb(stroke.color, Qt);
-
     if (stroke.tool === "pen") {
         ctx.strokeStyle = stroke.color;
         ctx.lineWidth = stroke.width;
@@ -734,9 +679,6 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
             ctx.quadraticCurveTo(pts[i].x, pts[i].y, xc, yc);
         }
         ctx.quadraticCurveTo(pts[len - 2].x, pts[len - 2].y, pts[len - 1].x, pts[len - 1].y);
-        if (stroke.isClosed) {
-            ctx.closePath();
-        }
         ctx.stroke();
 
     } else if (stroke.tool === "line") {
@@ -748,13 +690,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
         const p1 = stroke.points[stroke.points.length - 1];
 
         ctx.save();
-        if (stroke.lineStyle === "dashed") {
-            ctx.setLineDash([stroke.width * Constants.lineDashMultiplier, stroke.width * Constants.lineGapMultiplier]);
-        } else if (stroke.lineStyle === "dotted") {
-            ctx.setLineDash([stroke.width * Constants.lineDashMultiplier, stroke.width * Constants.dottedGapMultiplier, 0.01, stroke.width * Constants.dottedGapMultiplier]);
-        } else {
-            ctx.setLineDash([]);
-        }
+        applyLineDash(ctx, stroke.lineStyle, stroke.width);
 
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
@@ -763,6 +699,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
         ctx.restore();
 
     } else if (stroke.tool === "highlighter") {
+        const rgb = Helpers.hexToRgb(stroke.color, Qt);
         ctx.strokeStyle = Qt.rgba(rgb.r, rgb.g, rgb.b, 0.4);
         ctx.lineWidth = stroke.width * Constants.highlighterScale;
         ctx.lineCap = config.roundHighlighter ? "round" : "square";
@@ -791,16 +728,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
         const radius = Math.min(baseRadius, Math.min(rw, rh) / 2);
 
         ctx.beginPath();
-        ctx.moveTo(rx + radius, ry);
-        ctx.lineTo(rx + rw - radius, ry);
-        ctx.arcTo(rx + rw, ry, rx + rw, ry + radius, radius);
-        ctx.lineTo(rx + rw, ry + rh - radius);
-        ctx.arcTo(rx + rw, ry + rh, rx + rw - radius, ry + rh, radius);
-        ctx.lineTo(rx + radius, ry + rh);
-        ctx.arcTo(rx, ry + rh, rx, ry + rh - radius, radius);
-        ctx.lineTo(rx, ry + radius);
-        ctx.arcTo(rx, ry, rx + radius, ry, radius);
-        ctx.closePath();
+        appendRoundedRectPath(ctx, rx, ry, rw, rh, radius);
         ctx.stroke();
 
     } else if (stroke.tool === "ellipse") {
@@ -808,21 +736,12 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
         ctx.lineWidth = stroke.width;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
-        const p0 = stroke.points[0];
-        const p1 = stroke.points[stroke.points.length - 1];
-        const bounds = Helpers.getRectBounds(p0, p1);
-        const rx = bounds.x1;
-        const ry = bounds.y1;
+        const bounds = Helpers.getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
         const rw = bounds.x2 - bounds.x1;
         const rh = bounds.y2 - bounds.y1;
 
         if (rw > 0 && rh > 0) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.translate(rx + rw / 2, ry + rh / 2);
-            ctx.scale(rw / 2, rh / 2);
-            ctx.arc(0, 0, 1, 0, 2 * Math.PI);
-            ctx.restore();
+            drawEllipsePath(ctx, bounds.x1 + rw / 2, bounds.y1 + rh / 2, rw / 2, rh / 2);
             ctx.stroke();
         }
 
@@ -860,13 +779,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
 
             // Draw arrow shaft
             ctx.save();
-            if (stroke.arrowLineStyle === "dashed") {
-                ctx.setLineDash([stroke.width * Constants.lineDashMultiplier, stroke.width * Constants.lineGapMultiplier]);
-            } else if (stroke.arrowLineStyle === "dotted") {
-                ctx.setLineDash([stroke.width * Constants.lineDashMultiplier, stroke.width * Constants.dottedGapMultiplier, 0.01, stroke.width * Constants.dottedGapMultiplier]);
-            } else {
-                ctx.setLineDash([]);
-            }
+            applyLineDash(ctx, stroke.arrowLineStyle, stroke.width);
 
             ctx.beginPath();
             ctx.moveTo(shaftStartX, shaftStartY);
@@ -901,63 +814,23 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
         const rw = Math.floor(bounds.x2 - bounds.x1);
         const rh = Math.floor(bounds.y2 - bounds.y1);
         const shape = stroke.redactShape || "rect";
-        const mode = stroke.redactMode || "solid";
 
         if (rw > 0 && rh > 0) {
             ctx.save();
 
             if (shape === "ellipse") {
-                ctx.save();
-                ctx.translate(rx + rw / 2, ry + rh / 2);
-                ctx.scale(rw / 2, rh / 2);
-                ctx.beginPath();
-                ctx.arc(0, 0, 1, 0, 2 * Math.PI);
-                ctx.restore();
+                drawEllipsePath(ctx, rx + rw / 2, ry + rh / 2, rw / 2, rh / 2);
             } else if (shape === "roundRect") {
                 const radius = Math.min(Theme.cornerRadius, Math.min(rw, rh) / 2);
                 ctx.beginPath();
-                ctx.moveTo(rx + radius, ry);
-                ctx.lineTo(rx + rw - radius, ry);
-                ctx.arcTo(rx + rw, ry, rx + rw, ry + radius, radius);
-                ctx.lineTo(rx + rw, ry + rh - radius);
-                ctx.arcTo(rx + rw, ry + rh, rx + rw - radius, ry + rh, radius);
-                ctx.lineTo(rx + radius, ry + rh);
-                ctx.arcTo(rx, ry + rh, rx, ry + rh - radius, radius);
-                ctx.lineTo(rx, ry + radius);
-                ctx.arcTo(rx, ry, rx + radius, ry, radius);
-                ctx.closePath();
+                appendRoundedRectPath(ctx, rx, ry, rw, rh, radius);
             } else {
                 ctx.beginPath();
                 ctx.rect(rx, ry, rw, rh);
             }
 
-            if (mode === "clean" && config.offscreenSampler) {
-                if (stroke.isCurrent) {
-                    try {
-                        const octx = config.offscreenSampler.getContext("2d");
-                        const imgData = octx.getImageData(rx, ry, 1, 1);
-                        ctx.fillStyle = Qt.rgba(imgData.data[0] / 255, imgData.data[1] / 255, imgData.data[2] / 255, 1.0);
-                    } catch (e) {
-                        ctx.fillStyle = "rgba(128, 128, 128, 0.5)";
-                    }
-                } else {
-                    if (!stroke.cachedCleanColor) {
-                        stroke.cachedCleanColor = Helpers.getBoundaryColorOrGradient(ctx, rx, ry, rw, rh, config.offscreenSampler, Qt);
-                    }
-                    ctx.fillStyle = stroke.cachedCleanColor;
-                }
-                ctx.fill();
-            } else {
-                ctx.fillStyle = stroke.color;
-                ctx.fill();
-            }
-
-            if (stroke.isCurrent) {
-                ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
-                ctx.lineWidth = 1;
-                ctx.setLineDash([4, 4]);
-                ctx.stroke();
-            }
+            ctx.fillStyle = stroke.color;
+            ctx.fill();
             ctx.restore();
         }
 
@@ -983,33 +856,69 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                 if (imgSource && (hasLoadedUrl || (config.bgImageItem && config.bgImageItem.status === 1 /* Image.Ready */))) {
                     const pixelateMeta = Constants.getToolMeta("pixelate");
                     const blockSize = Math.max(1, Math.round(Math.max(pixelateMeta.previewClampMin, Math.min(pixelateMeta.previewClampMax, stroke.width * 3))));
-                    const imgW = (config.bgImageItem && config.bgImageItem.sourceSize && config.bgImageItem.sourceSize.width > 0)
-                        ? config.bgImageItem.sourceSize.width
+                    const bgItem = config.bgImageItem;
+                    const rawW = (bgItem && bgItem.sourceSize && bgItem.sourceSize.width > 0)
+                        ? bgItem.sourceSize.width
                         : (config.sourceWidth || config.canvasWidth);
-                    const imgH = (config.bgImageItem && config.bgImageItem.sourceSize && config.bgImageItem.sourceSize.height > 0)
-                        ? config.bgImageItem.sourceSize.height
+                    const rawH = (bgItem && bgItem.sourceSize && bgItem.sourceSize.height > 0)
+                        ? bgItem.sourceSize.height
                         : (config.sourceHeight || config.canvasHeight);
+                    const rot = (config.bgRotation !== undefined) ? config.bgRotation : 0;
+                    const flipH = Boolean(config.bgFlipH);
+                    const flipV = Boolean(config.bgFlipV);
+                    const isRot90 = rot === 90 || rot === 270;
+                    const uncroppedHalfW = (isRot90 ? rawH : rawW) / 2;
+                    const uncroppedHalfH = (isRot90 ? rawW : rawH) / 2;
+                    const rawHalfW = rawW / 2;
+                    const rawHalfH = rawH / 2;
+                    const maxSx = Math.max(0, rawW - 1);
+                    const maxSy = Math.max(0, rawH - 1);
                     const overlap = Math.min(blockSize, 2);
-                    for (let y = ry; y < ry + rh; y += blockSize) {
-                        for (let x = rx; x < rx + rw; x += blockSize) {
-                            const bw = Math.min(blockSize, rx + rw - x);
-                            const bh = Math.min(blockSize, ry + rh - y);
-                            if (bw <= 0 || bh <= 0) continue;
+                    const randomize = Boolean(stroke.randomize);
+                    const seed = stroke.randomSeed !== undefined ? stroke.randomSeed : 0;
+                    const endX = rx + rw;
+                    const endY = ry + rh;
+                    for (let y = ry; y < endY; y += blockSize) {
+                        const bh = Math.min(blockSize, endY - y);
+                        if (bh <= 0) continue;
+                        for (let x = rx; x < endX; x += blockSize) {
+                            const bw = Math.min(blockSize, endX - x);
+                            if (bw <= 0) continue;
                             let sampledCanvasX, sampledCanvasY;
-                            if (stroke.randomize) {
-                                const seed = stroke.randomSeed !== undefined ? stroke.randomSeed : 0;
+                            if (randomize) {
                                 let h = (x * 374761393 + y * 668265263 + seed) >>> 0;
                                 h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
                                 h = (h ^ (h >>> 16)) >>> 0;
                                 sampledCanvasX = x + (h % bw);
                                 sampledCanvasY = y + ((h >>> 8) % bh);
                             } else {
-                                sampledCanvasX = Math.min(x + Math.floor(bw / 2), rx + rw - 1);
-                                sampledCanvasY = Math.min(y + Math.floor(bh / 2), ry + rh - 1);
+                                sampledCanvasX = Math.min(x + Math.floor(bw / 2), endX - 1);
+                                sampledCanvasY = Math.min(y + Math.floor(bh / 2), endY - 1);
                             }
-                            const srcPos = getTransformedSourcePos(sampledCanvasX, sampledCanvasY, config);
-                            const sx = Math.max(0, Math.min(srcPos.x, Math.max(0, imgW - 1)));
-                            const sy = Math.max(0, Math.min(srcPos.y, Math.max(0, imgH - 1)));
+                            let sx, sy;
+                            if (!bgItem) {
+                                sx = Math.max(0, Math.min(Math.floor(sampledCanvasX), maxSx));
+                                sy = Math.max(0, Math.min(Math.floor(sampledCanvasY), maxSy));
+                            } else {
+                                const cx = sampledCanvasX - uncroppedHalfW;
+                                const cy = sampledCanvasY - uncroppedHalfH;
+                                let rcx = cx;
+                                let rcy = cy;
+                                if (rot === 90) {
+                                    rcx = cy;
+                                    rcy = -cx;
+                                } else if (rot === 180) {
+                                    rcx = -cx;
+                                    rcy = -cy;
+                                } else if (rot === 270) {
+                                    rcx = -cy;
+                                    rcy = cx;
+                                }
+                                if (flipH) rcx = -rcx;
+                                if (flipV) rcy = -rcy;
+                                sx = Math.max(0, Math.min(Math.floor(rcx + rawHalfW), maxSx));
+                                sy = Math.max(0, Math.min(Math.floor(rcy + rawHalfH), maxSy));
+                            }
                             ctx.drawImage(imgSource, sx, sy, 1, 1, x, y, bw + overlap, bh + overlap);
                         }
                     }
@@ -1017,13 +926,6 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                     const fallbackBg = (typeof Theme !== "undefined" && Theme.surfaceContainerLow) ? Theme.surfaceContainerLow : "#ffffff";
                     ctx.fillStyle = fallbackBg;
                     ctx.fillRect(rx, ry, rw, rh);
-                }
-
-                if (stroke.isCurrent) {
-                    ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
-                    ctx.lineWidth = 1;
-                    ctx.setLineDash([4, 4]);
-                    ctx.strokeRect(rx, ry, rw, rh);
                 }
                 ctx.restore();
             }
@@ -1169,6 +1071,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                 // ToolOptionsPopover stores boolean (true = linked pair); legacy callers pass 2.
                 const linkLines = stroke.calloutLinkLines !== undefined ? stroke.calloutLinkLines : 2;
                 const isDoubleLink = linkLines === 2 || linkLines === true;
+                const rgb = Helpers.hexToRgb(stroke.color, Qt);
                 ctx.strokeStyle = Qt.rgba(rgb.r, rgb.g, rgb.b, 0.6);
                 ctx.lineWidth = bW;
                 ctx.beginPath();
@@ -1236,10 +1139,10 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                         const imageW = isRotated90 ? rawH : rawW;
                         const imageH = isRotated90 ? rawW : rawH;
                         ctx.save();
-                        ctx.beginPath();
                         if (isEllipse) {
                             drawEllipsePath(ctx, dstCx, dstCy, dw / 2, dh / 2);
                         } else {
+                            ctx.beginPath();
                             ctx.rect(dx, dy, dw, dh);
                         }
                         ctx.clip();
@@ -1261,7 +1164,6 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                 ctx.strokeStyle = stroke.color;
                 ctx.lineWidth = bW;
                 if (isEllipse) {
-                    ctx.beginPath();
                     drawEllipsePath(ctx, dstCx, dstCy, dw / 2, dh / 2);
                     ctx.stroke();
                 } else {
@@ -1271,7 +1173,6 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                 ctx.strokeStyle = "rgba(0,0,0,0.4)";
                 ctx.lineWidth = 1;
                 if (isEllipse) {
-                    ctx.beginPath();
                     drawEllipsePath(ctx, dstCx, dstCy, dw / 2 + 1, dh / 2 + 1);
                     ctx.stroke();
                 } else {
@@ -1284,25 +1185,19 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
         const pt = (stroke.isSpeechBubble && stroke.points.length >= 2) ? stroke.points[1] : stroke.points[0];
         ctx.fillStyle = stroke.color;
 
-        configureTextContext(ctx, stroke, Theme);
-
-        const lines = (stroke.text || "").split("\n");
-        const lineHeight = textLineHeight(stroke);
-
         const isBubble = stroke.isSpeechBubble && stroke.points.length >= 2;
         const textBounds = measureTextLayout(ctx, stroke, Theme);
+        const lines = textBounds.lines;
+        const lineHeight = textBounds.lineHeight;
         const textFrame = Helpers.getTextTransformFrame(stroke, textBounds);
+        configureTextContext(ctx, stroke, Theme);
         ctx.save();
         ctx.translate(textFrame.center.x, textFrame.center.y);
         ctx.rotate(textFrame.angle);
         ctx.translate(-textFrame.center.x, -textFrame.center.y);
 
         if (isBubble || stroke.hasBackground) {
-            let maxWidth = 0;
-            for (let li = 0; li < lines.length; li++) {
-                const m = ctx.measureText(lines[li]);
-                if (m.width > maxWidth) maxWidth = m.width;
-            }
+            const maxWidth = textBounds.maxAdvanceWidth;
             const h = stroke.width;
             const padX = h * (isBubble ? Constants.textBubblePaddingMultiplierX : Constants.textPaddingMultiplierX);
             const padY = h * (isBubble ? Constants.textBubblePaddingMultiplierY : Constants.textPaddingMultiplierY);
@@ -1467,7 +1362,6 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                 ctx.fill();
 
                 // Draw border for bubble
-                ctx.shadowColor = "transparent";
                 ctx.strokeStyle = stroke.color;
                 ctx.lineWidth = Math.max(1.5, Math.round(stroke.width * 0.05));
                 ctx.stroke();
@@ -1479,9 +1373,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
             ctx.fillStyle = stroke.color;
         }
 
-        if (!config.skipText) {
-            drawTextLinesAndUnderline(ctx, lines, pt.x, pt.y, lineHeight, stroke.color, stroke.width, stroke.isUnderline, 1.1);
-        }
+        drawTextLinesAndUnderline(ctx, lines, pt.x, pt.y, lineHeight, stroke.color, stroke.width, stroke.isUnderline, 1.1, textBounds.lineWidths);
         ctx.restore();
 
     } else if (stroke.tool === "image") {
@@ -1515,70 +1407,49 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
  * @param {object} Qt - The Qt object for color utilities.
  * @param {object} Helpers - The Helpers module for utility functions.
  */
-function drawSelectionHandles(ctx, stroke, Theme, Qt, Helpers, viewScale) {
+function drawSelectionHandles(ctx, stroke, Theme, Helpers, viewScale) {
     if (!stroke || !stroke.points || stroke.points.length === 0) return;
 
     const inv = 1.0 / Math.max(0.25, viewScale || 1.0);
     const hs = Constants.selectionHandleSize * inv;
     const hh = hs / 2;
 
-    if (stroke.tool === "ellipse") {
-        if (stroke.points.length < 2) return;
-        const p0 = stroke.points[0];
-        const p1 = stroke.points[stroke.points.length - 1];
-        const bounds = Helpers.getRectBounds(p0, p1);
-        const outPad = (stroke.width || 0) * 0.5 + 4 * inv;
-        const x1 = bounds.x1 - outPad;
-        const y1 = bounds.y1 - outPad;
-        const rw = (bounds.x2 - bounds.x1) + outPad * 2;
-        const rh = (bounds.y2 - bounds.y1) + outPad * 2;
-        const x2 = x1 + rw;
-        const y2 = y1 + rh;
+    function boxHandles(x1, y1, x2, y2) {
         const cx = (x1 + x2) / 2;
         const cy = (y1 + y2) / 2;
-
-        if (rw > 0 && rh > 0) {
-            strokeSelectionPath(ctx, () => {
-                ctx.save();
-                ctx.beginPath();
-                ctx.translate(x1 + rw / 2, y1 + rh / 2);
-                ctx.scale(rw / 2, rh / 2);
-                ctx.arc(0, 0, 1, 0, 2 * Math.PI);
-                ctx.restore();
-            }, Theme, false, inv, true);
-        }
-
-        drawHandlePoints(ctx, [
-            {x: x1, y: y1}, {x: x2, y: y1}, {x: x1, y: y2}, {x: x2, y: y2},
-            {x: cx, y: y1}, {x: cx, y: y2}, {x: x1, y: cy}, {x: x2, y: cy}
-        ], hh, hs, Theme, inv);
-        return;
+        return [
+            { x: x1, y: y1 }, { x: x2, y: y1 }, { x: x1, y: y2 }, { x: x2, y: y2 },
+            { x: cx, y: y1 }, { x: cx, y: y2 }, { x: x1, y: cy }, { x: x2, y: cy }
+        ];
     }
 
-    if (stroke.tool === "rect" || stroke.tool === "redact" ||
+    if (stroke.tool === "ellipse" || stroke.tool === "rect" || stroke.tool === "redact" ||
         stroke.tool === "pixelate" || stroke.tool === "spotlight" || stroke.tool === "image") {
         if (stroke.points.length < 2) return;
-        const p0 = stroke.points[0];
-        const p1 = stroke.points[stroke.points.length - 1];
-        const bounds = Helpers.getRectBounds(p0, p1);
-        const sw = (stroke.tool === "rect") ? (stroke.width || 0) : 0;
+        const bounds = Helpers.getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
+        const sw = (stroke.tool === "rect" || stroke.tool === "ellipse") ? (stroke.width || 0) : 0;
         const outPad = sw * 0.5 + 4 * inv;
         const x1 = bounds.x1 - outPad;
         const y1 = bounds.y1 - outPad;
         const x2 = bounds.x2 + outPad;
         const y2 = bounds.y2 + outPad;
-        const cx = (x1 + x2) / 2;
-        const cy = (y1 + y2) / 2;
+        const rw = x2 - x1;
+        const rh = y2 - y1;
 
-        strokeSelectionPath(ctx, () => {
-            ctx.beginPath();
-            ctx.rect(x1, y1, x2 - x1, y2 - y1);
-        }, Theme, false, inv, true);
+        if (stroke.tool === "ellipse") {
+            if (rw > 0 && rh > 0) {
+                strokeSelectionPath(ctx, () => {
+                    drawEllipsePath(ctx, x1 + rw / 2, y1 + rh / 2, rw / 2, rh / 2);
+                }, Theme, inv, true);
+            }
+        } else {
+            strokeSelectionPath(ctx, () => {
+                ctx.beginPath();
+                ctx.rect(x1, y1, rw, rh);
+            }, Theme, inv, true);
+        }
 
-        drawHandlePoints(ctx, [
-            {x: x1, y: y1}, {x: x2, y: y1}, {x: x1, y: y2}, {x: x2, y: y2},
-            {x: cx, y: y1}, {x: cx, y: y2}, {x: x1, y: cy}, {x: x2, y: cy}
-        ], hh, hs, Theme, inv);
+        drawHandlePoints(ctx, boxHandles(x1, y1, x2, y2), hh, hs, Theme, inv);
         return;
     }
 
@@ -1596,7 +1467,7 @@ function drawSelectionHandles(ctx, stroke, Theme, Qt, Helpers, viewScale) {
         strokeSelectionPath(ctx, () => {
             ctx.beginPath();
             ctx.rect(bx1, by1, bx2 - bx1, by2 - by1);
-        }, Theme, true, inv, true);
+        }, Theme, inv, true);
 
         drawHandlePoints(ctx, [p0, p1], hh, hs, Theme, inv);
         return;
@@ -1638,7 +1509,7 @@ function drawSelectionHandles(ctx, stroke, Theme, Qt, Helpers, viewScale) {
             } else {
                 ctx.arc(stampPt.x, stampPt.y, radius, 0, 2 * Math.PI);
             }
-        }, Theme, true, inv);
+        }, Theme, inv);
 
         if (hasLeader) {
             const anchorPt = stroke.points[0];
@@ -1672,7 +1543,7 @@ function drawSelectionHandles(ctx, stroke, Theme, Qt, Helpers, viewScale) {
                 ctx.beginPath();
                 ctx.moveTo(p0.x, p0.y);
                 ctx.lineTo(p1.x, p1.y);
-            }, Theme, false, inv, false);
+            }, Theme, inv, false);
             drawRotationKnob(ctx, { x: rotationPoint.x, y: bounds.minY }, rotationPoint, hh, Theme, inv);
             drawHandlePoints(ctx, [p0, p1], hh, hs, Theme, inv);
             ctx.restore();
@@ -1685,7 +1556,7 @@ function drawSelectionHandles(ctx, stroke, Theme, Qt, Helpers, viewScale) {
             ctx.rect(bounds.minX - sp, bounds.minY - sp,
                      bounds.maxX - bounds.minX + sp * 2,
                      bounds.maxY - bounds.minY + sp * 2);
-        }, Theme, false, inv, true);
+        }, Theme, inv, true);
         drawRotationKnob(ctx, { x: rotationPoint.x, y: bounds.minY - sp }, rotationPoint, hh, Theme, inv);
         ctx.restore();
         return;
@@ -1693,283 +1564,43 @@ function drawSelectionHandles(ctx, stroke, Theme, Qt, Helpers, viewScale) {
 
     if (stroke.tool === "pen") {
         if (stroke.points.length < 2) return;
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (let i = 0; i < stroke.points.length; i++) {
-            const p = stroke.points[i];
-            minX = Math.min(minX, p.x);
-            minY = Math.min(minY, p.y);
-            maxX = Math.max(maxX, p.x);
-            maxY = Math.max(maxY, p.y);
-        }
+        const b = Helpers.getPointsBounds(stroke.points);
         const outPad = (stroke.width || 0) * 0.5 + 5 * inv;
-        const x1 = minX - outPad;
-        const y1 = minY - outPad;
-        const x2 = maxX + outPad;
-        const y2 = maxY + outPad;
         strokeSelectionPath(ctx, () => {
             ctx.beginPath();
-            ctx.rect(x1, y1, x2 - x1, y2 - y1);
-        }, Theme, false, inv, true);
+            ctx.rect(b.minX - outPad, b.minY - outPad, (b.maxX - b.minX) + outPad * 2, (b.maxY - b.minY) + outPad * 2);
+        }, Theme, inv, true);
         return;
     }
 
     if (stroke.tool === "callout" && stroke.points.length === 4) {
-        const p0 = stroke.points[0];
-        const p1 = stroke.points[1];
-        const bounds = Helpers.getRectBounds(p0, p1);
+        const bounds = Helpers.getRectBounds(stroke.points[0], stroke.points[1]);
         const x1 = bounds.x1;
         const y1 = bounds.y1;
         const x2 = bounds.x2;
         const y2 = bounds.y2;
-        const cx = (x1 + x2) / 2;
-        const cy = (y1 + y2) / 2;
         const sw = x2 - x1;
         const sh = y2 - y1;
         if (sw <= 0 || sh <= 0) return;
 
         if (stroke.calloutShape === "ellipse") {
             strokeSelectionPath(ctx, () => {
-                ctx.beginPath();
-                drawEllipsePath(ctx, cx, cy, sw / 2, sh / 2);
-            }, Theme, false, inv, true);
+                drawEllipsePath(ctx, (x1 + x2) / 2, (y1 + y2) / 2, sw / 2, sh / 2);
+            }, Theme, inv, true);
         } else {
             strokeSelectionPath(ctx, () => {
                 ctx.beginPath();
                 ctx.rect(x1, y1, sw, sh);
-            }, Theme, false, inv, true);
+            }, Theme, inv, true);
         }
 
-        drawHandlePoints(ctx, [
-            {x: x1, y: y1}, {x: x2, y: y1},
-            {x: x1, y: y2}, {x: x2, y: y2},
-            {x: cx, y: y1}, {x: cx, y: y2},
-            {x: x1, y: cy}, {x: x2, y: cy}
-        ], hh, hs, Theme, inv);
+        drawHandlePoints(ctx, boxHandles(x1, y1, x2, y2), hh, hs, Theme, inv);
         return;
     }
 }
 
 /**
- * Draws the selection (crop) overlay with dimming and handles.
- * @param {object} ctx - The Canvas 2D context.
- * @param {object} options - Selection options (cropRect, canvasWidth, canvasHeight, isCropMode)
- * @param {object} Theme - The Theme object.
- */
-function drawSelectionOverlay(ctx, options, Theme) {
-    if (!options) return;
-    const isOcr = Boolean(options.isOcrMode);
-    const isCrop = options.isCropMode !== undefined ? Boolean(options.isCropMode) : Boolean(options.rect || options.cropRect);
-    if (!isCrop && !isOcr) return;
-
-    ctx.save();
-    const scale = (options.scale && options.scale > 0) ? options.scale : 1.0;
-    const rawRect = isOcr ? options.ocrRect : (options.cropRect || options.rect);
-    const cw = options.canvasWidth || (ctx.canvas ? ctx.canvas.width : Constants.fallbackCanvasWidth);
-    const ch = options.canvasHeight || (ctx.canvas ? ctx.canvas.height : Constants.fallbackCanvasHeight);
-    const rect = rawRect ? {
-        x: rawRect.x * scale,
-        y: rawRect.y * scale,
-        width: rawRect.width * scale,
-        height: rawRect.height * scale
-    } : { x: 0, y: 0, width: 0, height: 0 };
-
-    const primaryColor = (Theme && Theme.primary) ? Theme.primary : "#D0BCFF";
-    const borderColor = isOcr ? ((Theme && Theme.success) ? Theme.success : primaryColor) : primaryColor;
-    const overlayColor = isOcr
-        ? ((Theme && Theme.withAlpha) ? Theme.withAlpha(borderColor, 0.15) : "rgba(208, 188, 255, 0.15)")
-        : ((Theme && Theme.withAlpha) ? Theme.withAlpha((Theme && Theme.contrastDark) ? Theme.contrastDark : "#000000", 0.4) : "rgba(0, 0, 0, 0.4)");
-
-    if (isOcr && (rect.width <= 0 || rect.height <= 0)) {
-        ctx.fillStyle = overlayColor;
-        ctx.fillRect(0, 0, cw, ch);
-    } else if (rect.width > 0 && rect.height > 0) {
-        ctx.fillStyle = overlayColor;
-        const cr = rect;
-
-        // Clean outer scrim
-        ctx.fillRect(0, 0, cr.x, ch);
-        ctx.fillRect(cr.x + cr.width, 0, Math.max(0, cw - (cr.x + cr.width)), ch);
-        ctx.fillRect(cr.x, 0, cr.width, cr.y);
-        ctx.fillRect(cr.x, cr.y + cr.height, cr.width, Math.max(0, ch - (cr.y + cr.height)));
-
-        const x1 = cr.x;
-        const y1 = cr.y;
-        const x2 = cr.x + cr.width;
-        const y2 = cr.y + cr.height;
-        const cx = (x1 + x2) / 2;
-        const cy = (y1 + y2) / 2;
-
-        // Subtle rule-of-thirds grid lines inside the crop rect
-        if (!isOcr && cr.width > 36 && cr.height > 36) {
-            ctx.save();
-            const thirdW = cr.width / 3;
-            const thirdH = cr.height / 3;
-            const drawGridLines = () => {
-                ctx.beginPath();
-                ctx.moveTo(x1 + thirdW, y1);
-                ctx.lineTo(x1 + thirdW, y2);
-                ctx.moveTo(x1 + thirdW * 2, y1);
-                ctx.lineTo(x1 + thirdW * 2, y2);
-                ctx.moveTo(x1, y1 + thirdH);
-                ctx.lineTo(x2, y1 + thirdH);
-                ctx.moveTo(x1, y1 + thirdH * 2);
-                ctx.lineTo(x2, y1 + thirdH * 2);
-            };
-            ctx.strokeStyle = "rgba(0, 0, 0, 0.14)";
-            ctx.lineWidth = 2;
-            drawGridLines();
-            ctx.stroke();
-
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
-            ctx.lineWidth = 1;
-            drawGridLines();
-            ctx.stroke();
-            ctx.restore();
-        }
-
-        // Crisp Theme.primary border with subtle contrast under-stroke
-        ctx.save();
-        if (!isOcr) {
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
-            ctx.lineWidth = 2.5;
-            ctx.strokeRect(x1, y1, cr.width, cr.height);
-        }
-        ctx.strokeStyle = borderColor;
-        ctx.lineWidth = isOcr ? 2 : 1.5;
-        ctx.setLineDash(isOcr ? [6, 4] : []);
-        ctx.strokeRect(x1, y1, cr.width, cr.height);
-        ctx.restore();
-
-        if (!isOcr) {
-            const minSide = Math.min(cr.width, cr.height);
-            const arm = Math.max(10, Math.min(24, minSide * 0.25));
-            const sw = 3;
-
-            function drawBracketPath() {
-                ctx.beginPath();
-                // Top-left
-                ctx.moveTo(x1, y1 + arm);
-                ctx.lineTo(x1, y1);
-                ctx.lineTo(x1 + arm, y1);
-                // Top-right
-                ctx.moveTo(x2 - arm, y1);
-                ctx.lineTo(x2, y1);
-                ctx.lineTo(x2, y1 + arm);
-                // Bottom-left
-                ctx.moveTo(x1, y2 - arm);
-                ctx.lineTo(x1, y2);
-                ctx.lineTo(x1 + arm, y2);
-                // Bottom-right
-                ctx.moveTo(x2 - arm, y2);
-                ctx.lineTo(x2, y2);
-                ctx.lineTo(x2, y2 - arm);
-            }
-
-            // Bold corner L-brackets with soft contrast halo
-            ctx.save();
-            ctx.lineCap = "round";
-            ctx.lineJoin = "round";
-            ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
-            ctx.lineWidth = sw + 2.5;
-            drawBracketPath();
-            ctx.stroke();
-
-            ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = sw + 1.25;
-            drawBracketPath();
-            ctx.stroke();
-
-            ctx.strokeStyle = primaryColor;
-            ctx.lineWidth = sw;
-            drawBracketPath();
-            ctx.stroke();
-            ctx.restore();
-
-            // Helper: draw a pill (rounded rectangle)
-            function drawPill(px, py, pw, ph, pr) {
-                const radius = Math.min(pr !== undefined ? pr : Math.min(pw, ph) / 2, Math.min(pw, ph) / 2);
-                ctx.beginPath();
-                if (radius <= 0) {
-                    ctx.rect(px, py, pw, ph);
-                    return;
-                }
-                ctx.moveTo(px + radius, py);
-                ctx.lineTo(px + pw - radius, py);
-                ctx.arcTo(px + pw, py, px + pw, py + radius, radius);
-                ctx.lineTo(px + pw, py + ph - radius);
-                ctx.arcTo(px + pw, py + ph, px + pw - radius, py + ph, radius);
-                ctx.lineTo(px + radius, py + ph);
-                ctx.arcTo(px, py + ph, px, py + ph - radius, radius);
-                ctx.lineTo(px, py + radius);
-                ctx.arcTo(px, py, px + radius, py, radius);
-                ctx.closePath();
-            }
-
-            // 4 Edge handles — pill bars (N, S, E, W)
-            function drawEdgePill(px, py, pw, ph) {
-                ctx.save();
-                const pr = Math.min(pw, ph) / 2;
-                ctx.fillStyle = "#ffffff";
-                ctx.strokeStyle = primaryColor;
-                ctx.lineWidth = 1.5;
-                drawPill(px, py, pw, ph, pr);
-                ctx.fill();
-                ctx.stroke();
-                ctx.restore();
-            }
-
-            if (cr.width > 56 && cr.height > 56) {
-                drawEdgePill(cx - 12, y1 - 3, 24, 6);
-                drawEdgePill(cx - 12, y2 - 3, 24, 6);
-                drawEdgePill(x1 - 3, cy - 12, 6, 24);
-                drawEdgePill(x2 - 3, cy - 12, 6, 24);
-            }
-
-            // Live dimension badge floating near the crop rect
-            const badgeText = Math.round(rawRect.width) + " × " + Math.round(rawRect.height) + " px";
-            ctx.save();
-            const monoFamily = (typeof Theme !== "undefined" && Theme.monoFontFamily) ? Theme.monoFontFamily : "monospace";
-            ctx.font = `600 13px ${canvasFontFamily(monoFamily, "monospace")}`;
-            const badgeMetrics = ctx.measureText(badgeText);
-            const badgeW = badgeMetrics.width + 20;
-            const badgeH = 26;
-            const badgeX = Math.max(8, Math.min(cw - badgeW - 8, cx - badgeW / 2));
-            let badgeY;
-            if (y1 - badgeH - 10 >= 8) {
-                badgeY = y1 - badgeH - 10;
-            } else if (y2 + badgeH + 10 <= ch - 8) {
-                badgeY = y2 + 10;
-            } else {
-                badgeY = Math.max(8, Math.min(ch - badgeH - 8, y1 + 12));
-            }
-
-            ctx.fillStyle = (Theme && Theme.inverseSurface && Theme.withAlpha)
-                ? Theme.withAlpha(Theme.inverseSurface, 0.88)
-                : "rgba(18, 18, 22, 0.85)";
-            ctx.strokeStyle = (Theme && Theme.outlineVariant && Theme.withAlpha)
-                ? Theme.withAlpha(Theme.outlineVariant, 0.5)
-                : "rgba(255, 255, 255, 0.22)";
-            ctx.lineWidth = 1;
-            drawPill(badgeX, badgeY, badgeW, badgeH, badgeH / 2);
-            ctx.fill();
-            ctx.stroke();
-
-            ctx.fillStyle = (Theme && Theme.inverseOnSurface) ? Theme.inverseOnSurface : "#ffffff";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(badgeText, badgeX + badgeW / 2, badgeY + badgeH / 2);
-            ctx.restore();
-        }
-    } else {
-        // Dim full canvas slightly before selection
-        ctx.fillStyle = overlayColor;
-        ctx.fillRect(0, 0, cw, ch);
-    }
-    ctx.restore();
-}
-
-/**
- * Draws the watermark overlay.
+ * Draws the text watermark overlay.
  * @param {object} ctx - The Canvas 2D context.
  * @param {object} options - Watermark options and dimensions.
  * @param {object} config - Format helper.
@@ -1980,133 +1611,45 @@ function drawWatermark(ctx, options, config) {
     ctx.save();
     ctx.globalAlpha = options.opacity;
 
-    if (options.type === "text" || options.type === "hybrid") {
-        const textStr = config.formatWatermarkText(options.text);
-        const lines = textStr.split("\n");
-        const fontSize = Math.round(Math.max(12, options.canvasHeight * options.textScale));
+    const textStr = config.formatWatermarkText(options.text);
+    const lines = textStr.split("\n");
+    const fontSize = Math.round(Math.max(12, options.canvasHeight * options.textScale));
 
-        const watermarkFont = (typeof Theme !== "undefined" && Theme.fontFamily) ? Theme.fontFamily : "sans-serif";
-        ctx.font = `bold ${fontSize}px ${watermarkFont}`;
-        ctx.fillStyle = "#ffffff";
-        ctx.shadowColor = "#000000";
-        ctx.shadowOffsetX = 1;
-        ctx.shadowOffsetY = 1;
-        ctx.shadowBlur = 2;
+    const watermarkFont = (typeof Theme !== "undefined" && Theme.fontFamily) ? Theme.fontFamily : "sans-serif";
+    ctx.font = `bold ${fontSize}px ${watermarkFont}`;
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowColor = "#000000";
+    ctx.shadowOffsetX = 1;
+    ctx.shadowOffsetY = 1;
+    ctx.shadowBlur = 2;
 
-        const lineHeight = fontSize * 1.25;
-        let maxTextWidth = 0;
-        for (let i = 0; i < lines.length; i++) {
-            const w = ctx.measureText(lines[i]).width;
-            if (w > maxTextWidth) maxTextWidth = w;
-        }
+    const lineHeight = fontSize * 1.25;
+    let maxTextWidth = 0;
+    for (let i = 0; i < lines.length; i++) {
+        const w = ctx.measureText(lines[i]).width;
+        if (w > maxTextWidth) maxTextWidth = w;
+    }
 
-        const totalTextHeight = lines.length * lineHeight;
-        const margin = 20;
-        const spacing = Math.round(fontSize * 0.4);
+    const totalTextHeight = lines.length * lineHeight;
+    const margin = 20;
+    const pos = options.position || "bottom_right";
 
-        const hasImage = (options.type === "hybrid" && options.imageReady);
-        let targetW = 0;
-        let targetH = 0;
-        if (hasImage) {
-            const imgW = options.imageSourceSize.width;
-            const imgH = options.imageSourceSize.height;
-            const maxW = options.canvasWidth * options.imageScale;
-            const maxH = options.canvasHeight * options.imageScale;
-            const scale = Math.min(maxW / imgW, maxH / imgH, 1.0);
-            targetW = imgW * scale;
-            targetH = imgH * scale;
-        }
+    let tx = margin;
+    if (pos.indexOf("right") >= 0) {
+        tx = options.canvasWidth - maxTextWidth - margin;
+    } else if (pos === "center" || pos === "top" || pos === "bottom") {
+        tx = (options.canvasWidth - maxTextWidth) / 2;
+    }
 
-        const totalW = (hasImage ? targetW + spacing : 0) + maxTextWidth;
-        const totalH = Math.max(targetH, totalTextHeight);
+    let ty = fontSize + margin;
+    if (pos.indexOf("bottom") >= 0) {
+        ty = options.canvasHeight - (lines.length - 1) * lineHeight - margin;
+    } else if (pos === "center" || pos === "left" || pos === "right") {
+        ty = (options.canvasHeight - totalTextHeight) / 2 + fontSize;
+    }
 
-        let tx = margin;
-        let ty = fontSize + margin;
-
-        const pos = options.position;
-        if (pos === "bottom_right") {
-            tx = options.canvasWidth - totalW - margin;
-            ty = options.canvasHeight - (lines.length - 1) * lineHeight - margin;
-        } else if (pos === "bottom_left") {
-            tx = margin;
-            ty = options.canvasHeight - (lines.length - 1) * lineHeight - margin;
-        } else if (pos === "top_right") {
-            tx = options.canvasWidth - totalW - margin;
-            ty = fontSize + margin;
-        } else if (pos === "top_left") {
-            tx = margin;
-            ty = fontSize + margin;
-        } else if (pos === "center") {
-            tx = (options.canvasWidth - totalW) / 2;
-            ty = (options.canvasHeight - totalH) / 2 + fontSize + (totalH - totalTextHeight) / 2;
-        } else if (pos === "top") {
-            tx = (options.canvasWidth - totalW) / 2;
-            ty = fontSize + margin;
-        } else if (pos === "bottom") {
-            tx = (options.canvasWidth - totalW) / 2;
-            ty = options.canvasHeight - (lines.length - 1) * lineHeight - margin;
-        } else if (pos === "left") {
-            tx = margin;
-            ty = (options.canvasHeight - totalH) / 2 + fontSize + (totalH - totalTextHeight) / 2;
-        } else if (pos === "right") {
-            tx = options.canvasWidth - totalW - margin;
-            ty = (options.canvasHeight - totalH) / 2 + fontSize + (totalH - totalTextHeight) / 2;
-        }
-
-        if (hasImage) {
-            const iy = ty - fontSize + (totalTextHeight - targetH) / 2;
-            ctx.drawImage(options.imageLoader, tx, iy, targetW, targetH);
-        }
-
-        const textX = tx + (hasImage ? targetW + spacing : 0);
-        for (let i = 0; i < lines.length; i++) {
-            ctx.fillText(lines[i], textX, ty + i * lineHeight);
-        }
-
-    } else if (options.type === "image" && options.imageReady) {
-        const imgW = options.imageSourceSize.width;
-        const imgH = options.imageSourceSize.height;
-        const maxW = options.canvasWidth * options.imageScale;
-        const maxH = options.canvasHeight * options.imageScale;
-        const scale = Math.min(maxW / imgW, maxH / imgH, 1.0);
-        const targetW = imgW * scale;
-        const targetH = imgH * scale;
-
-        const margin = 20;
-        let ix = margin;
-        let iy = margin;
-
-        const pos = options.position;
-        if (pos === "bottom_right") {
-            ix = options.canvasWidth - targetW - margin;
-            iy = options.canvasHeight - targetH - margin;
-        } else if (pos === "bottom_left") {
-            ix = margin;
-            iy = options.canvasHeight - targetH - margin;
-        } else if (pos === "top_right") {
-            ix = options.canvasWidth - targetW - margin;
-            iy = margin;
-        } else if (pos === "top_left") {
-            ix = margin;
-            iy = margin;
-        } else if (pos === "center") {
-            ix = (options.canvasWidth - targetW) / 2;
-            iy = (options.canvasHeight - targetH) / 2;
-        } else if (pos === "top") {
-            ix = (options.canvasWidth - targetW) / 2;
-            iy = margin;
-        } else if (pos === "bottom") {
-            ix = (options.canvasWidth - targetW) / 2;
-            iy = options.canvasHeight - targetH - margin;
-        } else if (pos === "left") {
-            ix = margin;
-            iy = (options.canvasHeight - targetH) / 2;
-        } else if (pos === "right") {
-            ix = options.canvasWidth - targetW - margin;
-            iy = (options.canvasHeight - targetH) / 2;
-        }
-
-        ctx.drawImage(options.imageLoader, ix, iy, targetW, targetH);
+    for (let i = 0; i < lines.length; i++) {
+        ctx.fillText(lines[i], tx, ty + i * lineHeight);
     }
     ctx.restore();
 }

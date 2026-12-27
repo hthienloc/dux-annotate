@@ -9,9 +9,8 @@
  *   1. Color utilities     — hexToRgb, getLuminance, getContrastingColor, getContrastingColorFromRgb, rgbToHex, formatHexColor
  *   2. UI / formatting     — formatCounter, formatWatermarkText, expandDateTokens
  *   3. Geometry            — constrainSquarePoint, getCalloutPlacement, isInsideCropRect, sectorIndexAt, smoothStrokePoints
- *   4. Color analysis      — getBoundaryColorOrGradient
- *   5. Stroke geometry     — getRectBounds, isPointNearSegment, getTextBBox, rotatePoint, getTextTransformFrame, getStrokeBBox, findStrokeAt, getStrokeHandleAt
- *   6. Stroke data         — copyStrokeProperties, distance, clamp, popoverX, popoverY
+ *   4. Stroke geometry     — getRectBounds, getPointsBounds, isPointNearSegment, getTextBBox, rotatePoint, getTextTransformFrame, getStrokeBBox, findStrokeAt, getStrokeHandleAt
+ *   5. Stroke data         — copyStrokeProperties, distance, clamp, popoverX, popoverY
  */
 
 // ─── 1. Color utilities ────────────────────────────────────────────────────────
@@ -82,6 +81,22 @@ function rgbToHex(rgb, uppercase) {
 
 // ─── 2. UI / formatting ───────────────────────────────────────────────────────
 
+const ROMAN_NUMERALS = [
+    { v: 1000, s: "M" },
+    { v: 900, s: "CM" },
+    { v: 500, s: "D" },
+    { v: 400, s: "CD" },
+    { v: 100, s: "C" },
+    { v: 90, s: "XC" },
+    { v: 50, s: "L" },
+    { v: 40, s: "XL" },
+    { v: 10, s: "X" },
+    { v: 9, s: "IX" },
+    { v: 5, s: "V" },
+    { v: 4, s: "IV" },
+    { v: 1, s: "I" }
+];
+
 /**
  * Formats a number according to the specified format.
  * @param {number} n - The number to format.
@@ -100,66 +115,12 @@ function formatCounter(n, format) {
         return res || "A";
     }
     if (format === "roman") {
-        const roman = [
-            {
-                v: 1000,
-                s: "M"
-            },
-            {
-                v: 900,
-                s: "CM"
-            },
-            {
-                v: 500,
-                s: "D"
-            },
-            {
-                v: 400,
-                s: "CD"
-            },
-            {
-                v: 100,
-                s: "C"
-            },
-            {
-                v: 90,
-                s: "XC"
-            },
-            {
-                v: 50,
-                s: "L"
-            },
-            {
-                v: 40,
-                s: "XL"
-            },
-            {
-                v: 10,
-                s: "X"
-            },
-            {
-                v: 9,
-                s: "IX"
-            },
-            {
-                v: 5,
-                s: "V"
-            },
-            {
-                v: 4,
-                s: "IV"
-            },
-            {
-                v: 1,
-                s: "I"
-            }
-        ];
         let res = "";
         let num = n;
-        for (let i = 0; i < roman.length; i++) {
-            while (num >= roman[i].v) {
-                res += roman[i].s;
-                num -= roman[i].v;
+        for (let i = 0; i < ROMAN_NUMERALS.length; i++) {
+            while (num >= ROMAN_NUMERALS[i].v) {
+                res += ROMAN_NUMERALS[i].s;
+                num -= ROMAN_NUMERALS[i].v;
             }
         }
         return res || "I";
@@ -410,33 +371,43 @@ function getTextTransformFrame(stroke, textBounds) {
         y: (textBounds.minY + textBounds.maxY) / 2
     };
     const angle = ((Number(stroke.rotation) || 0) * Math.PI) / 180;
-    const corners = [
-        {
-            x: bounds.minX,
-            y: bounds.minY
-        },
-        {
-            x: bounds.maxX,
-            y: bounds.minY
-        },
-        {
-            x: bounds.minX,
-            y: bounds.maxY
-        },
-        {
-            x: bounds.maxX,
-            y: bounds.maxY
+    if (angle === 0) {
+        return {
+            center: center,
+            angle: 0,
+            bounds: bounds
+        };
+    }
+
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    const xs = [bounds.minX, bounds.maxX];
+    const ys = [bounds.minY, bounds.maxY];
+    for (let xi = 0; xi < 2; xi++) {
+        const dx = xs[xi] - center.x;
+        for (let yi = 0; yi < 2; yi++) {
+            const dy = ys[yi] - center.y;
+            const rx = center.x + dx * cos - dy * sin;
+            const ry = center.y + dx * sin + dy * cos;
+            if (rx < minX) minX = rx;
+            if (ry < minY) minY = ry;
+            if (rx > maxX) maxX = rx;
+            if (ry > maxY) maxY = ry;
         }
-    ].map(point => rotatePoint(point, center, angle));
+    }
 
     return {
         center: center,
         angle: angle,
         bounds: {
-            minX: Math.min(...corners.map(point => point.x)),
-            minY: Math.min(...corners.map(point => point.y)),
-            maxX: Math.max(...corners.map(point => point.x)),
-            maxY: Math.max(...corners.map(point => point.y))
+            minX: minX,
+            minY: minY,
+            maxX: maxX,
+            maxY: maxY
         }
     };
 }
@@ -444,6 +415,21 @@ function getTextTransformFrame(stroke, textBounds) {
 /** Maps a screen point back into a text stroke's unrotated coordinate space. */
 function inverseRotatePoint(point, center, angle) {
     return rotatePoint(point, center, -angle);
+}
+
+function getPointsBounds(pts) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+    }
+    return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
 }
 
 /**
@@ -495,17 +481,7 @@ function getStrokeBBox(stroke, measureTextBoundsFn) {
         maxX = bounds.x2;
         maxY = bounds.y2;
     } else {
-        for (let i = 0; i < len; i++) {
-            const p = pts[i];
-            if (p.x < minX)
-                minX = p.x;
-            if (p.y < minY)
-                minY = p.y;
-            if (p.x > maxX)
-                maxX = p.x;
-            if (p.y > maxY)
-                maxY = p.y;
-        }
+        return getPointsBounds(pts);
     }
     return {
         minX: minX,
@@ -524,33 +500,35 @@ function getStrokeBBox(stroke, measureTextBoundsFn) {
  * @returns {number} Stroke index or -1.
  */
 function findStrokeAt(mx, my, strokes, measureTextBoundsFn) {
-    // Background effects cover large areas. Search regular annotations first,
-    // then pixelate, and use Spotlight as the lowest-priority fallback.
-    const searchOrder = [];
+    // Background effects cover large areas. Search regular annotations first (tier 0),
+    // then pixelate (tier 1), and use Spotlight as the lowest-priority fallback (tier 2).
+    for (let tier = 0; tier < 3; tier++) {
     for (let i = strokes.length - 1; i >= 0; i--) {
-        if (strokes[i].tool !== "spotlight" && strokes[i].tool !== "pixelate")
-            searchOrder.push(i);
-    }
-    for (let i = strokes.length - 1; i >= 0; i--) {
-        if (strokes[i].tool === "pixelate")
-            searchOrder.push(i);
-    }
-    for (let i = strokes.length - 1; i >= 0; i--) {
-        if (strokes[i].tool === "spotlight")
-            searchOrder.push(i);
-    }
-
-    for (let orderIdx = 0; orderIdx < searchOrder.length; orderIdx++) {
-        const i = searchOrder[orderIdx];
         const stroke = strokes[i];
+        if (tier === 0) {
+            if (stroke.tool === "spotlight" || stroke.tool === "pixelate") continue;
+        } else if (tier === 1) {
+            if (stroke.tool !== "pixelate") continue;
+        } else if (stroke.tool !== "spotlight") {
+            continue;
+        }
         if (stroke.points.length === 0)
             continue;
 
         const threshold = Constants.selectionThresholdBase + stroke.width;
         const thresholdSq = threshold * threshold;
 
-        // Fast bounding box reject check
-        const bbox = getStrokeBBox(stroke, measureTextBoundsFn);
+        // Reuse text bounds and frame across the bbox reject and hit check.
+        let textBounds = null;
+        let textFrame = null;
+        let bbox;
+        if (stroke.tool === "text") {
+            textBounds = getTextBBox(stroke, measureTextBoundsFn);
+            textFrame = getTextTransformFrame(stroke, textBounds);
+            bbox = textFrame.bounds;
+        } else {
+            bbox = getStrokeBBox(stroke, measureTextBoundsFn);
+        }
         const pad = threshold + 2;
         if (mx < bbox.minX - pad || mx > bbox.maxX + pad || my < bbox.minY - pad || my > bbox.maxY + pad) {
             continue;
@@ -577,37 +555,17 @@ function findStrokeAt(mx, my, strokes, measureTextBoundsFn) {
                 if (dx <= threshold || dy <= threshold)
                     return i;
             }
-        } else if (stroke.tool === "redact") {
-            const p0 = stroke.points[0];
-            const p1 = stroke.points[stroke.points.length - 1];
-            const bounds = getRectBounds(p0, p1);
-            const x1 = bounds.x1;
-            const x2 = bounds.x2;
-            const y1 = bounds.y1;
-            const y2 = bounds.y2;
-            const shape = stroke.redactShape || "rect";
-            if (shape === "ellipse") {
-                const rx = Math.max((x2 - x1) / 2, 1);
-                const ry = Math.max((y2 - y1) / 2, 1);
-                const cx = x1 + rx;
-                const cy = y1 + ry;
-                const normalized = Math.pow((mx - cx) / rx, 2) + Math.pow((my - cy) / ry, 2);
-                if (normalized <= 1.1)
-                    return i;
-            } else {
-                if (mx >= x1 - Constants.rectSelectionPadding && mx <= x2 + Constants.rectSelectionPadding && my >= y1 - Constants.rectSelectionPadding && my <= y2 + Constants.rectSelectionPadding) {
-                    return i;
-                }
-            }
-        } else if (stroke.tool === "pixelate" || stroke.tool === "spotlight" || stroke.tool === "image") {
-            const p0 = stroke.points[0];
-            const p1 = stroke.points[stroke.points.length - 1];
-            const bounds = getRectBounds(p0, p1);
-            const x1 = bounds.x1;
-            const x2 = bounds.x2;
-            const y1 = bounds.y1;
-            const y2 = bounds.y2;
-            if (mx >= x1 - Constants.rectSelectionPadding && mx <= x2 + Constants.rectSelectionPadding && my >= y1 - Constants.rectSelectionPadding && my <= y2 + Constants.rectSelectionPadding) {
+        } else if (stroke.tool === "redact" && (stroke.redactShape || "rect") === "ellipse") {
+            const bounds = getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
+            const rx = Math.max((bounds.x2 - bounds.x1) / 2, 1);
+            const ry = Math.max((bounds.y2 - bounds.y1) / 2, 1);
+            const cx = bounds.x1 + rx;
+            const cy = bounds.y1 + ry;
+            if (Math.pow((mx - cx) / rx, 2) + Math.pow((my - cy) / ry, 2) <= 1.1)
+                return i;
+        } else if (stroke.tool === "redact" || stroke.tool === "pixelate" || stroke.tool === "spotlight" || stroke.tool === "image") {
+            const bounds = getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
+            if (mx >= bounds.x1 - Constants.rectSelectionPadding && mx <= bounds.x2 + Constants.rectSelectionPadding && my >= bounds.y1 - Constants.rectSelectionPadding && my <= bounds.y2 + Constants.rectSelectionPadding) {
                 return i;
             }
         } else if (stroke.tool === "ellipse") {
@@ -657,8 +615,7 @@ function findStrokeAt(mx, my, strokes, measureTextBoundsFn) {
                     return i;
             }
         } else if (stroke.tool === "text") {
-            const textBounds = getTextBBox(stroke, measureTextBoundsFn);
-            const frame = getTextTransformFrame(stroke, textBounds);
+            const frame = textFrame;
             const local = inverseRotatePoint({
                 x: mx,
                 y: my
@@ -709,6 +666,7 @@ function findStrokeAt(mx, my, strokes, measureTextBoundsFn) {
             }
         }
     }
+    }
     return -1;
 }
 
@@ -730,10 +688,16 @@ function getStrokeHandleAt(mx, my, stroke, measureTextBoundsFn, viewScale) {
         return Math.abs(mx - pt.x) <= threshold && Math.abs(my - pt.y) <= threshold;
     }
 
-    function firstNearHandle(handles) {
-        for (let i = 0; i < handles.length; i++) {
-            if (isNearSquarePoint(handles[i].point))
-                return handles[i].name;
+    function firstNearBoxHandle(x1, y1, x2, y2, prefix) {
+        const cx = (x1 + x2) / 2;
+        const cy = (y1 + y2) / 2;
+        const pts = [
+            ["tl", x1, y1], ["tr", x2, y1], ["bl", x1, y2], ["br", x2, y2],
+            ["tc", cx, y1], ["bc", cx, y2], ["lc", x1, cy], ["rc", x2, cy]
+        ];
+        for (let i = 0; i < pts.length; i++) {
+            if (Math.abs(mx - pts[i][1]) <= threshold && Math.abs(my - pts[i][2]) <= threshold)
+                return prefix + pts[i][0];
         }
         return "none";
     }
@@ -741,76 +705,10 @@ function getStrokeHandleAt(mx, my, stroke, measureTextBoundsFn, viewScale) {
     if (stroke.tool === "rect" || stroke.tool === "ellipse" || stroke.tool === "redact" || stroke.tool === "pixelate" || stroke.tool === "spotlight" || stroke.tool === "image") {
         if (stroke.points.length < 2)
             return "none";
-        const p0 = stroke.points[0];
-        const p1 = stroke.points[stroke.points.length - 1];
-        const bounds = getRectBounds(p0, p1);
+        const bounds = getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
         const sw = (stroke.tool === "rect" || stroke.tool === "ellipse") ? (stroke.width || 0) : 0;
         const outPad = sw * 0.5 + 4 * inv;
-        const x1 = bounds.x1 - outPad;
-        const y1 = bounds.y1 - outPad;
-        const x2 = bounds.x2 + outPad;
-        const y2 = bounds.y2 + outPad;
-        const cx = (x1 + x2) / 2;
-        const cy = (y1 + y2) / 2;
-
-        return firstNearHandle([
-            {
-                name: "tl",
-                point: {
-                    x: x1,
-                    y: y1
-                }
-            },
-            {
-                name: "tr",
-                point: {
-                    x: x2,
-                    y: y1
-                }
-            },
-            {
-                name: "bl",
-                point: {
-                    x: x1,
-                    y: y2
-                }
-            },
-            {
-                name: "br",
-                point: {
-                    x: x2,
-                    y: y2
-                }
-            },
-            {
-                name: "tc",
-                point: {
-                    x: cx,
-                    y: y1
-                }
-            },
-            {
-                name: "bc",
-                point: {
-                    x: cx,
-                    y: y2
-                }
-            },
-            {
-                name: "lc",
-                point: {
-                    x: x1,
-                    y: cy
-                }
-            },
-            {
-                name: "rc",
-                point: {
-                    x: x2,
-                    y: cy
-                }
-            }
-        ]);
+        return firstNearBoxHandle(bounds.x1 - outPad, bounds.y1 - outPad, bounds.x2 + outPad, bounds.y2 + outPad, "");
     }
 
     if (stroke.tool === "line" || stroke.tool === "arrow" || stroke.tool === "highlighter") {
@@ -854,74 +752,8 @@ function getStrokeHandleAt(mx, my, stroke, measureTextBoundsFn, viewScale) {
     }
 
     if (stroke.tool === "callout" && stroke.points.length === 4) {
-        const p0 = stroke.points[0];
-        const p1 = stroke.points[1];
-        const bounds = getRectBounds(p0, p1);
-        const x1 = bounds.x1;
-        const y1 = bounds.y1;
-        const x2 = bounds.x2;
-        const y2 = bounds.y2;
-        const cx = (x1 + x2) / 2;
-        const cy = (y1 + y2) / 2;
-
-        return firstNearHandle([
-            {
-                name: "src_tl",
-                point: {
-                    x: x1,
-                    y: y1
-                }
-            },
-            {
-                name: "src_tr",
-                point: {
-                    x: x2,
-                    y: y1
-                }
-            },
-            {
-                name: "src_bl",
-                point: {
-                    x: x1,
-                    y: y2
-                }
-            },
-            {
-                name: "src_br",
-                point: {
-                    x: x2,
-                    y: y2
-                }
-            },
-            {
-                name: "src_tc",
-                point: {
-                    x: cx,
-                    y: y1
-                }
-            },
-            {
-                name: "src_bc",
-                point: {
-                    x: cx,
-                    y: y2
-                }
-            },
-            {
-                name: "src_lc",
-                point: {
-                    x: x1,
-                    y: cy
-                }
-            },
-            {
-                name: "src_rc",
-                point: {
-                    x: x2,
-                    y: cy
-                }
-            }
-        ]);
+        const bounds = getRectBounds(stroke.points[0], stroke.points[1]);
+        return firstNearBoxHandle(bounds.x1, bounds.y1, bounds.x2, bounds.y2, "src_");
     }
 
     if (stroke.tool === "text") {
@@ -975,93 +807,6 @@ function smoothStrokePoints(points, passes, Qt) {
     return pts;
 }
 
-function getBoundaryColorOrGradient(ctx, rx, ry, rw, rh, offscreenSampler, Qt) {
-    if (!offscreenSampler)
-        return "transparent";
-    const octx = offscreenSampler.getContext("2d");
-    const border = 3;
-    const sampleX = Math.max(0, Math.min(offscreenSampler.width - 1, rx - border));
-    const sampleY = Math.max(0, Math.min(offscreenSampler.height - 1, ry - border));
-    const sampleW = Math.max(1, Math.min(offscreenSampler.width - sampleX, rw + border * 2));
-    const sampleH = Math.max(1, Math.min(offscreenSampler.height - sampleY, rh + border * 2));
-
-    if (sampleW <= 0 || sampleH <= 0)
-        return "transparent";
-
-    let imgData;
-    try {
-        imgData = octx.getImageData(sampleX, sampleY, sampleW, sampleH);
-    } catch (e) {
-        return "transparent";
-    }
-    const data = imgData.data;
-
-    const counts = {};
-    let maxCount = 0;
-    let dominantColorKey = null;
-
-    for (let y = 0; y < sampleH; y++) {
-        for (let x = 0; x < sampleW; x++) {
-            const isBorder = (x < border) || (x >= sampleW - border) || (y < border) || (y >= sampleH - border);
-            if (isBorder) {
-                const idx = (y * sampleW + x) * 4;
-                const r = data[idx];
-                const g = data[idx + 1];
-                const b = data[idx + 2];
-                const a = data[idx + 3];
-                if (a === 0)
-                    continue;
-
-                const qr = Math.round(r / 8) * 8;
-                const qg = Math.round(g / 8) * 8;
-                const qb = Math.round(b / 8) * 8;
-
-                const key = (qr << 16) | (qg << 8) | qb;
-                counts[key] = (counts[key] || 0) + 1;
-                if (counts[key] > maxCount) {
-                    maxCount = counts[key];
-                    dominantColorKey = key;
-                }
-            }
-        }
-    }
-
-    if (dominantColorKey === null)
-        return "transparent";
-
-    let rSum = 0, gSum = 0, bSum = 0, count = 0;
-    for (let y = 0; y < sampleH; y++) {
-        for (let x = 0; x < sampleW; x++) {
-            const isBorder = (x < border) || (x >= sampleW - border) || (y < border) || (y >= sampleH - border);
-            if (isBorder) {
-                const idx = (y * sampleW + x) * 4;
-                const r = data[idx];
-                const g = data[idx + 1];
-                const b = data[idx + 2];
-                const a = data[idx + 3];
-                if (a === 0)
-                    continue;
-
-                const qr = Math.round(r / 8) * 8;
-                const qg = Math.round(g / 8) * 8;
-                const qb = Math.round(b / 8) * 8;
-                const key = (qr << 16) | (qg << 8) | qb;
-                if (key === dominantColorKey) {
-                    rSum += r;
-                    gSum += g;
-                    bSum += b;
-                    count++;
-                }
-            }
-        }
-    }
-
-    const finalR = Math.round(rSum / count);
-    const finalG = Math.round(gSum / count);
-    const finalB = Math.round(bSum / count);
-    return Qt.rgba(finalR / 255, finalG / 255, finalB / 255, 1.0);
-}
-
 /**
  * Formats a color object into a hex string (#RRGGBB).
  * @param {object} color - The QML color object.
@@ -1100,7 +845,7 @@ function formatHexColor(color) {
 const STROKE_COPY_FIELDS = [
     "text", "fontFamily", "isBold", "isItalic", "isUnderline", "lineSpacingRatio",
     "counter", "format", "hasBackground", "cornerRadius", "borderWidth",
-    "lineStyle", "arrowLineStyle", "arrowHeadStyle", "redactMode", "redactShape",
+    "lineStyle", "arrowLineStyle", "arrowHeadStyle", "redactShape",
     "hasLeaderLine", "isSpeechBubble", "calloutLinkLines", "calloutShape",
     "id", "randomize", "randomSeed", "rotation", "source", "originalAspectRatio", "opacity"
 ];

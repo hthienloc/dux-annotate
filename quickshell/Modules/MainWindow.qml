@@ -129,7 +129,7 @@ FloatingWindow {
             editorState.watermarkEnabled = true;
     }
 
-    function withCompositeFile(onReady, onError, ext, includeFrame) {
+    function withCompositeFile(onReady, onError, ext) {
         if (!CaptureService.hasImage) {
             if (onError)
                 onError();
@@ -143,7 +143,7 @@ FloatingWindow {
                 return;
             }
             onReady(srcPath);
-        }, ext, includeFrame);
+        }, ext);
     }
 
     function viewportCenterFocusPoint() {
@@ -173,7 +173,7 @@ FloatingWindow {
                 else
                     showToast(successMessage(res), "check_circle");
             });
-        }, null, ".bmp", false);
+        }, null, ".bmp");
     }
 
     function copyComposite() {
@@ -210,9 +210,9 @@ FloatingWindow {
                         return;
                     openPin(res.path);
                 });
-            }, null, ".bmp", false);
+            }, null, ".bmp");
         } else {
-            withCompositeFile(openPin, null, ".png", false);
+            withCompositeFile(openPin, null, ".png");
         }
     }
 

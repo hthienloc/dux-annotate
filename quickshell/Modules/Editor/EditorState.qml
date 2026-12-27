@@ -33,9 +33,6 @@ Item {
     property real zoomScale: 1.0
     property real panX: 0
     property real panY: 0
-    property real _targetZoomScale: 1.0
-    property real _targetPanX: 0
-    property real _targetPanY: 0
     property point lastPanMouse: Qt.point(0, 0)
     property bool isPanSpacePressed: false
     property bool enableMagnifier: false
@@ -53,14 +50,19 @@ Item {
     // Tools & styles
     property string currentTool: "arrow"
     property string lastActiveTool: "arrow"
+    function _activeTargetStroke() {
+        if (pastePreviewActive && copiedStroke)
+            return copiedStroke;
+        if (currentTool === "select" && selectedStroke)
+            return selectedStroke;
+        return null;
+    }
+
     readonly property string effectiveTool: {
         if (isPanSpacePressed)
             return "pan";
-        if (pastePreviewActive && copiedStroke)
-            return copiedStroke.tool;
-        if (currentTool === "select" && selectedStroke)
-            return selectedStroke.tool;
-        return currentTool;
+        const target = _activeTargetStroke();
+        return target ? target.tool : currentTool;
     }
 
     property var colorSlots: PalettePresets.resolvePalette(
@@ -75,10 +77,9 @@ Item {
     property int _selectionColorRev: 0
     readonly property int displayColorSlotIndex: {
         void _selectionColorRev;
-        if (pastePreviewActive && copiedStroke && copiedStroke.color)
-            return Helpers.findColorSlotIndex(colorSlots, copiedStroke.color);
-        if (currentTool === "select" && selectedStroke && selectedStroke.color)
-            return Helpers.findColorSlotIndex(colorSlots, selectedStroke.color);
+        const target = _activeTargetStroke();
+        if (target && target.color)
+            return Helpers.findColorSlotIndex(colorSlots, target.color);
         return activeColorSlotIndex;
     }
 
@@ -155,7 +156,6 @@ Item {
     property string activeArrowHeadStyle: "single-filled"
     property string activeArrowLineStyle: "solid"
     property string activeLineStyle: "solid"
-    property string activeRedactMode: "solid"
     property string activeRedactShape: "rect"
     property int stampCounter: 1
     property string stampCounterFormat: ConfigService.pref("stampCounterFormat", "numeric")
@@ -234,25 +234,27 @@ Item {
     onActiveLineStyleChanged: updateToolStrokeState("line", s => { s.lineStyle = state.activeLineStyle; })
     onActiveArrowLineStyleChanged: updateToolStrokeState("arrow", s => { s.arrowLineStyle = state.activeArrowLineStyle; })
     onActiveArrowHeadStyleChanged: updateToolStrokeState("arrow", s => { s.arrowHeadStyle = state.activeArrowHeadStyle; })
-    onActiveRedactModeChanged: updateToolStrokeState("redact", s => {
-        s.redactMode = state.activeRedactMode;
-        s.cachedCleanColor = undefined;
-    })
     onActiveRedactShapeChanged: updateToolStrokeState("redact", s => {
         s.redactShape = state.activeRedactShape;
-        s.cachedCleanColor = undefined;
+    })
+    onCalloutShapeChanged: updateToolStrokeState("callout", s => {
+        s.calloutShape = state.calloutShape;
+    })
+    onCalloutLinkLinesChanged: updateToolStrokeState("callout", s => {
+        s.calloutLinkLines = state.calloutLinkLines;
     })
 
     onCurrentColorChanged: {
         const col = currentColor.toString();
         let changed = false;
-        if (pastePreviewActive && copiedStroke) {
-            copiedStroke.color = col;
+        const target = _activeTargetStroke();
+        if (target === copiedStroke && target) {
+            target.color = col;
             changed = true;
-        } else if (selectedStroke && currentTool === "select") {
-            if (!Helpers.colorsEqual(selectedStroke.color, col)) {
+        } else if (target) {
+            if (!Helpers.colorsEqual(target.color, col)) {
                 pushUndoSnapshot();
-                selectedStroke.color = col;
+                target.color = col;
                 changed = true;
             }
         }
@@ -260,10 +262,9 @@ Item {
             currentStroke.color = col;
             changed = true;
         }
-        if (isTyping && editingStroke) {
+        // While typing, InlineTextEditor binds directly to currentColor and Canvas skips editingStroke.
+        if (isTyping && editingStroke)
             editingStroke.color = col;
-            changed = true;
-        }
         if (changed)
             requestAnnotationPaintAll();
     }
@@ -310,13 +311,15 @@ Item {
 
     function updateToolStrokeState(tool, updater) {
         let changed = false;
-        if (pastePreviewActive && copiedStroke && copiedStroke.tool === tool) {
-            updater(copiedStroke);
-            changed = true;
-        } else if (selectedStroke && selectedStroke.tool === tool) {
-            pushUndoSnapshot();
-            updater(selectedStroke);
-            replaceStroke(selectedStroke);
+        const target = _activeTargetStroke();
+        if (target && target.tool === tool) {
+            if (target === selectedStroke) {
+                pushUndoSnapshot();
+                updater(target);
+                replaceStroke(target);
+            } else {
+                updater(target);
+            }
             changed = true;
         }
         if (currentStroke && currentStroke.tool === tool) {
@@ -388,8 +391,6 @@ Item {
     }
 
     function requestAnnotationPaintAll() {
-        if (currentTool === "colorpicker")
-            refreshHoveredColor();
         paintRequested();
     }
 
@@ -409,10 +410,12 @@ Item {
         }
         if (tool !== "select")
             pastePreviewActive = false;
+        let toolChanged = false;
         if (currentTool !== tool) {
             if (currentTool !== "select" && currentTool !== "colorpicker")
                 lastActiveTool = currentTool;
             currentTool = tool;
+            toolChanged = true;
         } else if (tool === "select" && !selectedStroke && strokes.length > 0) {
             selectStrokeForEditing(strokes[strokes.length - 1], false);
         }
@@ -422,7 +425,8 @@ Item {
                 hasSelection = true;
             }
         }
-        requestAnnotationPaintAll();
+        if (!toolChanged)
+            requestAnnotationPaintAll();
         focusModalAfterToolbarAction();
     }
 
@@ -485,17 +489,11 @@ Item {
             currentColor.toString(),
             selectedStroke.points ? selectedStroke.points.map(p => Qt.point(p.x + 16, p.y + 16)) : []
         );
-        if (copy.tool === "stamp") {
-            copy.id = stampIdCounter++;
-            copy.counter = stampCounter++;
-            copy.format = stampCounterFormat;
-        }
         pushUndoSnapshot();
         strokes = strokes.concat([copy]);
-        selectStrokeForEditing(copy, false);
         if (copy.tool === "stamp")
             reindexStamps();
-        requestAnnotationPaintAll();
+        selectStrokeForEditing(copy, false);
     }
 
     function reindexStamps() {
@@ -688,9 +686,7 @@ Item {
     function getHoveredHandle(x, y) {
         if (currentTool === "crop" && hasSelection)
             return CropMath.getCropHandleAt(x, y, cropRect, editScale);
-        if (!selectedStroke)
-            return "none";
-        return Helpers.getStrokeHandleAt(x, y, selectedStroke, measureTextBounds, editScale);
+        return getSelectedStrokeHandleAt(x, y);
     }
 
     function getSelectedStrokeHandleAt(x, y) {
@@ -719,14 +715,10 @@ Item {
         return count;
     }
 
-    function getNextStampId() {
-        return Helpers.getNextStampId(strokes, stampIdCounter);
-    }
-
     function prepareStampCopyForPaste(stroke) {
         if (!stroke || stroke.tool !== "stamp")
             return;
-        stroke.id = getNextStampId();
+        stroke.id = Helpers.getNextStampId(strokes, stampIdCounter);
         stroke.counter = getStampCount() + 1;
         stroke.format = stampCounterFormat;
     }
@@ -757,8 +749,9 @@ Item {
             if (currentTool !== "colorpicker")
                 lastActiveTool = currentTool;
             currentTool = "select";
+        } else {
+            requestAnnotationPaintAll();
         }
-        requestAnnotationPaintAll();
     }
 
     function cancelPastePreview() {
@@ -784,9 +777,9 @@ Item {
         if (currentTool === "select") {
             selectStrokeForEditing(pasted, false);
             pressCoords = getCursorAbsolutePoint();
+        } else {
+            requestAnnotationPaintAll();
         }
-
-        requestAnnotationPaintAll();
     }
 
     function copySelectedStrokeForPaste() {
@@ -806,7 +799,7 @@ Item {
             copiedStroke = Helpers.cloneStroke(
                 selectedStroke,
                 currentColor.toString(),
-                selectedStroke.points ? selectedStroke.points.map(p => Qt.point(p.x, p.y)) : []
+                copyStrokePoints(selectedStroke)
             );
             prepareStampCopyForPaste(copiedStroke);
             beginPastePreview();
@@ -826,61 +819,37 @@ Item {
         return ctx ? DrawingRenderer.measureTextLayout(ctx, stroke, Style) : null;
     }
 
-    function beginNewTextStroke(arg1, arg2) {
-        if (isTyping)
-            commitTypingText();
-        if (arg1 && typeof arg1 === "object" && arg1.tool === "text") {
-            editingStroke = arg1;
-            _editingStrokeBackup = strokes.indexOf(arg1) >= 0 ? JSON.stringify(arg1) : null;
-            const ptIdx = (arg1.isSpeechBubble && arg1.points && arg1.points.length >= 2) ? 1 : 0;
-            const pt = (arg1.points && arg1.points.length > ptIdx) ? arg1.points[ptIdx] : Qt.point(0, 0);
-            typingCoords = Qt.point(pt.x, pt.y);
-            currentTypingText = arg1.text || "";
-            typingCursorIndex = currentTypingText.length;
-        } else {
-            const x = Number(arg1) || 0;
-            const y = Number(arg2) || 0;
-            typingCoords = Qt.point(x, y);
-            currentTypingText = "";
-            typingCursorIndex = 0;
-            _editingStrokeBackup = null;
-            editingStroke = {
-                "tool": "text",
-                "color": currentColor.toString(),
-                "width": scaledWidth(textFontSize, "text"),
-                "fontFamily": textFontFamily,
-                "isBold": textBold,
-                "isItalic": textItalic,
-                "isUnderline": textUnderline,
-                "hasBackground": textBackground,
-                "cornerRadius": textCornerRadius,
-                "rotation": 0,
-                "text": "",
-                "points": [Qt.point(x, y)]
-            };
-        }
-        currentStroke = null;
+    function _openTextEditor(stroke) {
+        editingStroke = stroke;
+        _editingStrokeBackup = strokes.indexOf(stroke) >= 0 ? JSON.stringify(stroke) : null;
+        // Speech bubbles store the tail tip at points[0] and the text origin at points[1].
+        const ptIdx = (stroke.isSpeechBubble && stroke.points && stroke.points.length >= 2) ? 1 : 0;
+        const pt = (stroke.points && stroke.points.length > ptIdx) ? stroke.points[ptIdx] : null;
+        typingCoords = pt ? Qt.point(pt.x, pt.y) : Qt.point(0, 0);
+        currentTypingText = stroke.text || "";
+        typingCursorIndex = currentTypingText.length;
         isTyping = true;
         requestAnnotationPaintAll();
     }
 
-    function beginEditingTextStroke(stroke, _dialog) {
+    function beginNewTextStroke(stroke) {
+        if (isTyping)
+            commitTypingText();
+        if (!stroke || stroke.tool !== "text")
+            return;
+        currentStroke = null;
+        _openTextEditor(stroke);
+    }
+
+    function beginEditingTextStroke(stroke) {
         if (!stroke || stroke.tool !== "text")
             return;
         selectedStroke = null;
-        editingStroke = stroke;
-        _editingStrokeBackup = strokes.indexOf(stroke) >= 0 ? JSON.stringify(stroke) : null;
         textBold = Boolean(stroke.isBold);
         textItalic = Boolean(stroke.isItalic);
         textUnderline = Boolean(stroke.isUnderline);
         textBackground = Boolean(stroke.hasBackground);
-        currentTypingText = stroke.text || "";
-        typingCursorIndex = currentTypingText.length;
-        // Speech bubbles store the tail tip at points[0] and the text origin at points[1].
-        const ptIdx = (stroke.isSpeechBubble && stroke.points && stroke.points.length >= 2) ? 1 : 0;
-        typingCoords = stroke.points && stroke.points.length > ptIdx ? Qt.point(stroke.points[ptIdx].x, stroke.points[ptIdx].y) : Qt.point(0, 0);
-        isTyping = true;
-        requestAnnotationPaintAll();
+        _openTextEditor(stroke);
     }
 
     function commitTypingText() {
@@ -950,10 +919,12 @@ Item {
             _preScanTool = currentTool !== "crop" ? currentTool : (lastActiveTool || "pen");
         }
         scanMode = mode;
+        const toolChanged = currentTool !== "crop";
         currentTool = "crop";
         hasSelection = false;
         cropRect = Qt.rect(0, 0, 0, 0);
-        requestAnnotationPaintAll();
+        if (!toolChanged)
+            requestAnnotationPaintAll();
         focusModalAfterToolbarAction();
     }
 
@@ -961,11 +932,13 @@ Item {
         if (scanMode === "")
             return;
         const restoreTool = _preScanTool || "pen";
+        const toolChanged = currentTool !== restoreTool;
         scanMode = "";
         cropRect = _preScanCropRect;
         hasSelection = _preScanHasSelection;
         currentTool = restoreTool;
-        requestAnnotationPaintAll();
+        if (!toolChanged)
+            requestAnnotationPaintAll();
         focusModalAfterToolbarAction();
     }
 
@@ -1024,24 +997,15 @@ Item {
         return Qt.rect(r.x, r.y, r.width, r.height);
     }
 
-    function resizeCropFromEdge(handle, ox, oy, origin, offset, keepSquare) {
-        return resizeCropFromCorner(handle, ox, oy, origin, offset, keepSquare);
-    }
-
     function selectColorSlot(index) {
         if (index < 0 || index >= colorSlots.length)
             return;
         const col = colorSlots[index].toString();
-        if (pastePreviewActive && copiedStroke) {
-            copiedStroke.color = col;
-            _selectionColorRev += 1;
-            requestAnnotationPaintAll();
-            return;
-        }
-        if (currentTool === "select" && selectedStroke) {
-            if (!Helpers.colorsEqual(selectedStroke.color, col))
+        const target = _activeTargetStroke();
+        if (target) {
+            if (target === selectedStroke && !Helpers.colorsEqual(target.color, col))
                 pushUndoSnapshot();
-            selectedStroke.color = col;
+            target.color = col;
             _selectionColorRev += 1;
             requestAnnotationPaintAll();
             return;
@@ -1072,11 +1036,11 @@ Item {
         if (strokeField) {
             if (editingStroke && isTyping && editingStroke.tool === "text")
                 editingStroke[strokeField] = next;
-            if (pastePreviewActive && copiedStroke && copiedStroke.tool === "text") {
-                copiedStroke[strokeField] = next;
-            } else if (selectedStroke && currentTool === "select" && selectedStroke.tool === "text") {
-                pushUndoSnapshot();
-                selectedStroke[strokeField] = next;
+            const target = _activeTargetStroke();
+            if (target && target.tool === "text") {
+                if (target === selectedStroke)
+                    pushUndoSnapshot();
+                target[strokeField] = next;
             }
             if (currentStroke && currentStroke.tool === "text")
                 currentStroke[strokeField] = next;
@@ -1093,9 +1057,7 @@ Item {
         const cfg = Constants.getIntensityConfig(t);
         let clamped = Constants.clampIntensity(t, val);
         state[cfg.prop] = clamped / cfg.scale;
-        const target = (pastePreviewActive && copiedStroke)
-            ? copiedStroke
-            : ((selectedStroke && currentTool === "select") ? selectedStroke : null);
+        const target = _activeTargetStroke();
         if (!target) {
             const nextMap = Object.assign({}, toolIntensities);
             nextMap[t] = clamped;
@@ -1209,7 +1171,8 @@ Item {
 
     function sampleCanvasColor(x, y) {
         let strokeRgba = null;
-        if (activeCanvas && activeCanvas.width > 0 && activeCanvas.height > 0) {
+        const hasPaintedPixels = showAnnotations && (strokes.length > 0 || currentStroke || watermarkEnabled || pastePreviewActive);
+        if (hasPaintedPixels && activeCanvas && activeCanvas.width > 0 && activeCanvas.height > 0) {
             strokeRgba = readCanvasPixel(activeCanvas, x, y);
             if (strokeRgba && strokeRgba.a >= 0.999)
                 return Qt.rgba(strokeRgba.r, strokeRgba.g, strokeRgba.b, 1.0);
@@ -1245,25 +1208,17 @@ Item {
         panX = cx - (cx - panX) * ratio;
         panY = cy - (cy - panY) * ratio;
         zoomScale = nextZoom;
-        _targetZoomScale = nextZoom;
-        _targetPanX = panX;
-        _targetPanY = panY;
     }
 
     function updatePanOffset(targetX, targetY) {
         panX = targetX;
         panY = targetY;
-        _targetPanX = panX;
-        _targetPanY = panY;
     }
 
     function resetZoom() {
         zoomScale = 1.0;
         panX = 0;
         panY = 0;
-        _targetZoomScale = 1.0;
-        _targetPanX = 0;
-        _targetPanY = 0;
     }
 
     function toggleDoubleClickZoom(focusPt) {

@@ -217,14 +217,8 @@ MouseArea {
             return;
         }
 
-        if (["tl", "tr", "bl", "br"].indexOf(window.activeHandle) !== -1) {
+        if (["tl", "tr", "bl", "br", "tc", "bc", "lc", "rc"].indexOf(window.activeHandle) !== -1)
             window.cropRect = window.resizeCropFromCorner(window.activeHandle, ox, oy, cropResizeOrigin, cropResizeOffset, keepSquare);
-            return;
-        }
-
-        if (["tc", "bc", "lc", "rc"].indexOf(window.activeHandle) !== -1) {
-            window.cropRect = window.resizeCropFromEdge(window.activeHandle, ox, oy, cropResizeOrigin, cropResizeOffset, keepSquare);
-        }
     }
 
     function shiftStrokePoints(stroke, dx, dy) {
@@ -487,7 +481,7 @@ MouseArea {
             const currentPt = panRef ? drawMouseArea.mapToItem(panRef, mouse.x, mouse.y) : Qt.point(mouse.x, mouse.y);
             const dx = currentPt.x - window.lastPanMouse.x;
             const dy = currentPt.y - window.lastPanMouse.y;
-            window.updatePanOffset(window._targetPanX + dx, window._targetPanY + dy);
+            window.updatePanOffset(window.panX + dx, window.panY + dy);
             window.lastPanMouse = currentPt;
             return true;
         }
@@ -743,7 +737,6 @@ MouseArea {
             lineStyle: tool === "line" ? window.activeLineStyle : "solid",
             arrowLineStyle: tool === "arrow" ? window.activeArrowLineStyle : "solid",
             arrowHeadStyle: tool === "arrow" ? window.activeArrowHeadStyle : "single-filled",
-            redactMode: tool === "redact" ? window.activeRedactMode : "solid",
             redactShape: tool === "redact" ? window.activeRedactShape : "rect",
             calloutLinkLines: tool === "callout" ? window.calloutLinkLines : 1,
             calloutShape: tool === "callout" ? window.calloutShape : "rect",
@@ -806,7 +799,7 @@ MouseArea {
         if (window.pastePreviewActive) {
             hoveredStrokeIdx = -1;
             hoveredHandle = "none";
-            requestLivePaint(window.getPastePreviewStroke());
+            requestLivePaint(window.copiedStroke);
             return;
         }
 
@@ -915,7 +908,7 @@ MouseArea {
         if (stroke.tool !== "text" || !stroke.points || stroke.points.length === 0)
             return;
 
-        window.beginEditingTextStroke(stroke, null);
+        window.beginEditingTextStroke(stroke);
     }
 
     onReleased: mouse => {
@@ -966,7 +959,7 @@ MouseArea {
         if (wheel.modifiers & Qt.ControlModifier) {
             const steps = wheel.angleDelta.y / 120.0;
             if (steps !== 0) {
-                window.zoomToPoint(window._targetZoomScale * Math.pow(1.15, steps), getBoardFocusPoint(wheel.x, wheel.y));
+                window.zoomToPoint(window.zoomScale * Math.pow(1.15, steps), getBoardFocusPoint(wheel.x, wheel.y));
             }
             wheel.accepted = true;
             return;

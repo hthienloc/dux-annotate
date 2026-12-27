@@ -57,8 +57,8 @@ Item {
             if (!(mouse.buttons & Qt.LeftButton))
                 return;
             root.editorState.updatePanOffset(
-                root.editorState._targetPanX + (mouse.x - lastPt.x),
-                root.editorState._targetPanY + (mouse.y - lastPt.y)
+                root.editorState.panX + (mouse.x - lastPt.x),
+                root.editorState.panY + (mouse.y - lastPt.y)
             );
             lastPt = Qt.point(mouse.x, mouse.y);
         }
@@ -66,7 +66,6 @@ Item {
 
     readonly property bool isCropping: root.editorState.currentTool === "crop"
     readonly property var _uncroppedDims: CropMath.getUncroppedDimensions(root.editorState.screenshotWidth, root.editorState.screenshotHeight, root.editorState.rotationAngle)
-    readonly property bool isRotated90: root._uncroppedDims.isRotated90
     readonly property int uncroppedW: Math.max(1, root._uncroppedDims.width)
     readonly property int uncroppedH: Math.max(1, root._uncroppedDims.height)
     readonly property int cropW: root.isCropping ? root.uncroppedW : Math.max(1, Math.round(root.editorState.cropRect.width > 0 ? root.editorState.cropRect.width : root.uncroppedW))
@@ -158,50 +157,15 @@ Item {
         };
     }
 
-    function drawBackgroundFill(ctx, w, h) {
-        if (root.editorState.effectiveBackgroundMode === "solid") {
-            ctx.fillStyle = root.editorState.backgroundSolidColor.toString();
-            ctx.fillRect(0, 0, w, h);
-        } else if (root.editorState.effectiveBackgroundMode === "gradient") {
-            const angleRad = (root.editorState.backgroundGradientAngle * Math.PI) / 180;
-            const x1 = w / 2 - Math.cos(angleRad) * w / 2;
-            const y1 = h / 2 - Math.sin(angleRad) * h / 2;
-            const x2 = w / 2 + Math.cos(angleRad) * w / 2;
-            const y2 = h / 2 + Math.sin(angleRad) * h / 2;
-            const grad = ctx.createLinearGradient(x1, y1, x2, y2);
-            grad.addColorStop(0, root.editorState.backgroundGradientStart.toString());
-            grad.addColorStop(1, root.editorState.backgroundGradientEnd.toString());
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, w, h);
-        }
-    }
-
-    function drawFrameShadow(ctx, x, y, w, h, r, scale) {
-        const strength = root.editorState.backgroundShadow;
-        if (strength <= 0)
-            return;
-        ctx.save();
-        const shadow = Helpers.getFrameShadowParams(strength, w, h, scale);
-        ctx.shadowColor = Qt.rgba(0, 0, 0, shadow.opacity);
-        ctx.shadowBlur = shadow.blur;
-        ctx.shadowOffsetX = 0;
-        ctx.shadowOffsetY = shadow.offsetY;
-        ctx.fillStyle = Qt.rgba(0, 0, 0, 1);
-        DrawingRenderer.fillRoundedRect(ctx, x, y, w, h, r);
-        ctx.restore();
-    }
-
     function drawWatermarkOverlay(ctx) {
         if (!root.editorState.watermarkEnabled)
             return;
         DrawingRenderer.drawWatermark(ctx, {
             "enabled": true,
-            "type": "text",
             "opacity": Math.max(0.05, Math.min(1.0, (root.editorState.watermarkOpacity || 25) / 100.0)),
             "position": root.editorState.watermarkPosition || "bottom_right",
             "text": root.editorState.watermarkText || "{date}",
             "textScale": Math.max(0.01, Math.min(0.12, (root.editorState.watermarkScale || 4) / 100.0)),
-            "imageScale": 0.05,
             "canvasWidth": root.cropW,
             "canvasHeight": root.cropH
         }, {
@@ -287,41 +251,43 @@ Item {
         const bakePaste = pastePreview && !Helpers.isOverlaySafe(pastePreview);
         const skipDragged = skipEditing && drawMouseArea.isDraggingSelectedStroke && Helpers.isOverlaySafe(root.editorState.selectedStroke);
 
-        for (let i = 0; i < strokes.length; i++) {
-            if (strokes[i].tool === "pixelate")
-                DrawingRenderer.drawStroke(ctx, strokes[i], Helpers, Qt, Style, renderConfig);
-        }
-        if (bakeCur && cur.tool === "pixelate")
-            DrawingRenderer.drawStroke(ctx, cur, Helpers, Qt, Style, renderConfig);
-        if (bakePaste && pastePreview.tool === "pixelate")
-            DrawingRenderer.drawStroke(ctx, pastePreview, Helpers, Qt, Style, renderConfig);
-
         const spotlights = [];
+        const rest = [];
         for (let i = 0; i < strokes.length; i++) {
-            if (strokes[i].tool === "spotlight")
-                spotlights.push(strokes[i]);
+            const stroke = strokes[i];
+            if (stroke.tool === "pixelate") {
+                DrawingRenderer.drawStroke(ctx, stroke, Helpers, Qt, Style, renderConfig);
+            } else if (stroke.tool === "spotlight") {
+                spotlights.push(stroke);
+            } else {
+                if (skipEditing && root.editorState.isTyping && stroke === root.editorState.editingStroke)
+                    continue;
+                if (skipDragged && stroke === root.editorState.selectedStroke)
+                    continue;
+                rest.push(stroke);
+            }
         }
-        if (bakeCur && cur.tool === "spotlight")
-            spotlights.push(cur);
-        if (bakePaste && pastePreview.tool === "spotlight")
-            spotlights.push(pastePreview);
+        if (bakeCur) {
+            if (cur.tool === "pixelate")
+                DrawingRenderer.drawStroke(ctx, cur, Helpers, Qt, Style, renderConfig);
+            else if (cur.tool === "spotlight")
+                spotlights.push(cur);
+            else
+                rest.push(cur);
+        }
+        if (bakePaste) {
+            if (pastePreview.tool === "pixelate")
+                DrawingRenderer.drawStroke(ctx, pastePreview, Helpers, Qt, Style, renderConfig);
+            else if (pastePreview.tool === "spotlight")
+                spotlights.push(pastePreview);
+            else
+                rest.push(pastePreview);
+        }
         if (spotlights.length > 0 && !(skipEditing && root.useLiveSpotlightOverlay))
             DrawingRenderer.drawSpotlightOverlay(ctx, spotlights, root.buildSpotlightConfig());
 
-        for (let i = 0; i < strokes.length; i++) {
-            const stroke = strokes[i];
-            if (stroke.tool === "pixelate" || stroke.tool === "spotlight")
-                continue;
-            if (skipEditing && root.editorState.isTyping && stroke === root.editorState.editingStroke)
-                continue;
-            if (skipDragged && stroke === root.editorState.selectedStroke)
-                continue;
-            DrawingRenderer.drawStroke(ctx, stroke, Helpers, Qt, Style, renderConfig);
-        }
-        if (bakeCur && cur.tool !== "pixelate" && cur.tool !== "spotlight")
-            DrawingRenderer.drawStroke(ctx, cur, Helpers, Qt, Style, renderConfig);
-        if (bakePaste && pastePreview.tool !== "pixelate" && pastePreview.tool !== "spotlight")
-            DrawingRenderer.drawStroke(ctx, pastePreview, Helpers, Qt, Style, renderConfig);
+        for (let i = 0; i < rest.length; i++)
+            DrawingRenderer.drawStroke(ctx, rest[i], Helpers, Qt, Style, renderConfig);
     }
 
     function frameParams() {
@@ -339,23 +305,15 @@ Item {
         };
     }
 
-    function _startExport(savePath, callback, includeFrame) {
+    function renderCompositeFile(callback, ext) {
         if (!root.imageUrl) {
             if (callback)
                 callback("");
             return;
         }
-        exportCanvas.enqueueExport(savePath, callback, includeFrame !== false);
-    }
-
-    function renderCompositeFile(callback, ext, includeFrame) {
         const suffix = ext || ".png";
         _exportCounter += 1;
-        _startExport("/tmp/dux-annotate-export-" + Date.now() + "-" + _exportCounter + suffix, callback, includeFrame);
-    }
-
-    function renderCompositeDataUrl(callback, includeFrame) {
-        _startExport("", callback, includeFrame);
+        exportCanvas.enqueueExport("/tmp/dux-annotate-export-" + Date.now() + "-" + _exportCounter + suffix, callback);
     }
 
     Connections {
@@ -364,6 +322,9 @@ Item {
             drawingCanvas.requestPaint();
             if (overlayCanvas._hasContent || (root.editorState.showAnnotations && Helpers.isOverlaySafe(root.editorState.currentStroke)))
                 overlayCanvas.requestPaint();
+            if (root.editorState.showAnnotations && root.editorState.currentTool === "select"
+                && !(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight"))
+                handlesCanvas.requestPaint();
         }
         function onImageReset() {
             drawMouseArea.hoveredStrokeIdx = -1;
@@ -594,9 +555,8 @@ Item {
                             root.drawWatermarkOverlay(ctx);
                             ctx.restore();
                         }
-                        if (root.editorState.showAnnotations && root.editorState.currentTool === "select"
-                            && !(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight"))
-                            handlesCanvas.requestPaint();
+                        if (root.editorState.currentTool === "colorpicker")
+                            root.editorState.refreshHoveredColor();
                     }
                 }
 
@@ -713,7 +673,7 @@ Item {
                     }
                     const handleStroke = pastePreview || sel;
                     if (handleStroke)
-                        DrawingRenderer.drawSelectionHandles(ctx, handleStroke, Style, Qt, Helpers, root.displayScale);
+                        DrawingRenderer.drawSelectionHandles(ctx, handleStroke, Style, Helpers, root.displayScale);
                 }
 
                 ctx.restore();
@@ -900,7 +860,7 @@ Item {
                 && root.editorState.currentTool !== "select"
                 && root.editorState.currentTool !== "crop"
                 && root.editorState.currentTool !== "colorpicker"
-                && root.editorState.currentTool !== "pan"
+                && toolName !== "pan"
             readonly property bool showRing: alwaysShowCursor || (root.editorState.showSizePreview && root.editorState.showSizeRing && supportsRing)
             readonly property real previewPx: {
                 if (!showRing)
@@ -1009,51 +969,7 @@ Item {
         editorState: root.editorState
     }
 
-    // Offscreen export canvases (render full-resolution composite for copy/save/OCR/QR/pin)
-    Canvas {
-        id: frameCacheCanvas
-        visible: true
-        opacity: 0
-        x: -10000
-        y: -10000
-        renderTarget: Canvas.Image
-        renderStrategy: Canvas.Immediate
-        property string cacheKey: ""
-        property real cacheDpr: 1.0
-
-        function currentKey(dpr) {
-            return [
-                root.totalW, root.totalH, root.pad, root.cropW, root.cropH, root.effectiveRadius,
-                root.editorState.effectiveBackgroundMode,
-                root.editorState.backgroundSolidColor.toString(),
-                root.editorState.backgroundGradientStart.toString(),
-                root.editorState.backgroundGradientEnd.toString(),
-                root.editorState.backgroundGradientAngle,
-                root.editorState.backgroundShadow,
-                dpr
-            ].join("|");
-        }
-
-        function ensureRendered(dpr) {
-            const key = currentKey(dpr);
-            if (cacheKey === key && width > 0 && height > 0)
-                return;
-            cacheDpr = dpr;
-            width = Math.max(1, root.totalW / dpr);
-            height = Math.max(1, root.totalH / dpr);
-            const ctx = getContext("2d");
-            if (!ctx)
-                return;
-            ctx.reset();
-            ctx.save();
-            ctx.scale(1.0 / dpr, 1.0 / dpr);
-            root.drawBackgroundFill(ctx, root.totalW, root.totalH);
-            root.drawFrameShadow(ctx, root.pad, root.pad, root.cropW, root.cropH, root.effectiveRadius, 1.0);
-            ctx.restore();
-            cacheKey = key;
-        }
-    }
-
+    // Offscreen export canvas (renders cropped composite; Go composites decorative frames in parallel)
     Canvas {
         id: exportCanvas
         visible: true
@@ -1064,15 +980,13 @@ Item {
         renderStrategy: Canvas.Immediate
         property var pendingCallback: null
         property string pendingSavePath: ""
-        property bool pendingIncludeFrame: true
         property var exportQueue: []
         property real exportDpr: 1.0
 
-        function enqueueExport(savePath, callback, includeFrame) {
+        function enqueueExport(savePath, callback) {
             exportQueue.push({
                 "savePath": savePath,
-                "callback": callback,
-                "includeFrame": includeFrame !== false
+                "callback": callback
             });
             if (!pendingCallback)
                 _drainNext();
@@ -1084,18 +998,14 @@ Item {
             const job = exportQueue.shift();
             pendingCallback = job.callback;
             pendingSavePath = job.savePath;
-            pendingIncludeFrame = job.includeFrame;
             // Match QQuickCanvasItem's backing store to exact pixel output:
             // Qt multiplies Canvas layout size by the window's effective devicePixelRatio.
             // Dividing width/height by exportDpr and scaling ctx by 1/exportDpr yields an exact 1:1 pixel output.
             exportDpr = Math.max(1.0, (root.Window.window && root.Window.window.devicePixelRatio > 0)
                 ? root.Window.window.devicePixelRatio
                 : (Screen.devicePixelRatio || 1.0));
-            const useFrame = pendingIncludeFrame && root.editorState.effectiveBackgroundMode !== "none";
-            const outW = useFrame ? root.totalW : root.cropW;
-            const outH = useFrame ? root.totalH : root.cropH;
-            width = Math.max(1, outW / exportDpr);
-            height = Math.max(1, outH / exportDpr);
+            width = Math.max(1, root.cropW / exportDpr);
+            height = Math.max(1, root.cropH / exportDpr);
             if (isImageLoaded(root.imageUrl))
                 requestPaint();
             else
@@ -1133,7 +1043,6 @@ Item {
                 return;
             const cb = pendingCallback;
             const savePath = pendingSavePath;
-            const includeFrame = pendingIncludeFrame;
             pendingCallback = null;
             pendingSavePath = "";
 
@@ -1148,20 +1057,6 @@ Item {
                 ctx.reset();
                 ctx.save();
                 ctx.scale(1.0 / exportDpr, 1.0 / exportDpr);
-
-                const useFrame = includeFrame && root.editorState.effectiveBackgroundMode !== "none";
-                const innerR = useFrame ? root.effectiveRadius : 0;
-                if (useFrame) {
-                    frameCacheCanvas.ensureRendered(exportDpr);
-                    ctx.drawImage(frameCacheCanvas, 0, 0, root.totalW, root.totalH);
-                    ctx.translate(root.pad, root.pad);
-                }
-
-                if (innerR > 0) {
-                    ctx.beginPath();
-                    ctx.roundedRect(0, 0, root.cropW, root.cropH, innerR, innerR);
-                    ctx.clip();
-                }
 
                 ctx.save();
                 ctx.translate(-root.viewCropX, -root.viewCropY);
