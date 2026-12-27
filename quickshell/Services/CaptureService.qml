@@ -122,11 +122,11 @@ Singleton {
             if (!data)
                 return;
             if (data.action === "open" && data.path) {
-                root.imagePath = data.path;
                 root.source = data.source || "file";
                 root.imageWidth = data.width || 0;
                 root.imageHeight = data.height || 0;
                 root.openedAt = data.openedAt || Date.now();
+                root.imagePath = data.path;
                 root.imageOpened(root.imagePath, root.imageWidth, root.imageHeight);
             } else if (data.action === "empty") {
                 root.imagePath = "";

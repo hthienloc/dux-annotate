@@ -104,6 +104,37 @@ Item {
     readonly property real canvasScale: Math.max(0.1, root.fitScale)
     readonly property string imageUrl: CaptureService.imagePath ? FilesService.toFileUri(CaptureService.imagePath) : ""
     property int _exportCounter: 0
+    property bool _exportReady: false
+    property var _pendingExports: []
+    property bool _radialLoaded: false
+    property bool _toolOptionsLoaded: false
+
+    function hasImageDependentStroke() {
+        const arr = root.editorState.strokes;
+        for (let i = 0; i < arr.length; i++) {
+            const t = arr[i] && arr[i].tool;
+            if (t === "pixelate" || t === "callout")
+                return true;
+        }
+        const cur = root.editorState.currentStroke;
+        if (cur && (cur.tool === "pixelate" || cur.tool === "callout"))
+            return true;
+        const copied = root.editorState.pastePreviewActive ? root.editorState.copiedStroke : null;
+        return Boolean(copied && (copied.tool === "pixelate" || copied.tool === "callout"));
+    }
+
+    function _needsDrawingCanvasPaint() {
+        const es = root.editorState;
+        if (es.watermarkEnabled)
+            return true;
+        if (!es.showAnnotations)
+            return false;
+        if (es.strokes.length > 0)
+            return true;
+        if (es.currentStroke && !Helpers.isOverlaySafe(es.currentStroke))
+            return true;
+        return Boolean(es.pastePreviewActive && es.copiedStroke && !Helpers.isOverlaySafe(es.copiedStroke));
+    }
 
     function buildRenderConfig(targetCanvas) {
         const hasCrop = !root.isCropping && root.editorState.hasSelection;
@@ -111,6 +142,8 @@ Item {
             "roundRect": Boolean(ConfigService.pref("roundRect", true)),
             "roundHighlighter": Boolean(root.editorState.roundHighlighter),
             "sourceImageUrl": root.imageUrl,
+            "sourceWidth": root.editorState.screenshotWidth,
+            "sourceHeight": root.editorState.screenshotHeight,
             "bgImageItem": sourceImage,
             "canvas": targetCanvas,
             "canvasWidth": root.cropW,
@@ -329,7 +362,17 @@ Item {
                 callback("");
             return;
         }
-        exportCanvas.enqueueExport(savePath, callback, includeFrame !== false);
+        const job = {
+            "savePath": savePath,
+            "callback": callback,
+            "includeFrame": includeFrame !== false
+        };
+        if (exportLoader.item) {
+            exportLoader.item.enqueueExport(job.savePath, job.callback, job.includeFrame);
+            return;
+        }
+        _pendingExports.push(job);
+        _exportReady = true;
     }
 
     function renderCompositeFile(callback, ext, includeFrame) {
@@ -342,45 +385,33 @@ Item {
         _startExport("", callback, includeFrame);
     }
 
-    function repaintBackgroundFrame() {
-        if (root.editorState.effectiveBackgroundMode !== "none")
-            frameBackgroundCanvas.requestPaint();
-    }
-
     Connections {
         target: root.editorState
         function onPaintRequested() {
-            drawingCanvas.requestPaint();
+            if (drawingCanvas._hasContent || root._needsDrawingCanvasPaint())
+                drawingCanvas.requestPaint();
             if (overlayCanvas._hasContent || (root.editorState.showAnnotations && Helpers.isOverlaySafe(root.editorState.currentStroke)))
                 overlayCanvas.requestPaint();
         }
-        function onEffectiveBackgroundModeChanged() { root.repaintBackgroundFrame(); }
-        function onBackgroundSolidColorChanged() {
-            if (root.editorState.effectiveBackgroundMode === "solid")
-                root.repaintBackgroundFrame();
+        function onImageReset() {
+            drawMouseArea.hoveredStrokeIdx = -1;
+            if (handlesCanvas._hasContent)
+                handlesCanvas.requestPaint();
         }
-        function onBackgroundGradientStartChanged() {
-            if (root.editorState.effectiveBackgroundMode === "gradient")
-                root.repaintBackgroundFrame();
+        function onWatermarkEnabledChanged() {
+            if (!root.editorState._resetting)
+                drawingCanvas.requestPaint();
         }
-        function onBackgroundGradientEndChanged() {
-            if (root.editorState.effectiveBackgroundMode === "gradient")
-                root.repaintBackgroundFrame();
-        }
-        function onBackgroundGradientAngleChanged() {
-            if (root.editorState.effectiveBackgroundMode === "gradient")
-                root.repaintBackgroundFrame();
-        }
-        function onWatermarkEnabledChanged() { drawingCanvas.requestPaint(); }
         function onWatermarkTextChanged() {
-            if (root.editorState.watermarkEnabled)
+            if (!root.editorState._resetting && root.editorState.watermarkEnabled)
                 drawingCanvas.requestPaint();
         }
         function onCurrentToolChanged() {
-            handlesCanvas.requestPaint();
+            if (!root.editorState._resetting && (handlesCanvas._hasContent || root.editorState.currentTool === "select"))
+                handlesCanvas.requestPaint();
         }
         function onShowAnnotationsChanged() {
-            if (!root.editorState.showAnnotations)
+            if (!root.editorState._resetting && !root.editorState.showAnnotations)
                 handlesCanvas.requestPaint();
         }
         function onZoomScaleChanged() {
@@ -431,7 +462,7 @@ Item {
             border.color: Style.outlineMedium
         }
 
-        // Fixed fitScale layer GPU-scaled by zoomScale so frameBackgroundCanvas, RectangularShadow,
+        // Fixed fitScale layer GPU-scaled by zoomScale so background frame, RectangularShadow,
         // viewportMask (MSAA 4x), and canvasViewport (MultiEffect) never reallocate FBOs while zooming.
         Item {
             id: frameZoomLayer
@@ -445,25 +476,36 @@ Item {
                 yScale: root.editorState.zoomScale
             }
 
-            // Background frame + shadow (Gradia-style)
-            Canvas {
-                id: frameBackgroundCanvas
+            // GPU background frame fill (zero Canvas FBO overhead)
+            Rectangle {
                 anchors.fill: parent
-                visible: root.editorState.effectiveBackgroundMode !== "none"
-                onWidthChanged: if (visible) requestPaint()
-                onHeightChanged: if (visible) requestPaint()
+                visible: root.editorState.effectiveBackgroundMode === "solid"
+                color: root.editorState.backgroundSolidColor
+            }
 
-                onPaint: {
-                    const ctx = getContext("2d");
-                    if (!ctx)
-                        return;
-                    ctx.reset();
-                    if (root.editorState.effectiveBackgroundMode === "none" || width <= 0 || height <= 0)
-                        return;
+            Shape {
+                id: frameGradientShape
+                anchors.fill: parent
+                visible: root.editorState.effectiveBackgroundMode === "gradient"
+                readonly property real angleRad: (root.editorState.backgroundGradientAngle * Math.PI) / 180
 
-                    ctx.save();
-                    root.drawBackgroundFill(ctx, width, height);
-                    ctx.restore();
+                ShapePath {
+                    strokeWidth: -1
+                    strokeColor: "transparent"
+                    fillGradient: LinearGradient {
+                        x1: frameGradientShape.width / 2 - Math.cos(frameGradientShape.angleRad) * frameGradientShape.width / 2
+                        y1: frameGradientShape.height / 2 - Math.sin(frameGradientShape.angleRad) * frameGradientShape.height / 2
+                        x2: frameGradientShape.width / 2 + Math.cos(frameGradientShape.angleRad) * frameGradientShape.width / 2
+                        y2: frameGradientShape.height / 2 + Math.sin(frameGradientShape.angleRad) * frameGradientShape.height / 2
+                        GradientStop { position: 0; color: root.editorState.backgroundGradientStart }
+                        GradientStop { position: 1; color: root.editorState.backgroundGradientEnd }
+                    }
+                    startX: 0
+                    startY: 0
+                    PathLine { x: frameGradientShape.width; y: 0 }
+                    PathLine { x: frameGradientShape.width; y: frameGradientShape.height }
+                    PathLine { x: 0; y: frameGradientShape.height }
+                    PathLine { x: 0; y: 0 }
                 }
             }
 
@@ -516,6 +558,7 @@ Item {
                     x: (root.uncroppedW / 2 - root.viewCropX) * root.fitScale - width / 2
                     y: (root.uncroppedH / 2 - root.viewCropY) * root.fitScale - height / 2
                     source: root.imageUrl
+                    asynchronous: true
                     cache: true
                     smooth: true
                     mipmap: false
@@ -535,16 +578,28 @@ Item {
                     ]
                     onStatusChanged: {
                         if (status === Image.Ready) {
-                            if (CaptureService.imageWidth <= 0 && implicitWidth > 0)
-                                root.editorState.resetForImage(implicitWidth, implicitHeight);
-                            drawingCanvas.loadImage(root.imageUrl);
-                            drawingCanvas.requestPaint();
+                            if (CaptureService.imageWidth <= 0 && implicitWidth > 0) {
+                                if (root.editorState.strokes.length === 0) {
+                                    root.editorState.resetForImage(implicitWidth, implicitHeight);
+                                    return;
+                                }
+                                root.editorState.screenshotWidth = implicitWidth;
+                                root.editorState.screenshotHeight = implicitHeight;
+                                if (!root.editorState.hasSelection)
+                                    root.editorState.cropRect = Qt.rect(0, 0, implicitWidth, implicitHeight);
+                            }
+                            if (root.hasImageDependentStroke()) {
+                                drawingCanvas.requestPaint();
+                                if (root.editorState.currentStroke && root.editorState.currentStroke.tool === "callout")
+                                    overlayCanvas.requestPaint();
+                            }
                         }
                     }
                 }
 
                 Canvas {
                     id: drawingCanvas
+                    property bool _hasContent: false
                     x: 0
                     y: 0
                     width: Math.max(1, Math.round(root.cropW * root.canvasScale))
@@ -557,29 +612,33 @@ Item {
                         if (root.editorState && root.editorState.activeCanvas === drawingCanvas)
                             root.editorState.activeCanvas = null;
                     }
-                    onImageLoaded: requestPaint()
 
                     onPaint: {
                         const ctx = getContext("2d");
                         if (!ctx)
                             return;
                         ctx.reset();
-                        ctx.save();
-                        ctx.scale(root.canvasScale, root.canvasScale);
-                        ctx.translate(-root.viewCropX, -root.viewCropY);
-
-                        const renderConfig = root.buildRenderConfig(drawingCanvas);
-                        root.drawAnnotations(ctx, renderConfig, true);
-
-                        ctx.restore();
-
-                        if (root.editorState.watermarkEnabled) {
+                        const hasBaked = root._needsDrawingCanvasPaint();
+                        _hasContent = hasBaked;
+                        if (hasBaked) {
                             ctx.save();
                             ctx.scale(root.canvasScale, root.canvasScale);
-                            root.drawWatermarkOverlay(ctx);
+                            ctx.translate(-root.viewCropX, -root.viewCropY);
+
+                            const renderConfig = root.buildRenderConfig(drawingCanvas);
+                            root.drawAnnotations(ctx, renderConfig, true);
+
                             ctx.restore();
+
+                            if (root.editorState.watermarkEnabled) {
+                                ctx.save();
+                                ctx.scale(root.canvasScale, root.canvasScale);
+                                root.drawWatermarkOverlay(ctx);
+                                ctx.restore();
+                            }
                         }
                         if (root.editorState.showAnnotations && root.editorState.currentTool === "select"
+                            && (handlesCanvas._hasContent || root.editorState.selectedStroke || root.editorState.pastePreviewActive || drawMouseArea.hoveredStrokeIdx >= 0)
                             && !(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight"))
                             handlesCanvas.requestPaint();
                     }
@@ -649,6 +708,7 @@ Item {
         // Unclipped overlay for crop and selection handles so handles outside the image stay visible.
         Canvas {
             id: handlesCanvas
+            property bool _hasContent: false
             readonly property real pad: 48
             x: root.vpX - pad * root.editorState.zoomScale
             y: root.vpY - pad * root.editorState.zoomScale
@@ -670,6 +730,7 @@ Item {
                 ctx.save();
                 ctx.translate(pad, pad);
 
+                let drew = false;
                 if (root.editorState.showAnnotations && root.editorState.currentTool === "select") {
                     ctx.scale(root.canvasScale, root.canvasScale);
                     ctx.translate(-root.viewCropX, -root.viewCropY);
@@ -690,16 +751,22 @@ Item {
                         const renderConfig = root.buildRenderConfig(handlesCanvas);
                         DrawingRenderer.drawStroke(ctx, liveStroke, Helpers, Qt, Style, renderConfig);
                         ctx.restore();
+                        drew = true;
                     }
                     if (drawMouseArea.hoveredStrokeIdx >= 0 && drawMouseArea.hoveredStrokeIdx < root.editorState.strokes.length) {
                         const hovered = root.editorState.strokes[drawMouseArea.hoveredStrokeIdx];
-                        if (hovered && hovered !== sel)
+                        if (hovered && hovered !== sel) {
                             DrawingRenderer.drawHoverOutline(ctx, hovered, Style, Helpers, root.displayScale);
+                            drew = true;
+                        }
                     }
                     const handleStroke = pastePreview || sel;
-                    if (handleStroke)
+                    if (handleStroke) {
                         DrawingRenderer.drawSelectionHandles(ctx, handleStroke, Style, Qt, Helpers, root.displayScale);
+                        drew = true;
+                    }
                 }
+                _hasContent = drew;
 
                 ctx.restore();
             }
@@ -755,112 +822,116 @@ Item {
             }
         }
 
-        // M3 Expressive Canvas Color Picker Card (F or Hold G)
-        StyledRect {
-            id: magnifierItem
-            readonly property bool activeInspect: (root.editorState.enableMagnifier || root.editorState.currentTool === "colorpicker") && drawMouseArea.containsMouse
-            readonly property color sampled: root.editorState.hoveredColor
-            readonly property bool isLightSample: Helpers.getLuminance(sampled) > 0.55
-            readonly property color swatchTextColor: isLightSample ? ThemeService.contrastDark : ThemeService.contrastLight
-            readonly property string hexStr: Helpers.formatHexColor(sampled).toUpperCase()
-            readonly property string rgbStr: Math.round(sampled.r * 255) + ", " + Math.round(sampled.g * 255) + ", " + Math.round(sampled.b * 255)
-            readonly property real loupeZoom: 6.0
-
-            visible: activeInspect
-            width: 140
-            implicitHeight: inspectorCol.implicitHeight
-            radius: Style.cornerRadiusL
-            color: Style.surfaceContainerHigh
-            border.width: Style.outlineWidth
-            border.color: Style.outlineMedium
-            clip: true
+        // M3 Expressive Canvas Color Picker Card (F or Hold G) — lazily instantiated while active.
+        Loader {
+            anchors.fill: parent
+            active: (root.editorState.enableMagnifier || root.editorState.currentTool === "colorpicker") && drawMouseArea.containsMouse
             z: 30
+            sourceComponent: Item {
+                StyledRect {
+                    id: magnifierItem
+                    readonly property color sampled: root.editorState.hoveredColor
+                    readonly property bool isLightSample: Helpers.getLuminance(sampled) > 0.55
+                    readonly property color swatchTextColor: isLightSample ? ThemeService.contrastDark : ThemeService.contrastLight
+                    readonly property string hexStr: Helpers.formatHexColor(sampled).toUpperCase()
+                    readonly property string rgbStr: Math.round(sampled.r * 255) + ", " + Math.round(sampled.g * 255) + ", " + Math.round(sampled.b * 255)
+                    readonly property real loupeZoom: 6.0
 
-            readonly property real cursorPxX: root.vpX + root.editorState.cursorX * root.displayScale
-            readonly property real cursorPxY: root.vpY + root.editorState.cursorY * root.displayScale
-            x: (cursorPxX + Style.spacingL + width <= parent.width) ? (cursorPxX + Style.spacingL) : Math.max(0, cursorPxX - width - Style.spacingL)
-            y: (cursorPxY - height - Style.spacingL >= 0) ? (cursorPxY - height - Style.spacingL) : Math.min(parent.height - height, cursorPxY + Style.spacingL)
-
-            ElevationShadow {
-                anchors.fill: parent
-                z: -1
-                level: Style.elevationLevel3
-                targetColor: magnifierItem.color
-                targetRadius: magnifierItem.radius
-            }
-
-            Column {
-                id: inspectorCol
-                width: parent.width
-
-                // Full-width picked color header with auto-contrast HEX/RGB text.
-                Rectangle {
-                    width: parent.width
-                    implicitHeight: colorLabelCol.implicitHeight + Style.spacingS * 2
-                    color: magnifierItem.sampled
-
-                    Column {
-                        id: colorLabelCol
-                        anchors.centerIn: parent
-                        spacing: 1
-
-                        NumericText {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            isMonospace: true
-                            reserveText: "#FFFFFF"
-                            text: magnifierItem.hexStr
-                            font.pixelSize: Style.fontSizeMedium
-                            font.weight: Style.fontWeightBold
-                            font.features: ({ "tnum": 1 })
-                            color: magnifierItem.swatchTextColor
-                        }
-
-                        NumericText {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            isMonospace: true
-                            reserveText: "255, 255, 255"
-                            text: magnifierItem.rgbStr
-                            font.pixelSize: Style.fontSizeXSmall
-                            font.features: ({ "tnum": 1 })
-                            color: Style.withAlpha(magnifierItem.swatchTextColor, 0.8)
-                        }
-                    }
-                }
-
-                // Live GPU-magnified pixel preview around the cursor.
-                Item {
-                    id: zoomPreview
-                    width: parent.width
-                    height: 96
+                    width: 140
+                    implicitHeight: inspectorCol.implicitHeight
+                    radius: Style.cornerRadiusL
+                    color: Style.surfaceContainerHigh
+                    border.width: Style.outlineWidth
+                    border.color: Style.outlineMedium
                     clip: true
 
-                    ShaderEffectSource {
+                    readonly property real cursorPxX: root.vpX + root.editorState.cursorX * root.displayScale
+                    readonly property real cursorPxY: root.vpY + root.editorState.cursorY * root.displayScale
+                    x: (cursorPxX + Style.spacingL + width <= parent.width) ? (cursorPxX + Style.spacingL) : Math.max(0, cursorPxX - width - Style.spacingL)
+                    y: (cursorPxY - height - Style.spacingL >= 0) ? (cursorPxY - height - Style.spacingL) : Math.min(parent.height - height, cursorPxY + Style.spacingL)
+
+                    ElevationShadow {
                         anchors.fill: parent
-                        live: magnifierItem.activeInspect
-                        smooth: false
-                        hideSource: false
-                        sourceItem: canvasViewport
-                        sourceRect: {
-                            const effZoom = magnifierItem.loupeZoom * Math.max(0.01, root.editorState.zoomScale);
-                            const srcW = zoomPreview.width / effZoom;
-                            const srcH = zoomPreview.height / effZoom;
-                            return Qt.rect(
-                                root.editorState.cursorX * root.fitScale - srcW / 2,
-                                root.editorState.cursorY * root.fitScale - srcH / 2,
-                                srcW,
-                                srcH
-                            );
-                        }
+                        z: -1
+                        level: Style.elevationLevel3
+                        targetColor: magnifierItem.color
+                        targetRadius: magnifierItem.radius
                     }
 
-                    // Centered reticle marking the exact sampled pixel.
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: Math.max(6, Math.round(magnifierItem.loupeZoom))
-                        height: Math.max(6, Math.round(magnifierItem.loupeZoom))
-                        color: "transparent"
-                        border.width: 1
-                        border.color: magnifierItem.isLightSample ? ThemeService.contrastDark : ThemeService.contrastLight
+                    Column {
+                        id: inspectorCol
+                        width: parent.width
+
+                        // Full-width picked color header with auto-contrast HEX/RGB text.
+                        Rectangle {
+                            width: parent.width
+                            implicitHeight: colorLabelCol.implicitHeight + Style.spacingS * 2
+                            color: magnifierItem.sampled
+
+                            Column {
+                                id: colorLabelCol
+                                anchors.centerIn: parent
+                                spacing: 1
+
+                                NumericText {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    isMonospace: true
+                                    reserveText: "#FFFFFF"
+                                    text: magnifierItem.hexStr
+                                    font.pixelSize: Style.fontSizeMedium
+                                    font.weight: Style.fontWeightBold
+                                    font.features: ({ "tnum": 1 })
+                                    color: magnifierItem.swatchTextColor
+                                }
+
+                                NumericText {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    isMonospace: true
+                                    reserveText: "255, 255, 255"
+                                    text: magnifierItem.rgbStr
+                                    font.pixelSize: Style.fontSizeXSmall
+                                    font.features: ({ "tnum": 1 })
+                                    color: Style.withAlpha(magnifierItem.swatchTextColor, 0.8)
+                                }
+                            }
+                        }
+
+                        // Live GPU-magnified pixel preview around the cursor.
+                        Item {
+                            id: zoomPreview
+                            width: parent.width
+                            height: 96
+                            clip: true
+
+                            ShaderEffectSource {
+                                anchors.fill: parent
+                                live: true
+                                smooth: false
+                                hideSource: false
+                                sourceItem: canvasViewport
+                                sourceRect: {
+                                    const effZoom = magnifierItem.loupeZoom * Math.max(0.01, root.editorState.zoomScale);
+                                    const srcW = zoomPreview.width / effZoom;
+                                    const srcH = zoomPreview.height / effZoom;
+                                    return Qt.rect(
+                                        root.editorState.cursorX * root.fitScale - srcW / 2,
+                                        root.editorState.cursorY * root.fitScale - srcH / 2,
+                                        srcW,
+                                        srcH
+                                    );
+                                }
+                            }
+
+                            // Centered reticle marking the exact sampled pixel.
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: Math.max(6, Math.round(magnifierItem.loupeZoom))
+                                height: Math.max(6, Math.round(magnifierItem.loupeZoom))
+                                color: "transparent"
+                                border.width: 1
+                                border.color: magnifierItem.isLightSample ? ThemeService.contrastDark : ThemeService.contrastLight
+                            }
+                        }
                     }
                 }
             }
@@ -984,195 +1055,279 @@ Item {
         }
     }
 
-    RadialMenu {
+    // Lazy wrappers keep RadialMenu and ToolOptionsPopover out of initial scene graph creation.
+    Item {
         id: radialMenu
-        editorState: root.editorState
+        visible: false
+        readonly property bool visibleState: Boolean(radialMenuLoader.item && radialMenuLoader.item.visibleState)
+        function open(mx, my) {
+            root._radialLoaded = true;
+            if (radialMenuLoader.item)
+                radialMenuLoader.item.open(mx, my);
+        }
+        function close() {
+            if (radialMenuLoader.item)
+                radialMenuLoader.item.close();
+        }
+        function updateHoverPosition(mx, my) {
+            if (radialMenuLoader.item)
+                radialMenuLoader.item.updateHoverPosition(mx, my);
+        }
+        function confirmAndClose(fromRelease) {
+            if (radialMenuLoader.item)
+                radialMenuLoader.item.confirmAndClose(fromRelease);
+        }
     }
 
-    ToolOptionsPopover {
+    Loader {
+        id: radialMenuLoader
+        anchors.fill: parent
+        z: 1000
+        active: root._radialLoaded
+        sourceComponent: Item {
+            readonly property bool visibleState: innerRadialMenu.visibleState
+            function open(mx, my) { innerRadialMenu.open(mx, my); }
+            function close() { innerRadialMenu.close(); }
+            function updateHoverPosition(mx, my) { innerRadialMenu.updateHoverPosition(mx, my); }
+            function confirmAndClose(fromRelease) { innerRadialMenu.confirmAndClose(fromRelease); }
+
+            RadialMenu {
+                id: innerRadialMenu
+                editorState: root.editorState
+            }
+        }
+    }
+
+    Item {
         id: toolOptionsPopover
-        editorState: root.editorState
+        visible: false
+        readonly property var supportedTools: [
+            "pen", "highlighter", "line", "arrow", "rect", "ellipse",
+            "text", "stamp", "pixelate", "redact", "spotlight", "callout"
+        ]
+        function openFor(tool, mx, my) {
+            if (supportedTools.indexOf(tool) < 0)
+                return false;
+            root._toolOptionsLoaded = true;
+            return Boolean(toolOptionsLoader.item && toolOptionsLoader.item.openFor(tool, mx, my));
+        }
     }
 
-    // Offscreen export canvas (renders full-resolution composite for copy/save/OCR/QR)
-    Canvas {
-        id: frameCacheCanvas
+    Loader {
+        id: toolOptionsLoader
+        anchors.fill: parent
+        z: 2000
+        active: root._toolOptionsLoaded
+        sourceComponent: ToolOptionsPopover {
+            editorState: root.editorState
+        }
+    }
+
+    // Offscreen export canvases — lazily created on first copy/save/OCR/QR/pin.
+    Loader {
+        id: exportLoader
+        active: root._exportReady
         visible: true
         opacity: 0
         x: -10000
         y: -10000
-        renderTarget: Canvas.Image
-        renderStrategy: Canvas.Immediate
-        property string cacheKey: ""
-        property real cacheDpr: 1.0
-
-        function currentKey(dpr) {
-            return [
-                root.totalW, root.totalH, root.pad, root.cropW, root.cropH, root.effectiveRadius,
-                root.editorState.effectiveBackgroundMode,
-                root.editorState.backgroundSolidColor.toString(),
-                root.editorState.backgroundGradientStart.toString(),
-                root.editorState.backgroundGradientEnd.toString(),
-                root.editorState.backgroundGradientAngle,
-                root.editorState.backgroundShadow,
-                dpr
-            ].join("|");
-        }
-
-        function ensureRendered(dpr) {
-            const key = currentKey(dpr);
-            if (cacheKey === key && width > 0 && height > 0)
-                return;
-            cacheDpr = dpr;
-            width = Math.max(1, root.totalW / dpr);
-            height = Math.max(1, root.totalH / dpr);
-            const ctx = getContext("2d");
-            if (!ctx)
-                return;
-            ctx.reset();
-            ctx.save();
-            ctx.scale(1.0 / dpr, 1.0 / dpr);
-            root.drawBackgroundFill(ctx, root.totalW, root.totalH);
-            root.drawFrameShadow(ctx, root.pad, root.pad, root.cropW, root.cropH, root.effectiveRadius, 1.0);
-            ctx.restore();
-            cacheKey = key;
-        }
-    }
-
-    Canvas {
-        id: exportCanvas
-        visible: true
-        opacity: 0
-        x: -10000
-        y: -10000
-        renderTarget: Canvas.Image
-        renderStrategy: Canvas.Immediate
-        property var pendingCallback: null
-        property string pendingSavePath: ""
-        property bool pendingIncludeFrame: true
-        property var exportQueue: []
-        property real exportDpr: 1.0
-
-        function enqueueExport(savePath, callback, includeFrame) {
-            exportQueue.push({
-                "savePath": savePath,
-                "callback": callback,
-                "includeFrame": includeFrame !== false
-            });
-            if (!pendingCallback)
-                _drainNext();
-        }
-
-        function _drainNext() {
-            if (pendingCallback || exportQueue.length === 0)
-                return;
-            const job = exportQueue.shift();
-            pendingCallback = job.callback;
-            pendingSavePath = job.savePath;
-            pendingIncludeFrame = job.includeFrame;
-            // Match QQuickCanvasItem's backing store to exact pixel output:
-            // Qt multiplies Canvas layout size by the window's effective devicePixelRatio.
-            // Dividing width/height by exportDpr and scaling ctx by 1/exportDpr yields an exact 1:1 pixel output.
-            exportDpr = Math.max(1.0, (root.Window.window && root.Window.window.devicePixelRatio > 0)
-                ? root.Window.window.devicePixelRatio
-                : (Screen.devicePixelRatio || 1.0));
-            const useFrame = pendingIncludeFrame && root.editorState.effectiveBackgroundMode !== "none";
-            const outW = useFrame ? root.totalW : root.cropW;
-            const outH = useFrame ? root.totalH : root.cropH;
-            width = Math.max(1, outW / exportDpr);
-            height = Math.max(1, outH / exportDpr);
-            if (isImageLoaded(root.imageUrl))
-                requestPaint();
-            else
-                loadImage(root.imageUrl);
-        }
-
-        function _finishExport(cb, result) {
-            if (cb)
-                cb(result);
-            _drainNext();
-        }
-
-        onImageLoaded: {
-            if (!pendingCallback)
-                return;
-            if (isImageLoaded(root.imageUrl)) {
-                requestPaint();
-            } else {
-                const cb = pendingCallback;
-                pendingCallback = null;
-                pendingSavePath = "";
-                _finishExport(cb, "");
+        onStatusChanged: {
+            if (status === Loader.Error) {
+                console.warn("[export] failed to instantiate export canvases");
+                const pending = root._pendingExports.slice();
+                root._pendingExports = [];
+                root._exportReady = false;
+                for (let i = 0; i < pending.length; i++) {
+                    if (pending[i].callback)
+                        pending[i].callback("");
+                }
             }
         }
-
-        onPaint: {
-            if (!pendingCallback)
-                return;
-            const cb = pendingCallback;
-            const savePath = pendingSavePath;
-            const includeFrame = pendingIncludeFrame;
-            pendingCallback = null;
-            pendingSavePath = "";
-
-            const ctx = getContext("2d");
-            if (!ctx) {
-                console.warn("[export] failed to get 2d context");
-                _finishExport(cb, "");
-                return;
+        onLoaded: {
+            const pending = root._pendingExports.slice();
+            root._pendingExports = [];
+            for (let i = 0; i < pending.length; i++) {
+                const job = pending[i];
+                item.enqueueExport(job.savePath, job.callback, job.includeFrame);
             }
-            let result = "";
-            try {
-                ctx.reset();
-                ctx.save();
-                ctx.scale(1.0 / exportDpr, 1.0 / exportDpr);
+        }
+        sourceComponent: Item {
+            function enqueueExport(savePath, callback, includeFrame) {
+                exportCanvas.enqueueExport(savePath, callback, includeFrame);
+            }
 
-                const useFrame = includeFrame && root.editorState.effectiveBackgroundMode !== "none";
-                const innerR = useFrame ? root.effectiveRadius : 0;
-                if (useFrame) {
-                    frameCacheCanvas.ensureRendered(exportDpr);
-                    ctx.drawImage(frameCacheCanvas, 0, 0, root.totalW, root.totalH);
-                    ctx.translate(root.pad, root.pad);
+            Canvas {
+                id: frameCacheCanvas
+                renderTarget: Canvas.Image
+                renderStrategy: Canvas.Immediate
+                property string cacheKey: ""
+                property real cacheDpr: 1.0
+
+                function currentKey(dpr) {
+                    return [
+                        root.totalW, root.totalH, root.pad, root.cropW, root.cropH, root.effectiveRadius,
+                        root.editorState.effectiveBackgroundMode,
+                        root.editorState.backgroundSolidColor.toString(),
+                        root.editorState.backgroundGradientStart.toString(),
+                        root.editorState.backgroundGradientEnd.toString(),
+                        root.editorState.backgroundGradientAngle,
+                        root.editorState.backgroundShadow,
+                        dpr
+                    ].join("|");
                 }
 
-                if (innerR > 0) {
-                    ctx.beginPath();
-                    ctx.roundedRect(0, 0, root.cropW, root.cropH, innerR, innerR);
-                    ctx.clip();
-                }
-
-                ctx.save();
-                ctx.translate(-root.viewCropX, -root.viewCropY);
-                if (isImageLoaded(root.imageUrl)) {
-                    const rawW = root.editorState.screenshotWidth;
-                    const rawH = root.editorState.screenshotHeight;
+                function ensureRendered(dpr) {
+                    const key = currentKey(dpr);
+                    if (cacheKey === key && width > 0 && height > 0)
+                        return;
+                    cacheDpr = dpr;
+                    width = Math.max(1, root.totalW / dpr);
+                    height = Math.max(1, root.totalH / dpr);
+                    const ctx = getContext("2d");
+                    if (!ctx)
+                        return;
+                    ctx.reset();
                     ctx.save();
-                    ctx.translate(root.uncroppedW / 2, root.uncroppedH / 2);
-                    if (root.editorState.rotationAngle !== 0)
-                        ctx.rotate(root.editorState.rotationAngle * Math.PI / 180);
-                    const sx = root.editorState.flipH ? -1 : 1;
-                    const sy = root.editorState.flipV ? -1 : 1;
-                    if (sx !== 1 || sy !== 1)
-                        ctx.scale(sx, sy);
-                    ctx.drawImage(root.imageUrl, -rawW / 2, -rawH / 2, rawW, rawH);
+                    ctx.scale(1.0 / dpr, 1.0 / dpr);
+                    root.drawBackgroundFill(ctx, root.totalW, root.totalH);
+                    root.drawFrameShadow(ctx, root.pad, root.pad, root.cropW, root.cropH, root.effectiveRadius, 1.0);
                     ctx.restore();
+                    cacheKey = key;
+                }
+            }
+
+            Canvas {
+                id: exportCanvas
+                renderTarget: Canvas.Image
+                renderStrategy: Canvas.Immediate
+                property var pendingCallback: null
+                property string pendingSavePath: ""
+                property bool pendingIncludeFrame: true
+                property var exportQueue: []
+                property real exportDpr: 1.0
+
+                function enqueueExport(savePath, callback, includeFrame) {
+                    exportQueue.push({
+                        "savePath": savePath,
+                        "callback": callback,
+                        "includeFrame": includeFrame !== false
+                    });
+                    if (!pendingCallback)
+                        _drainNext();
                 }
 
-                const renderConfig = root.buildRenderConfig(exportCanvas);
-                root.drawAnnotations(ctx, renderConfig, false);
-                ctx.restore();
+                function _drainNext() {
+                    if (pendingCallback || exportQueue.length === 0)
+                        return;
+                    const job = exportQueue.shift();
+                    pendingCallback = job.callback;
+                    pendingSavePath = job.savePath;
+                    pendingIncludeFrame = job.includeFrame;
+                    // Match QQuickCanvasItem's backing store to exact pixel output:
+                    // Qt multiplies Canvas layout size by the window's effective devicePixelRatio.
+                    // Dividing width/height by exportDpr and scaling ctx by 1/exportDpr yields an exact 1:1 pixel output.
+                    exportDpr = Math.max(1.0, (root.Window.window && root.Window.window.devicePixelRatio > 0)
+                        ? root.Window.window.devicePixelRatio
+                        : (Screen.devicePixelRatio || 1.0));
+                    const useFrame = pendingIncludeFrame && root.editorState.effectiveBackgroundMode !== "none";
+                    const outW = useFrame ? root.totalW : root.cropW;
+                    const outH = useFrame ? root.totalH : root.cropH;
+                    width = Math.max(1, outW / exportDpr);
+                    height = Math.max(1, outH / exportDpr);
+                    if (isImageLoaded(root.imageUrl))
+                        requestPaint();
+                    else
+                        loadImage(root.imageUrl);
+                }
 
-                root.drawWatermarkOverlay(ctx);
+                function _finishExport(cb, result) {
+                    if (cb)
+                        cb(result);
+                    _drainNext();
+                }
 
-                ctx.restore();
-                result = savePath ? (save(savePath) ? savePath : "") : toDataURL("image/png");
-                if (savePath && !result)
-                    console.warn("[export] canvas.save failed for", savePath);
-            } catch (e) {
-                console.warn("[export] onPaint error:", e);
-                result = "";
+                onImageLoaded: {
+                    if (!pendingCallback)
+                        return;
+                    if (isImageLoaded(root.imageUrl)) {
+                        requestPaint();
+                    } else {
+                        const cb = pendingCallback;
+                        pendingCallback = null;
+                        pendingSavePath = "";
+                        _finishExport(cb, "");
+                    }
+                }
+
+                onPaint: {
+                    if (!pendingCallback)
+                        return;
+                    const cb = pendingCallback;
+                    const savePath = pendingSavePath;
+                    const includeFrame = pendingIncludeFrame;
+                    pendingCallback = null;
+                    pendingSavePath = "";
+
+                    const ctx = getContext("2d");
+                    if (!ctx) {
+                        console.warn("[export] failed to get 2d context");
+                        _finishExport(cb, "");
+                        return;
+                    }
+                    let result = "";
+                    try {
+                        ctx.reset();
+                        ctx.save();
+                        ctx.scale(1.0 / exportDpr, 1.0 / exportDpr);
+
+                        const useFrame = includeFrame && root.editorState.effectiveBackgroundMode !== "none";
+                        const innerR = useFrame ? root.effectiveRadius : 0;
+                        if (useFrame) {
+                            frameCacheCanvas.ensureRendered(exportDpr);
+                            ctx.drawImage(frameCacheCanvas, 0, 0, root.totalW, root.totalH);
+                            ctx.translate(root.pad, root.pad);
+                        }
+
+                        if (innerR > 0) {
+                            ctx.beginPath();
+                            ctx.roundedRect(0, 0, root.cropW, root.cropH, innerR, innerR);
+                            ctx.clip();
+                        }
+
+                        ctx.save();
+                        ctx.translate(-root.viewCropX, -root.viewCropY);
+                        if (isImageLoaded(root.imageUrl)) {
+                            const rawW = root.editorState.screenshotWidth;
+                            const rawH = root.editorState.screenshotHeight;
+                            ctx.save();
+                            ctx.translate(root.uncroppedW / 2, root.uncroppedH / 2);
+                            if (root.editorState.rotationAngle !== 0)
+                                ctx.rotate(root.editorState.rotationAngle * Math.PI / 180);
+                            const sx = root.editorState.flipH ? -1 : 1;
+                            const sy = root.editorState.flipV ? -1 : 1;
+                            if (sx !== 1 || sy !== 1)
+                                ctx.scale(sx, sy);
+                            ctx.drawImage(root.imageUrl, -rawW / 2, -rawH / 2, rawW, rawH);
+                            ctx.restore();
+                        }
+
+                        const renderConfig = root.buildRenderConfig(exportCanvas);
+                        root.drawAnnotations(ctx, renderConfig, false);
+                        ctx.restore();
+
+                        root.drawWatermarkOverlay(ctx);
+
+                        ctx.restore();
+                        result = savePath ? (save(savePath) ? savePath : "") : toDataURL("image/png");
+                        if (savePath && !result)
+                            console.warn("[export] canvas.save failed for", savePath);
+                    } catch (e) {
+                        console.warn("[export] onPaint error:", e);
+                        result = "";
+                    }
+                    _finishExport(cb, result);
+                }
             }
-            _finishExport(cb, result);
         }
     }
 }

@@ -64,8 +64,12 @@ function ellipseEdgePoint(cx, cy, rx, ry, tx, ty) {
 function getTransformedSourcePos(x, y, config) {
     if (!config || !config.bgImageItem) return { x: Math.floor(x), y: Math.floor(y) };
 
-    const rawW = config.bgImageItem.sourceSize.width;
-    const rawH = config.bgImageItem.sourceSize.height;
+    const rawW = (config.bgImageItem.sourceSize && config.bgImageItem.sourceSize.width > 0)
+        ? config.bgImageItem.sourceSize.width
+        : (config.sourceWidth || config.canvasWidth);
+    const rawH = (config.bgImageItem.sourceSize && config.bgImageItem.sourceSize.height > 0)
+        ? config.bgImageItem.sourceSize.height
+        : (config.sourceHeight || config.canvasHeight);
     const rot = (config.bgRotation !== undefined) ? config.bgRotation : 0;
     const flipH = !!config.bgFlipH;
     const flipV = !!config.bgFlipV;
@@ -979,8 +983,12 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                 if (imgSource && (hasLoadedUrl || (config.bgImageItem && config.bgImageItem.status === 1 /* Image.Ready */))) {
                     const pixelateMeta = Constants.getToolMeta("pixelate");
                     const blockSize = Math.max(1, Math.round(Math.max(pixelateMeta.previewClampMin, Math.min(pixelateMeta.previewClampMax, stroke.width * 3))));
-                    const imgW = config.bgImageItem ? config.bgImageItem.sourceSize.width : config.canvasWidth;
-                    const imgH = config.bgImageItem ? config.bgImageItem.sourceSize.height : config.canvasHeight;
+                    const imgW = (config.bgImageItem && config.bgImageItem.sourceSize && config.bgImageItem.sourceSize.width > 0)
+                        ? config.bgImageItem.sourceSize.width
+                        : (config.sourceWidth || config.canvasWidth);
+                    const imgH = (config.bgImageItem && config.bgImageItem.sourceSize && config.bgImageItem.sourceSize.height > 0)
+                        ? config.bgImageItem.sourceSize.height
+                        : (config.sourceHeight || config.canvasHeight);
                     const overlap = Math.min(blockSize, 2);
                     for (let y = ry; y < ry + rh; y += blockSize) {
                         for (let x = rx; x < rx + rw; x += blockSize) {
@@ -1213,13 +1221,15 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                 ctx.stroke();
 
                 // 3. Draw destination image (foreground magnified pop-up view)
-                if (config.bgImageItem && config.bgImageItem.status === 1) {
-                    const rawW = config.bgImageItem.sourceSize
+                const calloutHasLoadedUrl = Boolean(config.sourceImageUrl && config.canvas && config.canvas.isImageLoaded && config.canvas.isImageLoaded(config.sourceImageUrl));
+                const calloutImgSource = calloutHasLoadedUrl ? config.sourceImageUrl : ((config.bgImageItem && config.bgImageItem.status === 1) ? config.bgImageItem : null);
+                if (calloutImgSource) {
+                    const rawW = (config.bgImageItem && config.bgImageItem.sourceSize && config.bgImageItem.sourceSize.width > 0)
                         ? config.bgImageItem.sourceSize.width
-                        : (config.bgImageItem.width || 0);
-                    const rawH = config.bgImageItem.sourceSize
+                        : (config.sourceWidth || (config.bgImageItem ? config.bgImageItem.width : 0));
+                    const rawH = (config.bgImageItem && config.bgImageItem.sourceSize && config.bgImageItem.sourceSize.height > 0)
                         ? config.bgImageItem.sourceSize.height
-                        : (config.bgImageItem.height || 0);
+                        : (config.sourceHeight || (config.bgImageItem ? config.bgImageItem.height : 0));
                     if (rawW > 0 && rawH > 0) {
                         const rotation = config.bgRotation || 0;
                         const isRotated90 = rotation === 90 || rotation === 270;
@@ -1242,7 +1252,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                         ctx.translate(imageW / 2, imageH / 2);
                         if (rotation !== 0) ctx.rotate(rotation * Math.PI / 180);
                         ctx.scale(config.bgFlipH ? -1 : 1, config.bgFlipV ? -1 : 1);
-                        ctx.drawImage(config.bgImageItem, -rawW / 2, -rawH / 2, rawW, rawH);
+                        ctx.drawImage(calloutImgSource, -rawW / 2, -rawH / 2, rawW, rawH);
                         ctx.restore();
                     }
                 }
