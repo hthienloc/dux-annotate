@@ -113,23 +113,10 @@ Item {
                 return true;
         }
         const cur = root.editorState.currentStroke;
-        if (cur && (cur.tool === "pixelate" || cur.tool === "callout"))
+        if (cur && cur.tool === "pixelate")
             return true;
         const copied = root.editorState.pastePreviewActive ? root.editorState.copiedStroke : null;
         return Boolean(copied && (copied.tool === "pixelate" || copied.tool === "callout"));
-    }
-
-    function _needsDrawingCanvasPaint() {
-        const es = root.editorState;
-        if (es.watermarkEnabled)
-            return true;
-        if (!es.showAnnotations)
-            return false;
-        if (es.strokes.length > 0)
-            return true;
-        if (es.currentStroke && !Helpers.isOverlaySafe(es.currentStroke))
-            return true;
-        return Boolean(es.pastePreviewActive && es.copiedStroke && !Helpers.isOverlaySafe(es.copiedStroke));
     }
 
     function buildRenderConfig(targetCanvas) {
@@ -374,30 +361,22 @@ Item {
     Connections {
         target: root.editorState
         function onPaintRequested() {
-            if (drawingCanvas._hasContent || root._needsDrawingCanvasPaint())
-                drawingCanvas.requestPaint();
+            drawingCanvas.requestPaint();
             if (overlayCanvas._hasContent || (root.editorState.showAnnotations && Helpers.isOverlaySafe(root.editorState.currentStroke)))
                 overlayCanvas.requestPaint();
         }
         function onImageReset() {
             drawMouseArea.hoveredStrokeIdx = -1;
-            if (handlesCanvas._hasContent)
-                handlesCanvas.requestPaint();
+            handlesCanvas.requestPaint();
         }
-        function onWatermarkEnabledChanged() {
-            if (!root.editorState._resetting)
-                drawingCanvas.requestPaint();
-        }
+        function onWatermarkEnabledChanged() { drawingCanvas.requestPaint(); }
         function onWatermarkTextChanged() {
-            if (!root.editorState._resetting && root.editorState.watermarkEnabled)
+            if (root.editorState.watermarkEnabled)
                 drawingCanvas.requestPaint();
         }
-        function onCurrentToolChanged() {
-            if (!root.editorState._resetting && (handlesCanvas._hasContent || root.editorState.currentTool === "select"))
-                handlesCanvas.requestPaint();
-        }
+        function onCurrentToolChanged() { handlesCanvas.requestPaint(); }
         function onShowAnnotationsChanged() {
-            if (!root.editorState._resetting && !root.editorState.showAnnotations)
+            if (!root.editorState.showAnnotations)
                 handlesCanvas.requestPaint();
         }
         function onZoomScaleChanged() {
@@ -565,27 +544,21 @@ Item {
                     onStatusChanged: {
                         if (status === Image.Ready) {
                             if (CaptureService.imageWidth <= 0 && implicitWidth > 0) {
-                                if (root.editorState.strokes.length === 0) {
-                                    root.editorState.resetForImage(implicitWidth, implicitHeight);
-                                    return;
-                                }
                                 root.editorState.screenshotWidth = implicitWidth;
                                 root.editorState.screenshotHeight = implicitHeight;
                                 if (!root.editorState.hasSelection)
                                     root.editorState.cropRect = Qt.rect(0, 0, implicitWidth, implicitHeight);
                             }
-                            if (root.hasImageDependentStroke()) {
+                            if (root.hasImageDependentStroke())
                                 drawingCanvas.requestPaint();
-                                if (root.editorState.currentStroke && root.editorState.currentStroke.tool === "callout")
-                                    overlayCanvas.requestPaint();
-                            }
+                            if (root.editorState.currentStroke && root.editorState.currentStroke.tool === "callout")
+                                overlayCanvas.requestPaint();
                         }
                     }
                 }
 
                 Canvas {
                     id: drawingCanvas
-                    property bool _hasContent: false
                     x: 0
                     y: 0
                     width: Math.max(1, Math.round(root.cropW * root.canvasScale))
@@ -604,27 +577,22 @@ Item {
                         if (!ctx)
                             return;
                         ctx.reset();
-                        const hasBaked = root._needsDrawingCanvasPaint();
-                        _hasContent = hasBaked;
-                        if (hasBaked) {
+                        ctx.save();
+                        ctx.scale(root.canvasScale, root.canvasScale);
+                        ctx.translate(-root.viewCropX, -root.viewCropY);
+
+                        const renderConfig = root.buildRenderConfig(drawingCanvas);
+                        root.drawAnnotations(ctx, renderConfig, true);
+
+                        ctx.restore();
+
+                        if (root.editorState.watermarkEnabled) {
                             ctx.save();
                             ctx.scale(root.canvasScale, root.canvasScale);
-                            ctx.translate(-root.viewCropX, -root.viewCropY);
-
-                            const renderConfig = root.buildRenderConfig(drawingCanvas);
-                            root.drawAnnotations(ctx, renderConfig, true);
-
+                            root.drawWatermarkOverlay(ctx);
                             ctx.restore();
-
-                            if (root.editorState.watermarkEnabled) {
-                                ctx.save();
-                                ctx.scale(root.canvasScale, root.canvasScale);
-                                root.drawWatermarkOverlay(ctx);
-                                ctx.restore();
-                            }
                         }
                         if (root.editorState.showAnnotations && root.editorState.currentTool === "select"
-                            && (handlesCanvas._hasContent || root.editorState.selectedStroke || root.editorState.pastePreviewActive || drawMouseArea.hoveredStrokeIdx >= 0)
                             && !(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight"))
                             handlesCanvas.requestPaint();
                     }
@@ -694,7 +662,6 @@ Item {
         // Unclipped overlay for crop and selection handles so handles outside the image stay visible.
         Canvas {
             id: handlesCanvas
-            property bool _hasContent: false
             readonly property real pad: 48
             x: root.vpX - pad * root.editorState.zoomScale
             y: root.vpY - pad * root.editorState.zoomScale
@@ -716,7 +683,6 @@ Item {
                 ctx.save();
                 ctx.translate(pad, pad);
 
-                let drew = false;
                 if (root.editorState.showAnnotations && root.editorState.currentTool === "select") {
                     ctx.scale(root.canvasScale, root.canvasScale);
                     ctx.translate(-root.viewCropX, -root.viewCropY);
@@ -737,22 +703,16 @@ Item {
                         const renderConfig = root.buildRenderConfig(handlesCanvas);
                         DrawingRenderer.drawStroke(ctx, liveStroke, Helpers, Qt, Style, renderConfig);
                         ctx.restore();
-                        drew = true;
                     }
                     if (drawMouseArea.hoveredStrokeIdx >= 0 && drawMouseArea.hoveredStrokeIdx < root.editorState.strokes.length) {
                         const hovered = root.editorState.strokes[drawMouseArea.hoveredStrokeIdx];
-                        if (hovered && hovered !== sel) {
+                        if (hovered && hovered !== sel)
                             DrawingRenderer.drawHoverOutline(ctx, hovered, Style, Helpers, root.displayScale);
-                            drew = true;
-                        }
                     }
                     const handleStroke = pastePreview || sel;
-                    if (handleStroke) {
+                    if (handleStroke)
                         DrawingRenderer.drawSelectionHandles(ctx, handleStroke, Style, Qt, Helpers, root.displayScale);
-                        drew = true;
-                    }
                 }
-                _hasContent = drew;
 
                 ctx.restore();
             }
@@ -808,116 +768,112 @@ Item {
             }
         }
 
-        // M3 Expressive Canvas Color Picker Card (F or Hold G) — lazily instantiated while active.
-        Loader {
-            anchors.fill: parent
-            active: (root.editorState.enableMagnifier || root.editorState.currentTool === "colorpicker") && drawMouseArea.containsMouse
+        // M3 Expressive Canvas Color Picker Card (F or Hold G)
+        StyledRect {
+            id: magnifierItem
+            readonly property bool activeInspect: (root.editorState.enableMagnifier || root.editorState.currentTool === "colorpicker") && drawMouseArea.containsMouse
+            readonly property color sampled: root.editorState.hoveredColor
+            readonly property bool isLightSample: Helpers.getLuminance(sampled) > 0.55
+            readonly property color swatchTextColor: isLightSample ? ThemeService.contrastDark : ThemeService.contrastLight
+            readonly property string hexStr: Helpers.formatHexColor(sampled).toUpperCase()
+            readonly property string rgbStr: Math.round(sampled.r * 255) + ", " + Math.round(sampled.g * 255) + ", " + Math.round(sampled.b * 255)
+            readonly property real loupeZoom: 6.0
+
+            visible: activeInspect
+            width: 140
+            implicitHeight: inspectorCol.implicitHeight
+            radius: Style.cornerRadiusL
+            color: Style.surfaceContainerHigh
+            border.width: Style.outlineWidth
+            border.color: Style.outlineMedium
+            clip: true
             z: 30
-            sourceComponent: Item {
-                StyledRect {
-                    id: magnifierItem
-                    readonly property color sampled: root.editorState.hoveredColor
-                    readonly property bool isLightSample: Helpers.getLuminance(sampled) > 0.55
-                    readonly property color swatchTextColor: isLightSample ? ThemeService.contrastDark : ThemeService.contrastLight
-                    readonly property string hexStr: Helpers.formatHexColor(sampled).toUpperCase()
-                    readonly property string rgbStr: Math.round(sampled.r * 255) + ", " + Math.round(sampled.g * 255) + ", " + Math.round(sampled.b * 255)
-                    readonly property real loupeZoom: 6.0
 
-                    width: 140
-                    implicitHeight: inspectorCol.implicitHeight
-                    radius: Style.cornerRadiusL
-                    color: Style.surfaceContainerHigh
-                    border.width: Style.outlineWidth
-                    border.color: Style.outlineMedium
-                    clip: true
+            readonly property real cursorPxX: root.vpX + root.editorState.cursorX * root.displayScale
+            readonly property real cursorPxY: root.vpY + root.editorState.cursorY * root.displayScale
+            x: (cursorPxX + Style.spacingL + width <= parent.width) ? (cursorPxX + Style.spacingL) : Math.max(0, cursorPxX - width - Style.spacingL)
+            y: (cursorPxY - height - Style.spacingL >= 0) ? (cursorPxY - height - Style.spacingL) : Math.min(parent.height - height, cursorPxY + Style.spacingL)
 
-                    readonly property real cursorPxX: root.vpX + root.editorState.cursorX * root.displayScale
-                    readonly property real cursorPxY: root.vpY + root.editorState.cursorY * root.displayScale
-                    x: (cursorPxX + Style.spacingL + width <= parent.width) ? (cursorPxX + Style.spacingL) : Math.max(0, cursorPxX - width - Style.spacingL)
-                    y: (cursorPxY - height - Style.spacingL >= 0) ? (cursorPxY - height - Style.spacingL) : Math.min(parent.height - height, cursorPxY + Style.spacingL)
+            ElevationShadow {
+                anchors.fill: parent
+                z: -1
+                level: Style.elevationLevel3
+                targetColor: magnifierItem.color
+                targetRadius: magnifierItem.radius
+            }
 
-                    ElevationShadow {
-                        anchors.fill: parent
-                        z: -1
-                        level: Style.elevationLevel3
-                        targetColor: magnifierItem.color
-                        targetRadius: magnifierItem.radius
-                    }
+            Column {
+                id: inspectorCol
+                width: parent.width
+
+                // Full-width picked color header with auto-contrast HEX/RGB text.
+                Rectangle {
+                    width: parent.width
+                    implicitHeight: colorLabelCol.implicitHeight + Style.spacingS * 2
+                    color: magnifierItem.sampled
 
                     Column {
-                        id: inspectorCol
-                        width: parent.width
+                        id: colorLabelCol
+                        anchors.centerIn: parent
+                        spacing: 1
 
-                        // Full-width picked color header with auto-contrast HEX/RGB text.
-                        Rectangle {
-                            width: parent.width
-                            implicitHeight: colorLabelCol.implicitHeight + Style.spacingS * 2
-                            color: magnifierItem.sampled
-
-                            Column {
-                                id: colorLabelCol
-                                anchors.centerIn: parent
-                                spacing: 1
-
-                                NumericText {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    isMonospace: true
-                                    reserveText: "#FFFFFF"
-                                    text: magnifierItem.hexStr
-                                    font.pixelSize: Style.fontSizeMedium
-                                    font.weight: Style.fontWeightBold
-                                    font.features: ({ "tnum": 1 })
-                                    color: magnifierItem.swatchTextColor
-                                }
-
-                                NumericText {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    isMonospace: true
-                                    reserveText: "255, 255, 255"
-                                    text: magnifierItem.rgbStr
-                                    font.pixelSize: Style.fontSizeXSmall
-                                    font.features: ({ "tnum": 1 })
-                                    color: Style.withAlpha(magnifierItem.swatchTextColor, 0.8)
-                                }
-                            }
+                        NumericText {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            isMonospace: true
+                            reserveText: "#FFFFFF"
+                            text: magnifierItem.hexStr
+                            font.pixelSize: Style.fontSizeMedium
+                            font.weight: Style.fontWeightBold
+                            font.features: ({ "tnum": 1 })
+                            color: magnifierItem.swatchTextColor
                         }
 
-                        // Live GPU-magnified pixel preview around the cursor.
-                        Item {
-                            id: zoomPreview
-                            width: parent.width
-                            height: 96
-                            clip: true
-
-                            ShaderEffectSource {
-                                anchors.fill: parent
-                                live: true
-                                smooth: false
-                                hideSource: false
-                                sourceItem: canvasViewport
-                                sourceRect: {
-                                    const effZoom = magnifierItem.loupeZoom * Math.max(0.01, root.editorState.zoomScale);
-                                    const srcW = zoomPreview.width / effZoom;
-                                    const srcH = zoomPreview.height / effZoom;
-                                    return Qt.rect(
-                                        root.editorState.cursorX * root.fitScale - srcW / 2,
-                                        root.editorState.cursorY * root.fitScale - srcH / 2,
-                                        srcW,
-                                        srcH
-                                    );
-                                }
-                            }
-
-                            // Centered reticle marking the exact sampled pixel.
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: Math.max(6, Math.round(magnifierItem.loupeZoom))
-                                height: Math.max(6, Math.round(magnifierItem.loupeZoom))
-                                color: "transparent"
-                                border.width: 1
-                                border.color: magnifierItem.isLightSample ? ThemeService.contrastDark : ThemeService.contrastLight
-                            }
+                        NumericText {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            isMonospace: true
+                            reserveText: "255, 255, 255"
+                            text: magnifierItem.rgbStr
+                            font.pixelSize: Style.fontSizeXSmall
+                            font.features: ({ "tnum": 1 })
+                            color: Style.withAlpha(magnifierItem.swatchTextColor, 0.8)
                         }
+                    }
+                }
+
+                // Live GPU-magnified pixel preview around the cursor.
+                Item {
+                    id: zoomPreview
+                    width: parent.width
+                    height: 96
+                    clip: true
+
+                    ShaderEffectSource {
+                        anchors.fill: parent
+                        live: magnifierItem.activeInspect
+                        smooth: false
+                        hideSource: false
+                        sourceItem: canvasViewport
+                        sourceRect: {
+                            const effZoom = magnifierItem.loupeZoom * Math.max(0.01, root.editorState.zoomScale);
+                            const srcW = zoomPreview.width / effZoom;
+                            const srcH = zoomPreview.height / effZoom;
+                            return Qt.rect(
+                                root.editorState.cursorX * root.fitScale - srcW / 2,
+                                root.editorState.cursorY * root.fitScale - srcH / 2,
+                                srcW,
+                                srcH
+                            );
+                        }
+                    }
+
+                    // Centered reticle marking the exact sampled pixel.
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: Math.max(6, Math.round(magnifierItem.loupeZoom))
+                        height: Math.max(6, Math.round(magnifierItem.loupeZoom))
+                        color: "transparent"
+                        border.width: 1
+                        border.color: magnifierItem.isLightSample ? ThemeService.contrastDark : ThemeService.contrastLight
                     }
                 }
             }
@@ -1207,20 +1163,18 @@ Item {
 
                 ctx.save();
                 ctx.translate(-root.viewCropX, -root.viewCropY);
-                if (isImageLoaded(root.imageUrl)) {
-                    const rawW = root.editorState.screenshotWidth;
-                    const rawH = root.editorState.screenshotHeight;
-                    ctx.save();
-                    ctx.translate(root.uncroppedW / 2, root.uncroppedH / 2);
-                    if (root.editorState.rotationAngle !== 0)
-                        ctx.rotate(root.editorState.rotationAngle * Math.PI / 180);
-                    const sx = root.editorState.flipH ? -1 : 1;
-                    const sy = root.editorState.flipV ? -1 : 1;
-                    if (sx !== 1 || sy !== 1)
-                        ctx.scale(sx, sy);
-                    ctx.drawImage(root.imageUrl, -rawW / 2, -rawH / 2, rawW, rawH);
-                    ctx.restore();
-                }
+                const rawW = root.editorState.screenshotWidth;
+                const rawH = root.editorState.screenshotHeight;
+                ctx.save();
+                ctx.translate(root.uncroppedW / 2, root.uncroppedH / 2);
+                if (root.editorState.rotationAngle !== 0)
+                    ctx.rotate(root.editorState.rotationAngle * Math.PI / 180);
+                const sx = root.editorState.flipH ? -1 : 1;
+                const sy = root.editorState.flipV ? -1 : 1;
+                if (sx !== 1 || sy !== 1)
+                    ctx.scale(sx, sy);
+                ctx.drawImage(root.imageUrl, -rawW / 2, -rawH / 2, rawW, rawH);
+                ctx.restore();
 
                 const renderConfig = root.buildRenderConfig(exportCanvas);
                 root.drawAnnotations(ctx, renderConfig, false);

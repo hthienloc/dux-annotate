@@ -67,9 +67,6 @@ func Start(ctx context.Context, appID, version string) (*Backend, error) {
 	if err := b.server.Listen(); err != nil {
 		cancel()
 		b.closeFiles()
-		if b.history != nil {
-			b.history.close()
-		}
 		return nil, err
 	}
 	b.wg.Add(1)
@@ -104,9 +101,6 @@ func (b *Backend) Close() {
 	b.clipMu.Unlock()
 	b.server.Close()
 	b.closeFiles()
-	if b.history != nil {
-		b.history.close()
-	}
 	b.wg.Wait()
 }
 

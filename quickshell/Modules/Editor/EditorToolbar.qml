@@ -254,120 +254,139 @@ Item {
         }
     }
 
-    // Separate contextual sub-options pill above optionsPill — lazily created only for text/callout.
-    Loader {
-        active: root.hasSubOptions
+    // Separate contextual sub-options pill above optionsPill (prevents optionsPill from shifting/flickering)
+    StyledRect {
+        id: subOptionsPill
+        visible: root.hasSubOptions
+        opacity: root.hasSubOptions ? 1.0 : 0.0
+        enabled: root.hasSubOptions
+        scale: root.hasSubOptions ? 1.0 : 0.96
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: optionsPill.top
         anchors.bottomMargin: Style.spacingS
-        sourceComponent: StyledRect {
-            id: subOptionsPill
-            implicitWidth: subOptionsRow.implicitWidth + Style.spacingL * 2
-            implicitHeight: Style.buttonHeightS + Style.spacingXS * 2
-            radius: Style.fullRadius(implicitWidth, implicitHeight)
-            color: Style.surfaceContainerHigh
-            border.width: root.showBorder ? Style.outlineWidth : 0
-            border.color: Style.outlineVariant
+        implicitWidth: subOptionsRow.implicitWidth + Style.spacingL * 2
+        implicitHeight: Style.buttonHeightS + Style.spacingXS * 2
+        radius: Style.fullRadius(implicitWidth, implicitHeight)
+        color: Style.surfaceContainerHigh
+        border.width: root.showBorder ? Style.outlineWidth : 0
+        border.color: Style.outlineVariant
 
+        Behavior on opacity {
+            enabled: root.hasSubOptions && !Style.reduceMotion
+            NumberAnimation {
+                duration: Style.expressiveDurations.expressiveEffects
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.expressiveCurves.expressiveEffects
+            }
+        }
+
+        Behavior on scale {
+            enabled: root.hasSubOptions && !Style.reduceMotion
+            NumberAnimation {
+                duration: Style.expressiveDurations.expressiveFastSpatial
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.expressiveCurves.expressiveFastSpatial
+            }
+        }
+
+        Row {
+            id: subOptionsRow
+            anchors.centerIn: parent
+            spacing: Style.spacingXS
+
+            // Text sub-options (bold | italic | underline | background)
+            DButtonGroup {
+                id: textStyleGroup
+                visible: root.editorState.effectiveTool === "text"
+                anchors.verticalCenter: parent.verticalCenter
+                size: "small"
+                iconOnly: true
+                checkEnabled: false
+                minButtonWidth: Style.buttonHeightXS
+                buttonPadding: Style.spacingS
+                selectionMode: "multi"
+                readonly property var groupModel: root.textToggleOptions.map(o => ({
+                    "text": o.label,
+                    "icon": o.icon,
+                    "tooltip": o.label,
+                    "key": o.key
+                }))
+                model: groupModel
+                onSelectionChanged: (idx, _selected) => {
+                    if (idx >= 0 && idx < root.textToggleOptions.length)
+                        root.editorState.toggleTextStyle(root.textToggleOptions[idx].key);
+                }
+
+                Binding {
+                    target: textStyleGroup
+                    property: "currentSelection"
+                    value: textStyleGroup.groupModel.filter(o => Boolean(root.editorState[o.key]))
+                }
+            }
+
+            // Callout sub-options (border width slider)
             Row {
-                id: subOptionsRow
-                anchors.centerIn: parent
+                visible: root.editorState.effectiveTool === "callout"
+                anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.spacingXS
 
-                // Text sub-options (bold | italic | underline | background)
-                DButtonGroup {
-                    id: textStyleGroup
-                    visible: root.editorState.effectiveTool === "text"
+                DIcon {
                     anchors.verticalCenter: parent.verticalCenter
-                    size: "small"
-                    iconOnly: true
-                    checkEnabled: false
-                    minButtonWidth: Style.buttonHeightXS
-                    buttonPadding: Style.spacingS
-                    selectionMode: "multi"
-                    readonly property var groupModel: root.textToggleOptions.map(o => ({
-                        "text": o.label,
-                        "icon": o.icon,
-                        "tooltip": o.label,
-                        "key": o.key
-                    }))
-                    model: groupModel
-                    onSelectionChanged: (idx, _selected) => {
-                        if (idx >= 0 && idx < root.textToggleOptions.length)
-                            root.editorState.toggleTextStyle(root.textToggleOptions[idx].key);
+                    name: "border_outer"
+                    size: Style.iconSizeSmall
+                    color: Style.onSurfaceVariant
+                }
+
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: I18n.tr("Border")
+                    font.pixelSize: Style.fontSizeSmall
+                    color: Style.onSurfaceVariant
+                }
+
+                DSlider {
+                    id: calloutBorderSlider
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 100
+                    minimum: Constants.getToolMeta("callout").borderWidthMin || 1
+                    maximum: Constants.getToolMeta("callout").borderWidthMax || 10
+                    step: 1
+                    onSliderValueChanged: val => {
+                        const bw = Math.round(val);
+                        root.editorState.calloutBorderWidth = bw;
+                        const sel = (root.editorState.pastePreviewActive && root.editorState.copiedStroke)
+                            ? root.editorState.copiedStroke
+                            : root.editorState.selectedStroke;
+                        if (sel && sel.tool === "callout") {
+                            sel.borderWidth = bw;
+                            root.editorState.requestAnnotationPaintAll();
+                        }
                     }
 
                     Binding {
-                        target: textStyleGroup
-                        property: "currentSelection"
-                        value: textStyleGroup.groupModel.filter(o => Boolean(root.editorState[o.key]))
-                    }
-                }
-
-                // Callout sub-options (border width slider)
-                Row {
-                    visible: root.editorState.effectiveTool === "callout"
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Style.spacingXS
-
-                    DIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: "border_outer"
-                        size: Style.iconSizeSmall
-                        color: Style.onSurfaceVariant
-                    }
-
-                    StyledText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: I18n.tr("Border")
-                        font.pixelSize: Style.fontSizeSmall
-                        color: Style.onSurfaceVariant
-                    }
-
-                    DSlider {
-                        id: calloutBorderSlider
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 100
-                        minimum: Constants.getToolMeta("callout").borderWidthMin || 1
-                        maximum: Constants.getToolMeta("callout").borderWidthMax || 10
-                        step: 1
-                        onSliderValueChanged: val => {
-                            const bw = Math.round(val);
-                            root.editorState.calloutBorderWidth = bw;
+                        target: calloutBorderSlider
+                        property: "value"
+                        value: {
                             const sel = (root.editorState.pastePreviewActive && root.editorState.copiedStroke)
                                 ? root.editorState.copiedStroke
                                 : root.editorState.selectedStroke;
-                            if (sel && sel.tool === "callout") {
-                                sel.borderWidth = bw;
-                                root.editorState.requestAnnotationPaintAll();
-                            }
+                            return (sel && sel.tool === "callout" && sel.borderWidth !== undefined)
+                                ? Math.round(sel.borderWidth)
+                                : Math.round(root.editorState.calloutBorderWidth);
                         }
-
-                        Binding {
-                            target: calloutBorderSlider
-                            property: "value"
-                            value: {
-                                const sel = (root.editorState.pastePreviewActive && root.editorState.copiedStroke)
-                                    ? root.editorState.copiedStroke
-                                    : root.editorState.selectedStroke;
-                                return (sel && sel.tool === "callout" && sel.borderWidth !== undefined)
-                                    ? Math.round(sel.borderWidth)
-                                    : Math.round(root.editorState.calloutBorderWidth);
-                            }
-                            when: !calloutBorderSlider.isDragging
-                            restoreMode: Binding.RestoreBindingOrValue
-                        }
+                        when: !calloutBorderSlider.isDragging
+                        restoreMode: Binding.RestoreBindingOrValue
                     }
+                }
 
-                    NumericText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Math.round(calloutBorderSlider.value) + "px"
-                        reserveText: "10px"
-                        font.pixelSize: Style.fontSizeSmall
-                        font.weight: Style.fontWeightMedium
-                        font.features: ({ "tnum": 1 })
-                        color: Style.onSurfaceVariant
-                    }
+                NumericText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Math.round(calloutBorderSlider.value) + "px"
+                    reserveText: "10px"
+                    font.pixelSize: Style.fontSizeSmall
+                    font.weight: Style.fontWeightMedium
+                    font.features: ({ "tnum": 1 })
+                    color: Style.onSurfaceVariant
                 }
             }
         }

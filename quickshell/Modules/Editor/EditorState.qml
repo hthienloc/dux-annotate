@@ -126,8 +126,6 @@ Item {
     }
 
     onEffectiveToolChanged: {
-        if (_resetting)
-            return;
         if ((pastePreviewActive && copiedStroke) || (selectedStroke && currentTool === "select"))
             return;
         const t = effectiveTool;
@@ -270,12 +268,9 @@ Item {
             requestAnnotationPaintAll();
     }
 
-    property bool _resetting: false
     signal imageReset()
 
     onCurrentToolChanged: {
-        if (_resetting)
-            return;
         if (currentStroke)
             finalizeCurrentStroke();
         if (currentTool === "select") {
@@ -335,64 +330,59 @@ Item {
     function resetForImage(w, h) {
         const iw = w > 0 ? w : 800;
         const ih = h > 0 ? h : 600;
-        _resetting = true;
-        try {
-            screenshotWidth = iw;
-            screenshotHeight = ih;
-            cropRect = Qt.rect(0, 0, iw, ih);
-            hasSelection = false;
-            rotationAngle = 0;
-            flipH = false;
-            flipV = false;
-            strokes = [];
-            undoStack = [];
-            redoStack = [];
-            currentStroke = null;
-            selectedStroke = null;
-            copiedStroke = null;
-            pastePreviewActive = false;
-            editingStroke = null;
-            _editingStrokeBackup = null;
-            activeHandle = "none";
-            isTyping = false;
-            currentTypingText = "";
-            stampCounter = 1;
-            stampIdCounter = 1;
-            _lastSampleCache = null;
-            if (!ConfigService.pref("rememberToolColor", false)) {
-                const defTool = ConfigService.pref("defaultTool", "arrow");
-                currentTool = defTool;
-                lastActiveTool = defTool === "select" ? "pen" : defTool;
-                strokeWidth = Number(ConfigService.pref("defaultStrokeWidth", 12));
-                pixelateIntensity = Number(ConfigService.pref("defaultPixelateIntensity", 8));
-                spotlightIntensity = Number(ConfigService.pref("defaultSpotlightIntensity", 50));
-                calloutZoom = Number(ConfigService.pref("defaultCalloutZoom", 150)) / 100.0;
-                textFontSize = Number(ConfigService.pref("defaultTextFontSize", 36));
-                textBold = Boolean(ConfigService.pref("defaultTextBold", false));
-                textItalic = Boolean(ConfigService.pref("defaultTextItalic", false));
-                textUnderline = Boolean(ConfigService.pref("defaultTextUnderline", false));
-                textBackground = Boolean(ConfigService.pref("defaultTextBackground", false));
-                roundHighlighter = Boolean(ConfigService.pref("roundHighlighter", false));
-                stampOuterRing = Boolean(ConfigService.pref("stampOuterRing", false));
-            }
-            backgroundPadding = Number(ConfigService.pref("defaultBackdropPadding", 5));
-            backgroundRadius = Number(ConfigService.pref("defaultBackdropRadius", 2));
-            backgroundShadow = Number(ConfigService.pref("defaultBackdropShadow", 35));
-            backgroundGradientAngle = Number(ConfigService.pref("defaultBackdropAngle", 45));
-            if (ConfigService.pref("autoApplyBackdrop", false))
-                effectiveBackgroundMode = ConfigService.pref("defaultBackdropMode", "gradient");
-            else
-                effectiveBackgroundMode = "none";
-            const wm = ConfigService.pref("watermarkText", "");
-            watermarkText = wm !== "" ? wm : "{date}";
-            watermarkEnabled = Boolean(ConfigService.pref("watermarkEnabled", false));
-            watermarkOpacity = Number(ConfigService.pref("watermarkOpacity", 25));
-            watermarkPosition = String(ConfigService.pref("watermarkPosition", "bottom_right"));
-            watermarkScale = Number(ConfigService.pref("watermarkScale", 4));
-            resetZoom();
-        } finally {
-            _resetting = false;
+        screenshotWidth = iw;
+        screenshotHeight = ih;
+        cropRect = Qt.rect(0, 0, iw, ih);
+        hasSelection = false;
+        rotationAngle = 0;
+        flipH = false;
+        flipV = false;
+        strokes = [];
+        undoStack = [];
+        redoStack = [];
+        currentStroke = null;
+        selectedStroke = null;
+        copiedStroke = null;
+        pastePreviewActive = false;
+        editingStroke = null;
+        _editingStrokeBackup = null;
+        activeHandle = "none";
+        isTyping = false;
+        currentTypingText = "";
+        stampCounter = 1;
+        stampIdCounter = 1;
+        _lastSampleCache = null;
+        if (!ConfigService.pref("rememberToolColor", false)) {
+            const defTool = ConfigService.pref("defaultTool", "arrow");
+            currentTool = defTool;
+            lastActiveTool = defTool === "select" ? "pen" : defTool;
+            strokeWidth = Number(ConfigService.pref("defaultStrokeWidth", 12));
+            pixelateIntensity = Number(ConfigService.pref("defaultPixelateIntensity", 8));
+            spotlightIntensity = Number(ConfigService.pref("defaultSpotlightIntensity", 50));
+            calloutZoom = Number(ConfigService.pref("defaultCalloutZoom", 150)) / 100.0;
+            textFontSize = Number(ConfigService.pref("defaultTextFontSize", 36));
+            textBold = Boolean(ConfigService.pref("defaultTextBold", false));
+            textItalic = Boolean(ConfigService.pref("defaultTextItalic", false));
+            textUnderline = Boolean(ConfigService.pref("defaultTextUnderline", false));
+            textBackground = Boolean(ConfigService.pref("defaultTextBackground", false));
+            roundHighlighter = Boolean(ConfigService.pref("roundHighlighter", false));
+            stampOuterRing = Boolean(ConfigService.pref("stampOuterRing", false));
         }
+        backgroundPadding = Number(ConfigService.pref("defaultBackdropPadding", 5));
+        backgroundRadius = Number(ConfigService.pref("defaultBackdropRadius", 2));
+        backgroundShadow = Number(ConfigService.pref("defaultBackdropShadow", 35));
+        backgroundGradientAngle = Number(ConfigService.pref("defaultBackdropAngle", 45));
+        if (ConfigService.pref("autoApplyBackdrop", false))
+            effectiveBackgroundMode = ConfigService.pref("defaultBackdropMode", "gradient");
+        else
+            effectiveBackgroundMode = "none";
+        const wm = ConfigService.pref("watermarkText", "");
+        watermarkText = wm !== "" ? wm : "{date}";
+        watermarkEnabled = Boolean(ConfigService.pref("watermarkEnabled", false));
+        watermarkOpacity = Number(ConfigService.pref("watermarkOpacity", 25));
+        watermarkPosition = String(ConfigService.pref("watermarkPosition", "bottom_right"));
+        watermarkScale = Number(ConfigService.pref("watermarkScale", 4));
+        resetZoom();
         imageReset();
         requestAnnotationPaintAll();
     }

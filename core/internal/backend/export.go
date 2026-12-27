@@ -254,13 +254,16 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 	}
 
 	width, height := probeImageSizeBytes(rawBytes)
-	items := b.history.add(HistoryItem{
+	if items, err := b.history.add(HistoryItem{
 		Kind:   "image",
 		Path:   outPath,
 		Width:  width,
 		Height: height,
-	})
-	b.publishHistory(items)
+	}); err == nil {
+		b.publishHistory(items)
+	} else {
+		log.Warnf("history.add failed for %s: %v", outPath, err)
+	}
 
 	if notify, _ := req.Params["notify"].(bool); notify {
 		previewPath := outPath

@@ -160,13 +160,14 @@ func (b *Backend) openEditorSessionWithSize(path, source string, width, height i
 
 	// Skip transient /tmp clipboard and stdin images so history.json never records files that disappear on reboot.
 	if source != "clipboard" && source != "stdin" {
-		items := b.history.add(HistoryItem{
+		if items, err := b.history.add(HistoryItem{
 			Kind:   "image",
 			Path:   path,
 			Width:  width,
 			Height: height,
-		})
-		b.publishHistory(items)
+		}); err == nil {
+			b.publishHistory(items)
+		}
 	}
 	return sess
 }
