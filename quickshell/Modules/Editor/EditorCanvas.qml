@@ -104,10 +104,6 @@ Item {
     readonly property real canvasScale: Math.max(0.1, root.fitScale)
     readonly property string imageUrl: CaptureService.imagePath ? FilesService.toFileUri(CaptureService.imagePath) : ""
     property int _exportCounter: 0
-    property bool _exportReady: false
-    property var _pendingExports: []
-    property bool _radialLoaded: false
-    property bool _toolOptionsLoaded: false
 
     function hasImageDependentStroke() {
         const arr = root.editorState.strokes;
@@ -362,17 +358,7 @@ Item {
                 callback("");
             return;
         }
-        const job = {
-            "savePath": savePath,
-            "callback": callback,
-            "includeFrame": includeFrame !== false
-        };
-        if (exportLoader.item) {
-            exportLoader.item.enqueueExport(job.savePath, job.callback, job.includeFrame);
-            return;
-        }
-        _pendingExports.push(job);
-        _exportReady = true;
+        exportCanvas.enqueueExport(savePath, callback, includeFrame !== false);
     }
 
     function renderCompositeFile(callback, ext, includeFrame) {
@@ -1055,286 +1041,202 @@ Item {
         }
     }
 
-    // Lazy wrappers keep RadialMenu and ToolOptionsPopover out of initial scene graph creation.
-    Item {
+    RadialMenu {
         id: radialMenu
-        visible: false
-        readonly property bool visibleState: Boolean(radialMenuLoader.item && radialMenuLoader.item.visibleState)
-        function open(mx, my) {
-            root._radialLoaded = true;
-            if (radialMenuLoader.item)
-                radialMenuLoader.item.open(mx, my);
-        }
-        function close() {
-            if (radialMenuLoader.item)
-                radialMenuLoader.item.close();
-        }
-        function updateHoverPosition(mx, my) {
-            if (radialMenuLoader.item)
-                radialMenuLoader.item.updateHoverPosition(mx, my);
-        }
-        function confirmAndClose(fromRelease) {
-            if (radialMenuLoader.item)
-                radialMenuLoader.item.confirmAndClose(fromRelease);
-        }
+        editorState: root.editorState
     }
 
-    Loader {
-        id: radialMenuLoader
-        anchors.fill: parent
-        z: 1000
-        active: root._radialLoaded
-        sourceComponent: Item {
-            readonly property bool visibleState: innerRadialMenu.visibleState
-            function open(mx, my) { innerRadialMenu.open(mx, my); }
-            function close() { innerRadialMenu.close(); }
-            function updateHoverPosition(mx, my) { innerRadialMenu.updateHoverPosition(mx, my); }
-            function confirmAndClose(fromRelease) { innerRadialMenu.confirmAndClose(fromRelease); }
-
-            RadialMenu {
-                id: innerRadialMenu
-                editorState: root.editorState
-            }
-        }
-    }
-
-    Item {
+    ToolOptionsPopover {
         id: toolOptionsPopover
-        visible: false
-        readonly property var supportedTools: [
-            "pen", "highlighter", "line", "arrow", "rect", "ellipse",
-            "text", "stamp", "pixelate", "redact", "spotlight", "callout"
-        ]
-        function openFor(tool, mx, my) {
-            if (supportedTools.indexOf(tool) < 0)
-                return false;
-            root._toolOptionsLoaded = true;
-            return Boolean(toolOptionsLoader.item && toolOptionsLoader.item.openFor(tool, mx, my));
-        }
+        editorState: root.editorState
     }
 
-    Loader {
-        id: toolOptionsLoader
-        anchors.fill: parent
-        z: 2000
-        active: root._toolOptionsLoaded
-        sourceComponent: ToolOptionsPopover {
-            editorState: root.editorState
-        }
-    }
-
-    // Offscreen export canvases — lazily created on first copy/save/OCR/QR/pin.
-    Loader {
-        id: exportLoader
-        active: root._exportReady
+    // Offscreen export canvases (render full-resolution composite for copy/save/OCR/QR/pin)
+    Canvas {
+        id: frameCacheCanvas
         visible: true
         opacity: 0
         x: -10000
         y: -10000
-        onStatusChanged: {
-            if (status === Loader.Error) {
-                console.warn("[export] failed to instantiate export canvases");
-                const pending = root._pendingExports.slice();
-                root._pendingExports = [];
-                root._exportReady = false;
-                for (let i = 0; i < pending.length; i++) {
-                    if (pending[i].callback)
-                        pending[i].callback("");
-                }
+        renderTarget: Canvas.Image
+        renderStrategy: Canvas.Immediate
+        property string cacheKey: ""
+        property real cacheDpr: 1.0
+
+        function currentKey(dpr) {
+            return [
+                root.totalW, root.totalH, root.pad, root.cropW, root.cropH, root.effectiveRadius,
+                root.editorState.effectiveBackgroundMode,
+                root.editorState.backgroundSolidColor.toString(),
+                root.editorState.backgroundGradientStart.toString(),
+                root.editorState.backgroundGradientEnd.toString(),
+                root.editorState.backgroundGradientAngle,
+                root.editorState.backgroundShadow,
+                dpr
+            ].join("|");
+        }
+
+        function ensureRendered(dpr) {
+            const key = currentKey(dpr);
+            if (cacheKey === key && width > 0 && height > 0)
+                return;
+            cacheDpr = dpr;
+            width = Math.max(1, root.totalW / dpr);
+            height = Math.max(1, root.totalH / dpr);
+            const ctx = getContext("2d");
+            if (!ctx)
+                return;
+            ctx.reset();
+            ctx.save();
+            ctx.scale(1.0 / dpr, 1.0 / dpr);
+            root.drawBackgroundFill(ctx, root.totalW, root.totalH);
+            root.drawFrameShadow(ctx, root.pad, root.pad, root.cropW, root.cropH, root.effectiveRadius, 1.0);
+            ctx.restore();
+            cacheKey = key;
+        }
+    }
+
+    Canvas {
+        id: exportCanvas
+        visible: true
+        opacity: 0
+        x: -10000
+        y: -10000
+        renderTarget: Canvas.Image
+        renderStrategy: Canvas.Immediate
+        property var pendingCallback: null
+        property string pendingSavePath: ""
+        property bool pendingIncludeFrame: true
+        property var exportQueue: []
+        property real exportDpr: 1.0
+
+        function enqueueExport(savePath, callback, includeFrame) {
+            exportQueue.push({
+                "savePath": savePath,
+                "callback": callback,
+                "includeFrame": includeFrame !== false
+            });
+            if (!pendingCallback)
+                _drainNext();
+        }
+
+        function _drainNext() {
+            if (!available || pendingCallback || exportQueue.length === 0)
+                return;
+            const job = exportQueue.shift();
+            pendingCallback = job.callback;
+            pendingSavePath = job.savePath;
+            pendingIncludeFrame = job.includeFrame;
+            // Match QQuickCanvasItem's backing store to exact pixel output:
+            // Qt multiplies Canvas layout size by the window's effective devicePixelRatio.
+            // Dividing width/height by exportDpr and scaling ctx by 1/exportDpr yields an exact 1:1 pixel output.
+            exportDpr = Math.max(1.0, (root.Window.window && root.Window.window.devicePixelRatio > 0)
+                ? root.Window.window.devicePixelRatio
+                : (Screen.devicePixelRatio || 1.0));
+            const useFrame = pendingIncludeFrame && root.editorState.effectiveBackgroundMode !== "none";
+            const outW = useFrame ? root.totalW : root.cropW;
+            const outH = useFrame ? root.totalH : root.cropH;
+            width = Math.max(1, outW / exportDpr);
+            height = Math.max(1, outH / exportDpr);
+            if (isImageLoaded(root.imageUrl))
+                requestPaint();
+            else
+                loadImage(root.imageUrl);
+        }
+
+        function _finishExport(cb, result) {
+            if (cb)
+                cb(result);
+            // Defer next drain out of onPaint so Canvas.requestPaint() is not coalesced/dropped.
+            Qt.callLater(_drainNext);
+        }
+
+        onAvailableChanged: {
+            if (available && !pendingCallback)
+                _drainNext();
+        }
+
+        onImageLoaded: {
+            if (!pendingCallback)
+                return;
+            if (isImageLoaded(root.imageUrl)) {
+                requestPaint();
+            } else {
+                const cb = pendingCallback;
+                pendingCallback = null;
+                pendingSavePath = "";
+                _finishExport(cb, "");
             }
         }
-        onLoaded: {
-            const pending = root._pendingExports.slice();
-            root._pendingExports = [];
-            for (let i = 0; i < pending.length; i++) {
-                const job = pending[i];
-                item.enqueueExport(job.savePath, job.callback, job.includeFrame);
-            }
-        }
-        sourceComponent: Item {
-            function enqueueExport(savePath, callback, includeFrame) {
-                exportCanvas.enqueueExport(savePath, callback, includeFrame);
-            }
 
-            Canvas {
-                id: frameCacheCanvas
-                renderTarget: Canvas.Image
-                renderStrategy: Canvas.Immediate
-                property string cacheKey: ""
-                property real cacheDpr: 1.0
+        onPaint: {
+            // Ignore automatic paints triggered by Canvas becoming available or resizing before loadImage finishes.
+            if (!pendingCallback || !isImageLoaded(root.imageUrl))
+                return;
+            const cb = pendingCallback;
+            const savePath = pendingSavePath;
+            const includeFrame = pendingIncludeFrame;
+            pendingCallback = null;
+            pendingSavePath = "";
 
-                function currentKey(dpr) {
-                    return [
-                        root.totalW, root.totalH, root.pad, root.cropW, root.cropH, root.effectiveRadius,
-                        root.editorState.effectiveBackgroundMode,
-                        root.editorState.backgroundSolidColor.toString(),
-                        root.editorState.backgroundGradientStart.toString(),
-                        root.editorState.backgroundGradientEnd.toString(),
-                        root.editorState.backgroundGradientAngle,
-                        root.editorState.backgroundShadow,
-                        dpr
-                    ].join("|");
+            const ctx = getContext("2d");
+            if (!ctx) {
+                console.warn("[export] failed to get 2d context");
+                _finishExport(cb, "");
+                return;
+            }
+            let result = "";
+            try {
+                ctx.reset();
+                ctx.save();
+                ctx.scale(1.0 / exportDpr, 1.0 / exportDpr);
+
+                const useFrame = includeFrame && root.editorState.effectiveBackgroundMode !== "none";
+                const innerR = useFrame ? root.effectiveRadius : 0;
+                if (useFrame) {
+                    frameCacheCanvas.ensureRendered(exportDpr);
+                    ctx.drawImage(frameCacheCanvas, 0, 0, root.totalW, root.totalH);
+                    ctx.translate(root.pad, root.pad);
                 }
 
-                function ensureRendered(dpr) {
-                    const key = currentKey(dpr);
-                    if (cacheKey === key && width > 0 && height > 0)
-                        return;
-                    cacheDpr = dpr;
-                    width = Math.max(1, root.totalW / dpr);
-                    height = Math.max(1, root.totalH / dpr);
-                    const ctx = getContext("2d");
-                    if (!ctx)
-                        return;
-                    ctx.reset();
+                if (innerR > 0) {
+                    ctx.beginPath();
+                    ctx.roundedRect(0, 0, root.cropW, root.cropH, innerR, innerR);
+                    ctx.clip();
+                }
+
+                ctx.save();
+                ctx.translate(-root.viewCropX, -root.viewCropY);
+                if (isImageLoaded(root.imageUrl)) {
+                    const rawW = root.editorState.screenshotWidth;
+                    const rawH = root.editorState.screenshotHeight;
                     ctx.save();
-                    ctx.scale(1.0 / dpr, 1.0 / dpr);
-                    root.drawBackgroundFill(ctx, root.totalW, root.totalH);
-                    root.drawFrameShadow(ctx, root.pad, root.pad, root.cropW, root.cropH, root.effectiveRadius, 1.0);
+                    ctx.translate(root.uncroppedW / 2, root.uncroppedH / 2);
+                    if (root.editorState.rotationAngle !== 0)
+                        ctx.rotate(root.editorState.rotationAngle * Math.PI / 180);
+                    const sx = root.editorState.flipH ? -1 : 1;
+                    const sy = root.editorState.flipV ? -1 : 1;
+                    if (sx !== 1 || sy !== 1)
+                        ctx.scale(sx, sy);
+                    ctx.drawImage(root.imageUrl, -rawW / 2, -rawH / 2, rawW, rawH);
                     ctx.restore();
-                    cacheKey = key;
                 }
+
+                const renderConfig = root.buildRenderConfig(exportCanvas);
+                root.drawAnnotations(ctx, renderConfig, false);
+                ctx.restore();
+
+                root.drawWatermarkOverlay(ctx);
+
+                ctx.restore();
+                result = savePath ? (save(savePath) ? savePath : "") : toDataURL("image/png");
+                if (savePath && !result)
+                    console.warn("[export] canvas.save failed for", savePath);
+            } catch (e) {
+                console.warn("[export] onPaint error:", e);
+                result = "";
             }
-
-            Canvas {
-                id: exportCanvas
-                renderTarget: Canvas.Image
-                renderStrategy: Canvas.Immediate
-                property var pendingCallback: null
-                property string pendingSavePath: ""
-                property bool pendingIncludeFrame: true
-                property var exportQueue: []
-                property real exportDpr: 1.0
-
-                function enqueueExport(savePath, callback, includeFrame) {
-                    exportQueue.push({
-                        "savePath": savePath,
-                        "callback": callback,
-                        "includeFrame": includeFrame !== false
-                    });
-                    if (!pendingCallback)
-                        _drainNext();
-                }
-
-                function _drainNext() {
-                    if (!available || pendingCallback || exportQueue.length === 0)
-                        return;
-                    const job = exportQueue.shift();
-                    pendingCallback = job.callback;
-                    pendingSavePath = job.savePath;
-                    pendingIncludeFrame = job.includeFrame;
-                    // Match QQuickCanvasItem's backing store to exact pixel output:
-                    // Qt multiplies Canvas layout size by the window's effective devicePixelRatio.
-                    // Dividing width/height by exportDpr and scaling ctx by 1/exportDpr yields an exact 1:1 pixel output.
-                    exportDpr = Math.max(1.0, (root.Window.window && root.Window.window.devicePixelRatio > 0)
-                        ? root.Window.window.devicePixelRatio
-                        : (Screen.devicePixelRatio || 1.0));
-                    const useFrame = pendingIncludeFrame && root.editorState.effectiveBackgroundMode !== "none";
-                    const outW = useFrame ? root.totalW : root.cropW;
-                    const outH = useFrame ? root.totalH : root.cropH;
-                    width = Math.max(1, outW / exportDpr);
-                    height = Math.max(1, outH / exportDpr);
-                    if (isImageLoaded(root.imageUrl))
-                        requestPaint();
-                    else
-                        loadImage(root.imageUrl);
-                }
-
-                function _finishExport(cb, result) {
-                    if (cb)
-                        cb(result);
-                    // Defer next drain out of onPaint so Canvas.requestPaint() is not coalesced/dropped.
-                    Qt.callLater(_drainNext);
-                }
-
-                onAvailableChanged: {
-                    if (available && !pendingCallback)
-                        _drainNext();
-                }
-
-                onImageLoaded: {
-                    if (!pendingCallback)
-                        return;
-                    if (isImageLoaded(root.imageUrl)) {
-                        requestPaint();
-                    } else {
-                        const cb = pendingCallback;
-                        pendingCallback = null;
-                        pendingSavePath = "";
-                        _finishExport(cb, "");
-                    }
-                }
-
-                onPaint: {
-                    // Ignore automatic paints triggered by Canvas becoming available or resizing before loadImage finishes.
-                    if (!pendingCallback || !isImageLoaded(root.imageUrl))
-                        return;
-                    const cb = pendingCallback;
-                    const savePath = pendingSavePath;
-                    const includeFrame = pendingIncludeFrame;
-                    pendingCallback = null;
-                    pendingSavePath = "";
-
-                    const ctx = getContext("2d");
-                    if (!ctx) {
-                        console.warn("[export] failed to get 2d context");
-                        _finishExport(cb, "");
-                        return;
-                    }
-                    let result = "";
-                    try {
-                        ctx.reset();
-                        ctx.save();
-                        ctx.scale(1.0 / exportDpr, 1.0 / exportDpr);
-
-                        const useFrame = includeFrame && root.editorState.effectiveBackgroundMode !== "none";
-                        const innerR = useFrame ? root.effectiveRadius : 0;
-                        if (useFrame) {
-                            frameCacheCanvas.ensureRendered(exportDpr);
-                            ctx.drawImage(frameCacheCanvas, 0, 0, root.totalW, root.totalH);
-                            ctx.translate(root.pad, root.pad);
-                        }
-
-                        if (innerR > 0) {
-                            ctx.beginPath();
-                            ctx.roundedRect(0, 0, root.cropW, root.cropH, innerR, innerR);
-                            ctx.clip();
-                        }
-
-                        ctx.save();
-                        ctx.translate(-root.viewCropX, -root.viewCropY);
-                        if (isImageLoaded(root.imageUrl)) {
-                            const rawW = root.editorState.screenshotWidth;
-                            const rawH = root.editorState.screenshotHeight;
-                            ctx.save();
-                            ctx.translate(root.uncroppedW / 2, root.uncroppedH / 2);
-                            if (root.editorState.rotationAngle !== 0)
-                                ctx.rotate(root.editorState.rotationAngle * Math.PI / 180);
-                            const sx = root.editorState.flipH ? -1 : 1;
-                            const sy = root.editorState.flipV ? -1 : 1;
-                            if (sx !== 1 || sy !== 1)
-                                ctx.scale(sx, sy);
-                            ctx.drawImage(root.imageUrl, -rawW / 2, -rawH / 2, rawW, rawH);
-                            ctx.restore();
-                        }
-
-                        const renderConfig = root.buildRenderConfig(exportCanvas);
-                        root.drawAnnotations(ctx, renderConfig, false);
-                        ctx.restore();
-
-                        root.drawWatermarkOverlay(ctx);
-
-                        ctx.restore();
-                        result = savePath ? (save(savePath) ? savePath : "") : toDataURL("image/png");
-                        if (savePath && !result)
-                            console.warn("[export] canvas.save failed for", savePath);
-                    } catch (e) {
-                        console.warn("[export] onPaint error:", e);
-                        result = "";
-                    }
-                    _finishExport(cb, result);
-                }
-            }
+            _finishExport(cb, result);
         }
     }
 }
