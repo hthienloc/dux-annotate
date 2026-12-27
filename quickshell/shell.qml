@@ -35,7 +35,7 @@ ShellRoot {
             showWindow();
     }
 
-    function openFloatingPin(path) {
+    function openFloatingPin(path, restoreEditor) {
         if (!path)
             return;
         if (!pinComponent)
@@ -61,7 +61,10 @@ ShellRoot {
             };
             win.closeRequested.connect(cleanup);
             win.editRequested.connect(() => {
-                CaptureService.openFile(path);
+                if (restoreEditor)
+                    root.showWindow();
+                else
+                    CaptureService.openFile(path);
                 cleanup();
             });
         };
@@ -113,8 +116,8 @@ ShellRoot {
         function onToggleRequested() {
             root.toggleWindow();
         }
-        function onPinOpenRequested(path) {
-            root.openFloatingPin(path);
+        function onPinOpenRequested(path, restoreEditor) {
+            root.openFloatingPin(path, restoreEditor);
         }
     }
 

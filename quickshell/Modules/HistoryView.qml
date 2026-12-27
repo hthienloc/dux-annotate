@@ -117,7 +117,7 @@ DDialog {
                 width: ListView.view ? ListView.view.width : 0
                 implicitHeight: Style.listItemTwoLineHeight + Style.spacingXS
                 firstInGroup: index === 0
-                lastInGroup: index === ListView.view.count - 1
+                lastInGroup: ListView.view ? index === ListView.view.count - 1 : false
                 onClicked: {
                     CaptureService.openFile(itemCard.modelData.path);
                     root.closeRequested();

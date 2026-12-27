@@ -24,6 +24,8 @@ PanelWindow {
     property string portalKey: ""
     property bool portalReady: false
     property bool portalActive: false
+    property bool _portalDelayedPending: false
+    property bool _destroyed: false
     property int dndGeneration: 0
 
     readonly property int dragThreshold: 6
@@ -35,17 +37,16 @@ PanelWindow {
             return FilesService.toFileUri(imageSource);
         return "";
     }
-    readonly property string localFilePath: {
-        if (!imageSource)
-            return "";
-        if (!imageSource.startsWith("file://"))
-            return imageSource.startsWith("/") ? imageSource : "";
-        const raw = imageSource.slice(7);
-        try {
-            return decodeURIComponent(raw);
-        } catch (e) {
-            return raw;
-        }
+    readonly property string localFilePath: FilesService.fromFileUri(imageSource)
+
+    function edgeChevronIcon(edge) {
+        if (edge === "left")
+            return "chevron_right";
+        if (edge === "right")
+            return "chevron_left";
+        if (edge === "top")
+            return "keyboard_arrow_down";
+        return "keyboard_arrow_up";
     }
 
     property real targetWidth: 400
@@ -263,7 +264,7 @@ PanelWindow {
 
     Component.onCompleted: {
         Backend.call("pin.insets", null, res => {
-            if (!res || res.error)
+            if (pinWindow._destroyed || !res || res.error)
                 return;
             pinWindow.insetTop = Number(res.top) || 0;
             pinWindow.insetBottom = Number(res.bottom) || 0;
@@ -346,6 +347,8 @@ PanelWindow {
     function closeAnimated() {
         if (opacityToClose.running)
             return;
+        holdDndTimer.stop();
+        scaleTimer.stop();
         stopPortalTransfer(false);
         opacityToClose.start();
     }
@@ -360,8 +363,9 @@ PanelWindow {
             return;
         }
         portalActive = true;
+        _portalDelayedPending = false;
         Backend.call("export.startPortalTransfer", { path: localFilePath }, res => {
-            if (gen !== pinWindow.dndGeneration)
+            if (pinWindow._destroyed || gen !== pinWindow.dndGeneration)
                 return;
             pinWindow.portalKey = (res && !res.error && res.key) ? res.key : "";
             pinWindow.portalReady = true;
@@ -374,16 +378,18 @@ PanelWindow {
             portalKey = "";
             portalReady = false;
         }
-        if (!portalActive && !delayed)
+        if (!portalActive && !_portalDelayedPending && !delayed)
             return;
         portalActive = false;
+        _portalDelayedPending = Boolean(delayed);
         Backend.call("export.stopPortalTransfer", { delayed: Boolean(delayed) }, null);
     }
 
     Component.onDestruction: {
+        _destroyed = true;
         holdDndTimer.stop();
         scaleTimer.stop();
-        if (portalActive)
+        if (portalActive || _portalDelayedPending)
             stopPortalTransfer(false);
     }
 
@@ -699,15 +705,7 @@ PanelWindow {
 
             DIcon {
                 anchors.centerIn: parent
-                name: {
-                    if (pinWindow.approachingEdge === "left")
-                        return "chevron_right";
-                    if (pinWindow.approachingEdge === "right")
-                        return "chevron_left";
-                    if (pinWindow.approachingEdge === "top")
-                        return "keyboard_arrow_down";
-                    return "keyboard_arrow_up";
-                }
+                name: pinWindow.edgeChevronIcon(pinWindow.approachingEdge)
                 size: Style.iconSize
                 color: Style.onPrimary
             }
@@ -715,17 +713,7 @@ PanelWindow {
 
         DIcon {
             anchors.centerIn: parent
-            name: {
-                if (!pinWindow.isEdgeDocked)
-                    return "push_pin";
-                if (pinWindow.dockedEdge === "left")
-                    return "chevron_right";
-                if (pinWindow.dockedEdge === "right")
-                    return "chevron_left";
-                if (pinWindow.dockedEdge === "top")
-                    return "keyboard_arrow_down";
-                return "keyboard_arrow_up";
-            }
+            name: pinWindow.isEdgeDocked ? pinWindow.edgeChevronIcon(pinWindow.dockedEdge) : "push_pin"
             size: pinWindow.isEdgeDocked ? 20 : 22
             color: Style.onPrimary
             visible: pinWindow.isMinimized
@@ -758,8 +746,8 @@ PanelWindow {
                 Math.min(pinWindow.dragPreviewMaxSize, Math.max(64, Math.round(pinWindow.targetHeight)))
             )
             Drag.hotSpot: Qt.point(
-                Math.min(pinWindow.dragPreviewMaxSize / 2, pinWindow.pressPos.x),
-                Math.min(pinWindow.dragPreviewMaxSize / 2, pinWindow.pressPos.y)
+                Math.max(0, Math.min(pinWindow.dragPreviewMaxSize / 2, pinWindow.pressPos.x)),
+                Math.max(0, Math.min(pinWindow.dragPreviewMaxSize / 2, pinWindow.pressPos.y))
             )
             Drag.onDragStarted: pinWindow.isExternalDragging = true
             Drag.onDragFinished: pinWindow.resetDragState(true)

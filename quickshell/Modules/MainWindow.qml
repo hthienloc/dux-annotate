@@ -68,8 +68,7 @@ FloatingWindow {
     property bool shortcutsOpen: false
     property bool ocrBusy: false
     property bool qrBusy: false
-    property var pinnedWindows: []
-    property var pinComponent: null
+    readonly property bool hasBlockingModal: filePickerOpen || scanDialogOpen || shortcutsOpen || historyOpen || settingsOpen || menuOpen || framePopoverOpen || watermarkPopoverOpen
 
     // Keep dialog Loaders active through their close animation until onActiveChanged clears the flag.
     property bool historyKeepAlive: false
@@ -155,38 +154,14 @@ FloatingWindow {
         return Qt.point(pt.x - board.width / 2, pt.y - board.height / 2);
     }
 
-    function copyComposite() {
-        const shouldClose = Boolean(ConfigService.config.closeOnCopy);
-        const notify = shouldClose && Boolean(ConfigService.pref("exportToast", true));
-        const frame = editorCanvas.frameParams();
-        // Export cropped BMP without frame so Canvas.save() returns fast; Go composites frame/shadow in parallel and encodes PNG once.
-        withCompositeFile(srcPath => {
-            if (shouldClose)
-                window.visible = false;
-            CaptureService.copyImage(srcPath, res => {
-                // CaptureService.exportFailed already displays error toasts.
-                if (res && res.error) {
-                    if (shouldClose)
-                        window.visible = true;
-                    return;
-                }
-                if (shouldClose)
-                    window.closeOrHide();
-                else
-                    showToast(I18n.tr("Copied to clipboard"), "check_circle");
-            }, notify, frame);
-        }, null, ".bmp", false);
-    }
-
-    function saveComposite() {
-        const shouldClose = Boolean(ConfigService.config.closeOnSave);
+    function exportComposite(shouldClose, invokeAction, successMessage) {
         const notify = shouldClose && Boolean(ConfigService.pref("exportToast", true));
         const frame = editorCanvas.frameParams();
         // Export cropped BMP without frame so Canvas.save() returns fast; Go composites frame/shadow in parallel and encodes once.
         withCompositeFile(srcPath => {
             if (shouldClose)
                 window.visible = false;
-            CaptureService.saveImage(srcPath, "", ConfigService.config.defaultFormat, res => {
+            invokeAction(srcPath, notify, frame, res => {
                 // CaptureService.exportFailed already displays error toasts.
                 if (res && res.error) {
                     if (shouldClose)
@@ -196,61 +171,37 @@ FloatingWindow {
                 if (shouldClose)
                     window.closeOrHide();
                 else
-                    showToast(I18n.tr("Saved: ") + (res.path || ""), "check_circle");
-            }, notify, frame);
+                    showToast(successMessage(res), "check_circle");
+            });
         }, null, ".bmp", false);
+    }
+
+    function copyComposite() {
+        exportComposite(
+            Boolean(ConfigService.config.closeOnCopy),
+            (srcPath, notify, frame, cb) => CaptureService.copyImage(srcPath, cb, notify, frame),
+            () => I18n.tr("Copied to clipboard")
+        );
+    }
+
+    function saveComposite() {
+        exportComposite(
+            Boolean(ConfigService.config.closeOnSave),
+            (srcPath, notify, frame, cb) => CaptureService.saveImage(srcPath, "", ConfigService.config.defaultFormat, cb, notify, frame),
+            res => I18n.tr("Saved: ") + (res && res.path ? res.path : "")
+        );
     }
 
     function pinComposite() {
         const frame = editorCanvas.frameParams();
         const openPin = srcPath => {
-            if (!pinComponent)
-                pinComponent = Qt.createComponent(Qt.resolvedUrl("Floating/PinWindow.qml"));
-            if (!pinComponent || pinComponent.status === Component.Error) {
-                showToast(pinComponent ? pinComponent.errorString() : I18n.tr("Failed to load PinWindow"), "error");
-                return;
-            }
-            const fileUrl = FilesService.toFileUri(srcPath);
-            const spawn = () => {
-                const win = pinComponent.createObject(null, {
-                    "imageSource": fileUrl,
-                    "pinIndex": window.pinnedWindows.length
-                });
-                if (!win) {
-                    showToast(I18n.tr("Failed to create pinned window"), "error");
+            Backend.call("pin.open", { "path": srcPath, "restoreEditor": true }, res => {
+                if (res && res.error) {
+                    showToast(res.error, "error");
                     return;
                 }
-                pinnedWindows = pinnedWindows.concat([win]);
-                let cleaned = false;
-                const cleanup = () => {
-                    if (cleaned)
-                        return;
-                    cleaned = true;
-                    pinnedWindows = pinnedWindows.filter(w => w !== win);
-                    win.destroy();
-                };
-                win.closeRequested.connect(cleanup);
-                win.editRequested.connect(() => {
-                    window.visible = true;
-                    Backend.call("ui.show", null, null);
-                    cleanup();
-                });
                 window.visible = false;
-            };
-            if (pinComponent.status === Component.Ready) {
-                spawn();
-            } else {
-                const onStatus = () => {
-                    if (pinComponent.status === Component.Ready) {
-                        pinComponent.statusChanged.disconnect(onStatus);
-                        spawn();
-                    } else if (pinComponent.status === Component.Error) {
-                        pinComponent.statusChanged.disconnect(onStatus);
-                        showToast(pinComponent.errorString() || I18n.tr("Failed to load PinWindow"), "error");
-                    }
-                };
-                pinComponent.statusChanged.connect(onStatus);
-            }
+            });
         };
         if (frame) {
             withCompositeFile(srcPath => {
@@ -265,19 +216,33 @@ FloatingWindow {
         }
     }
 
-    function executeOCR() {
-        if (!CaptureService.hasImage || window.ocrBusy)
+    function runScan(busyKey, startMsg, runBackend, onResult) {
+        if (!CaptureService.hasImage || window[busyKey])
             return;
-        window.ocrBusy = true;
-        showToast(I18n.tr("Running OCR..."));
+        window[busyKey] = true;
+        showToast(startMsg);
         withCompositeFile(srcPath => {
             editorState.finishRegionScanRestore();
-            CaptureService.runOCR(srcPath, ConfigService.config.ocrLang, res => {
-                window.ocrBusy = false;
+            runBackend(srcPath, res => {
+                window[busyKey] = false;
                 if (res && res.error) {
                     showToast(res.error, "error");
                     return;
                 }
+                onResult(res);
+            });
+        }, () => {
+            editorState.finishRegionScanRestore();
+            window[busyKey] = false;
+        });
+    }
+
+    function executeOCR() {
+        runScan(
+            "ocrBusy",
+            I18n.tr("Running OCR..."),
+            (srcPath, cb) => CaptureService.runOCR(srcPath, ConfigService.config.ocrLang, cb),
+            res => {
                 if (!res || !res.text) {
                     showToast(I18n.tr("No text detected"), "info");
                     return;
@@ -289,26 +254,16 @@ FloatingWindow {
                 if (ConfigService.pref("autoCopyOcr", false))
                     CaptureService.copyText(res.text, null);
                 scanDialogOpen = true;
-            });
-        }, () => {
-            editorState.finishRegionScanRestore();
-            window.ocrBusy = false;
-        });
+            }
+        );
     }
 
     function executeQR() {
-        if (!CaptureService.hasImage || window.qrBusy)
-            return;
-        window.qrBusy = true;
-        showToast(I18n.tr("Scanning QR..."));
-        withCompositeFile(srcPath => {
-            editorState.finishRegionScanRestore();
-            CaptureService.scanQR(srcPath, res => {
-                window.qrBusy = false;
-                if (res && res.error) {
-                    showToast(res.error, "error");
-                    return;
-                }
+        runScan(
+            "qrBusy",
+            I18n.tr("Scanning QR..."),
+            (srcPath, cb) => CaptureService.scanQR(srcPath, cb),
+            res => {
                 const codes = (res && res.codes) ? res.codes : [];
                 if (codes.length === 0) {
                     showToast(I18n.tr("No QR codes detected"), "info");
@@ -319,11 +274,8 @@ FloatingWindow {
                 scanTitle = I18n.tr("QR Scan Result");
                 scanResultText = codes.join("\n");
                 scanDialogOpen = true;
-            });
-        }, () => {
-            editorState.finishRegionScanRestore();
-            window.qrBusy = false;
-        });
+            }
+        );
     }
 
     function runOCR() {
@@ -511,8 +463,7 @@ FloatingWindow {
             const ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
             const shift = (event.modifiers & Qt.ShiftModifier) !== 0;
 
-            const blockingModal = window.filePickerOpen || window.scanDialogOpen || window.shortcutsOpen || window.historyOpen || window.settingsOpen || window.menuOpen || window.framePopoverOpen || window.watermarkPopoverOpen;
-            if (blockingModal && event.key !== Qt.Key_Escape && !(ctrl && event.key === Qt.Key_H && window.historyOpen) && !(!ctrl && !shift && event.key === Qt.Key_B && window.framePopoverOpen))
+            if (window.hasBlockingModal && event.key !== Qt.Key_Escape && !(ctrl && event.key === Qt.Key_H && window.historyOpen) && !(!ctrl && !shift && event.key === Qt.Key_B && window.framePopoverOpen))
                 return;
 
             if (ctrl) {
@@ -612,7 +563,7 @@ FloatingWindow {
         }
 
         Keys.onTabPressed: event => {
-            if (!CaptureService.hasImage || editorState.isTyping || window.settingsOpen || window.historyOpen || window.filePickerOpen || window.scanDialogOpen || window.shortcutsOpen || window.menuOpen || window.framePopoverOpen || window.watermarkPopoverOpen)
+            if (!CaptureService.hasImage || editorState.isTyping || window.hasBlockingModal)
                 return;
             editorState.selectTool(editorState.currentTool === "select" ? editorState.lastActiveTool : "select");
             event.accepted = true;
@@ -644,15 +595,16 @@ FloatingWindow {
             titleAlignment: Text.AlignHCenter
             horizontalPadding: Style.spacingL
             verticalPadding: Style.spacingS
+            closeVisible: false
             onCloseRequested: window.closeOrHide()
             Component.onCompleted: {
-                // Hide DWindowHeader's built-in maximize/close buttons while keeping its drag/title/action layout.
+                // Hide DWindowHeader's built-in maximize button (closeVisible handles close declaratively).
                 for (let i = 0; i < header.children.length; i++) {
                     const c = header.children[i];
                     if (c && c.children) {
                         for (let j = 0; j < c.children.length; j++) {
                             const b = c.children[j];
-                            if (b && (b.objectName === "maximizeWindow" || b.objectName === "closeWindow"))
+                            if (b && b.objectName === "maximizeWindow")
                                 b.visible = false;
                         }
                     }
@@ -1293,6 +1245,7 @@ FloatingWindow {
                                         "section": I18n.tr("Canvas & Export"),
                                         "items": [
                                             { "label": I18n.tr("Pan Canvas"), "keys": ["Ctrl + Drag"] },
+                                            { "label": I18n.tr("Move Selected Stroke (hold)"), "keys": ["Alt"] },
                                             { "label": I18n.tr("Peek Original (hold)"), "keys": ["Space"] },
                                             { "label": I18n.tr("Zoom In / Out"), "keys": ["Ctrl + Scroll", "+ / -"] },
                                             { "label": I18n.tr("Reset Zoom"), "keys": ["0", "Ctrl+0"] },
