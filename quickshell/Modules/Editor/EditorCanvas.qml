@@ -1217,7 +1217,7 @@ Item {
                 }
 
                 function _drainNext() {
-                    if (pendingCallback || exportQueue.length === 0)
+                    if (!available || pendingCallback || exportQueue.length === 0)
                         return;
                     const job = exportQueue.shift();
                     pendingCallback = job.callback;
@@ -1243,7 +1243,13 @@ Item {
                 function _finishExport(cb, result) {
                     if (cb)
                         cb(result);
-                    _drainNext();
+                    // Defer next drain out of onPaint so Canvas.requestPaint() is not coalesced/dropped.
+                    Qt.callLater(_drainNext);
+                }
+
+                onAvailableChanged: {
+                    if (available && !pendingCallback)
+                        _drainNext();
                 }
 
                 onImageLoaded: {
@@ -1260,7 +1266,8 @@ Item {
                 }
 
                 onPaint: {
-                    if (!pendingCallback)
+                    // Ignore automatic paints triggered by Canvas becoming available or resizing before loadImage finishes.
+                    if (!pendingCallback || !isImageLoaded(root.imageUrl))
                         return;
                     const cb = pendingCallback;
                     const savePath = pendingSavePath;
