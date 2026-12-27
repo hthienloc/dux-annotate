@@ -1177,3 +1177,282 @@ function popoverY(containerHeight, popoverHeight, anchorY, toolbarPosition, marg
     const targetY = toolbarPosition === "bottom" ? anchorY - popoverHeight - anchorOffset : anchorY + anchorOffset;
     return clamp(targetY, edgeMargin, containerHeight - popoverHeight - edgeMargin);
 }
+
+/**
+ * Compares two colors case-insensitively.
+ * @param {any} a - First color value.
+ * @param {any} b - Second color value.
+ * @returns {boolean} True when both values represent the same color string.
+ */
+function colorsEqual(a, b) {
+    if (!a || !b)
+        return false;
+    return a.toString().toLowerCase() === b.toString().toLowerCase();
+}
+
+/**
+ * Finds the index of a color inside a palette slot list.
+ * @param {Array} slots - Color slot array.
+ * @param {any} color - Target color value.
+ * @returns {number} Matching slot index, or -1 if not found.
+ */
+function findColorSlotIndex(slots, color) {
+    if (!slots || !color)
+        return -1;
+    return slots.findIndex(slot => colorsEqual(slot, color));
+}
+
+/**
+ * Computes the destination end point of a callout zoomed relative to its source rect.
+ * @param {object} srcP0 - Source rect start point.
+ * @param {object} srcP1 - Source rect end point.
+ * @param {object} dstP0 - Destination rect start point.
+ * @param {number} zoom - Zoom factor (e.g., 2.0 for 200%).
+ * @returns {{x: number, y: number}} Destination end point coordinates.
+ */
+function computeCalloutDestEnd(srcP0, srcP1, dstP0, zoom) {
+    return {
+        x: dstP0.x + Math.abs(srcP1.x - srcP0.x) * zoom,
+        y: dstP0.y + Math.abs(srcP1.y - srcP0.y) * zoom
+    };
+}
+
+/**
+ * Computes shared frame drop-shadow parameters for both live preview and export.
+ * @param {number} strength - Shadow strength (0..100).
+ * @param {number} w - Frame content width.
+ * @param {number} h - Frame content height.
+ * @param {number} [scale=1] - Export/display scale divisor.
+ * @returns {{opacity: number, blur: number, offsetY: number}} Shadow parameters.
+ */
+function getFrameShadowParams(strength, w, h, scale) {
+    const s = (scale !== undefined && scale > 0) ? scale : 1.0;
+    const t = Math.max(0, strength) / 100.0;
+    const minSide = Math.min(w, h);
+    return {
+        opacity: Math.min(0.65, t * 0.55),
+        blur: t * (Math.min(48, minSide * 0.15) / s),
+        offsetY: t * (Math.min(20, minSide * 0.06) / s)
+    };
+}
+
+/**
+ * Clones a stroke object with its tool-specific properties and supplied points array.
+ * @param {object} stroke - Source stroke object.
+ * @param {string} fallbackColor - Fallback color string when stroke.color is missing.
+ * @param {Array} points - New points array for the clone.
+ * @returns {object} Cloned stroke object.
+ */
+function cloneStroke(stroke, fallbackColor, points) {
+    const copy = {
+        "tool": stroke.tool,
+        "color": stroke.color ? stroke.color.toString() : fallbackColor,
+        "width": stroke.width,
+        "points": points
+    };
+    copyStrokeProperties(stroke, copy);
+    return copy;
+}
+
+/**
+ * Returns the next unused stamp id across strokes, respecting a minimum counter.
+ * @param {Array} strokes - Current strokes list.
+ * @param {number} minId - Current stampIdCounter lower bound.
+ * @returns {number} Next unique stamp id.
+ */
+function getNextStampId(strokes, minId) {
+    let maxId = 0;
+    for (let i = 0; i < strokes.length; i++) {
+        const stroke = strokes[i];
+        if (!stroke || stroke.tool !== "stamp")
+            continue;
+        const id = Number(stroke.id);
+        if (isFinite(id))
+            maxId = Math.max(maxId, id);
+    }
+    return Math.max(maxId + 1, minId);
+}
+
+/**
+ * Applies shared rectangle resize rules used by shapes and callouts.
+ * @param {object} p0 - First endpoint.
+ * @param {object} p1 - Second endpoint.
+ * @param {string} handle - Handle name (tl, tr, bl, br, tc, bc, lc, rc).
+ * @param {number} dx - Pointer delta x.
+ * @param {number} dy - Pointer delta y.
+ * @param {boolean} keepSquare - Lock aspect ratio on corners.
+ * @param {number} [targetRatio=1] - Aspect ratio when keepSquare is true.
+ * @param {object} qt - Qt global for Qt.point creation.
+ * @returns {{start: object, end: object}} Resized endpoints.
+ */
+function resizeRectEndpoints(p0, p1, handle, dx, dy, keepSquare, targetRatio, qt) {
+    let x1 = Math.min(p0.x, p1.x);
+    let y1 = Math.min(p0.y, p1.y);
+    let x2 = Math.max(p0.x, p1.x);
+    let y2 = Math.max(p0.y, p1.y);
+    const minSize = 10;
+
+    switch (handle) {
+    case "tl":
+        x1 = Math.min(x1 + dx, x2 - minSize);
+        y1 = Math.min(y1 + dy, y2 - minSize);
+        break;
+    case "tr":
+        x2 = Math.max(x2 + dx, x1 + minSize);
+        y1 = Math.min(y1 + dy, y2 - minSize);
+        break;
+    case "bl":
+        x1 = Math.min(x1 + dx, x2 - minSize);
+        y2 = Math.max(y2 + dy, y1 + minSize);
+        break;
+    case "br":
+        x2 = Math.max(x2 + dx, x1 + minSize);
+        y2 = Math.max(y2 + dy, y1 + minSize);
+        break;
+    case "tc":
+        y1 = Math.min(y1 + dy, y2 - minSize);
+        break;
+    case "bc":
+        y2 = Math.max(y2 + dy, y1 + minSize);
+        break;
+    case "lc":
+        x1 = Math.min(x1 + dx, x2 - minSize);
+        break;
+    case "rc":
+        x2 = Math.max(x2 + dx, x1 + minSize);
+        break;
+    }
+
+    if (keepSquare && ["tl", "tr", "bl", "br"].indexOf(handle) !== -1) {
+        const ratio = (targetRatio && targetRatio > 0) ? targetRatio : 1.0;
+        const currentW = x2 - x1;
+        const currentH = y2 - y1;
+        if (currentW / Math.max(1, currentH) > ratio) {
+            const newH = currentW / ratio;
+            if (handle === "tl" || handle === "tr")
+                y1 = y2 - newH;
+            else
+                y2 = y1 + newH;
+        } else {
+            const newW = currentH * ratio;
+            if (handle === "tl" || handle === "bl")
+                x1 = x2 - newW;
+            else
+                x2 = x1 + newW;
+        }
+    }
+
+    return {
+        start: qt.point(p0.x > p1.x ? x2 : x1, p0.y > p1.y ? y2 : y1),
+        end: qt.point(p0.x > p1.x ? x1 : x2, p0.y > p1.y ? y1 : y2)
+    };
+}
+
+/**
+ * Snaps a point around a fixed origin to the nearest angle step (default 15 degrees).
+ * @param {object} point - Target point.
+ * @param {object} fixed - Fixed anchor point.
+ * @param {object} qt - Qt global for Qt.point creation.
+ * @param {number} [stepRad=Math.PI/12] - Angle snap increment in radians.
+ * @returns {object} Snapped point.
+ */
+function snapPointToAngle(point, fixed, qt, stepRad) {
+    const dx = point.x - fixed.x;
+    const dy = point.y - fixed.y;
+    const length = Math.sqrt(dx * dx + dy * dy);
+    if (length === 0)
+        return point;
+    const snapStep = stepRad || (Math.PI / 12);
+    const angle = Math.atan2(dy, dx);
+    const snapped = Math.round(angle / snapStep) * snapStep;
+    return qt.point(fixed.x + length * Math.cos(snapped), fixed.y + length * Math.sin(snapped));
+}
+
+/**
+ * Formats an SVG path string for a rounded rectangle.
+ * @param {number} x - Left edge.
+ * @param {number} y - Top edge.
+ * @param {number} w - Width.
+ * @param {number} h - Height.
+ * @param {number} r - Corner radius.
+ * @returns {string} SVG path commands.
+ */
+function roundedRectSvgPath(x, y, w, h, r) {
+    if (r <= 0.5)
+        return "M" + x + "," + y + "H" + (x + w) + "V" + (y + h) + "H" + x + "Z";
+    return "M" + (x + r) + "," + y
+        + "H" + (x + w - r)
+        + "A" + r + "," + r + " 0 0 1 " + (x + w) + "," + (y + r)
+        + "V" + (y + h - r)
+        + "A" + r + "," + r + " 0 0 1 " + (x + w - r) + "," + (y + h)
+        + "H" + (x + r)
+        + "A" + r + "," + r + " 0 0 1 " + x + "," + (y + h - r)
+        + "V" + (y + r)
+        + "A" + r + "," + r + " 0 0 1 " + (x + r) + "," + y + "Z";
+}
+
+/**
+ * Builds an OddEvenFill SVG cutout path for spotlight rectangles, merging overlaps.
+ * @param {Array} rects - Scaled spotlight rectangles ({x, y, w, h}).
+ * @param {number} width - Viewport width.
+ * @param {number} height - Viewport height.
+ * @param {number} cornerRadius - Scaled corner radius for non-overlapping rects.
+ * @returns {string} SVG path string, or empty string if no rects.
+ */
+function buildSpotlightSvgPath(rects, width, height, cornerRadius) {
+    if (!rects || rects.length === 0 || width <= 0 || height <= 0)
+        return "";
+
+    let d = "M0,0H" + width + "V" + height + "H0Z";
+
+    let overlaps = false;
+    for (let i = 0; i < rects.length && !overlaps; i++) {
+        for (let j = i + 1; j < rects.length; j++) {
+            const a = rects[i], b = rects[j];
+            if (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y) {
+                overlaps = true;
+                break;
+            }
+        }
+    }
+    if (!overlaps) {
+        for (let i = 0; i < rects.length; i++) {
+            const rc = rects[i];
+            const rr = Math.min(cornerRadius, Math.min(rc.w, rc.h) / 2);
+            d += roundedRectSvgPath(rc.x, rc.y, rc.w, rc.h, rr);
+        }
+        return d;
+    }
+
+    const ys = [];
+    for (let i = 0; i < rects.length; i++)
+        ys.push(rects[i].y, rects[i].y + rects[i].h);
+    ys.sort((a, b) => a - b);
+    for (let i = 0; i < ys.length - 1; i++) {
+        const y0 = ys[i], y1 = ys[i + 1];
+        if (y1 - y0 <= 0.01)
+            continue;
+        const intervals = [];
+        for (let j = 0; j < rects.length; j++) {
+            const rc = rects[j];
+            if (rc.y <= y0 + 0.01 && rc.y + rc.h >= y1 - 0.01)
+                intervals.push([rc.x, rc.x + rc.w]);
+        }
+        if (intervals.length === 0)
+            continue;
+        intervals.sort((a, b) => a[0] - b[0]);
+        let curL = intervals[0][0], curR = intervals[0][1];
+        for (let j = 1; j < intervals.length; j++) {
+            if (intervals[j][0] <= curR + 0.01) {
+                if (intervals[j][1] > curR)
+                    curR = intervals[j][1];
+            } else {
+                d += "M" + curL + "," + y0 + "H" + curR + "V" + y1 + "H" + curL + "Z";
+                curL = intervals[j][0];
+                curR = intervals[j][1];
+            }
+        }
+        d += "M" + curL + "," + y0 + "H" + curR + "V" + y1 + "H" + curL + "Z";
+    }
+    return d;
+}

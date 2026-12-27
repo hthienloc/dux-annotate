@@ -199,6 +199,56 @@ function getCropHandleAt(x, y, r, editScale) {
     return "none";
 }
 
+/**
+ * Returns uncropped canvas dimensions after accounting for 90/270-degree rotation.
+ * @param {number} width - Raw screenshot width.
+ * @param {number} height - Raw screenshot height.
+ * @param {number} rotationAngle - Rotation angle in degrees.
+ * @returns {{width: number, height: number, isRotated90: boolean}} Uncropped size and flag.
+ */
+function getUncroppedDimensions(width, height, rotationAngle) {
+    const isRotated90 = rotationAngle === 90 || rotationAngle === 270;
+    return {
+        width: isRotated90 ? height : width,
+        height: isRotated90 ? width : height,
+        isRotated90: isRotated90
+    };
+}
+
+/**
+ * Checks whether cropRect covers the full image bounds within sub-pixel tolerance.
+ * @param {object} cropRect - Crop rectangle ({x, y, width, height}).
+ * @param {number} width - Image width.
+ * @param {number} height - Image height.
+ * @returns {boolean} True when crop matches full image bounds.
+ */
+function isFullCropRect(cropRect, width, height) {
+    return cropRect.x <= 0.5
+        && cropRect.y <= 0.5
+        && cropRect.width >= width - 0.5
+        && cropRect.height >= height - 0.5;
+}
+
+/**
+ * Computes the anchor point of a named crop resize handle.
+ * @param {string} handle - Handle name (tl, tr, bl, br, tc, bc, lc, rc).
+ * @param {object} rect - Crop rectangle ({x, y, width, height}).
+ * @returns {{x: number, y: number}} Handle anchor coordinates.
+ */
+function getCropHandleAnchor(handle, rect) {
+    let hx = rect.x;
+    let hy = rect.y;
+    if (handle === "tr" || handle === "br" || handle === "rc")
+        hx += rect.width;
+    else if (handle === "tc" || handle === "bc")
+        hx += rect.width / 2;
+    if (handle === "bl" || handle === "br" || handle === "bc")
+        hy += rect.height;
+    else if (handle === "lc" || handle === "rc")
+        hy += rect.height / 2;
+    return { x: hx, y: hy };
+}
+
 function rotateCropRect(r, isLeft, uncroppedW, uncroppedH) {
     if (isLeft)
         return { x: r.y, y: uncroppedW - (r.x + r.width), width: r.height, height: r.width };

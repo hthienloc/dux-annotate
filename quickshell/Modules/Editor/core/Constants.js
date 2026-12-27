@@ -229,6 +229,10 @@ function getToolMeta(tool) {
     return ToolMetadata[tool] || ToolMetadata.pen;
 }
 
+function toolSupportsColor(tool) {
+    return tool !== "pixelate" && tool !== "spotlight" && tool !== "eraser" && tool !== "select" && tool !== "crop";
+}
+
 // EditorState intensity property mapping (ranges unified with ToolMetadata)
 const EditorIntensityConfig = {
     text:      { prop: "textFontSize",       scale: 1 },

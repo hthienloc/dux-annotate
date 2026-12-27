@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.Services
+import "core/Helpers.js" as Helpers
 
 DCard {
     id: root
@@ -224,7 +225,7 @@ DCard {
                 delegate: StyledButton {
                     id: gradBtn
                     required property var modelData
-                    readonly property bool selected: root.editorState.backgroundGradientStart.toString().toLowerCase() === modelData.start.toLowerCase()
+                    readonly property bool selected: Helpers.colorsEqual(root.editorState.backgroundGradientStart, modelData.start)
 
                     implicitWidth: Style.iconButtonSize
                     implicitHeight: Style.iconButtonSize
@@ -270,7 +271,7 @@ DCard {
                     implicitWidth: Style.iconButtonSize
                     implicitHeight: Style.iconButtonSize
                     swatchColor: modelData
-                    selected: root.editorState.backgroundSolidColor.toString().toLowerCase() === modelData.toLowerCase()
+                    selected: Helpers.colorsEqual(root.editorState.backgroundSolidColor, modelData)
                     tooltipText: modelData
                     onClicked: root.editorState.backgroundSolidColor = modelData
                 }

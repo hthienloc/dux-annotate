@@ -132,81 +132,12 @@ MouseArea {
         window.calloutDestDragging = pt.x >= dstBounds.x1 && pt.x <= dstBounds.x2 && pt.y >= dstBounds.y1 && pt.y <= dstBounds.y2;
     }
 
-    // Applies the shared rectangle resize rules used by shapes and callouts.
     function resizeRectEndpoints(p0, p1, handle, dx, dy, keepSquare, targetRatio) {
-        let x1 = Math.min(p0.x, p1.x);
-        let y1 = Math.min(p0.y, p1.y);
-        let x2 = Math.max(p0.x, p1.x);
-        let y2 = Math.max(p0.y, p1.y);
-        const minSize = 10;
-
-        switch (handle) {
-        case "tl":
-            x1 = Math.min(x1 + dx, x2 - minSize);
-            y1 = Math.min(y1 + dy, y2 - minSize);
-            break;
-        case "tr":
-            x2 = Math.max(x2 + dx, x1 + minSize);
-            y1 = Math.min(y1 + dy, y2 - minSize);
-            break;
-        case "bl":
-            x1 = Math.min(x1 + dx, x2 - minSize);
-            y2 = Math.max(y2 + dy, y1 + minSize);
-            break;
-        case "br":
-            x2 = Math.max(x2 + dx, x1 + minSize);
-            y2 = Math.max(y2 + dy, y1 + minSize);
-            break;
-        case "tc":
-            y1 = Math.min(y1 + dy, y2 - minSize);
-            break;
-        case "bc":
-            y2 = Math.max(y2 + dy, y1 + minSize);
-            break;
-        case "lc":
-            x1 = Math.min(x1 + dx, x2 - minSize);
-            break;
-        case "rc":
-            x2 = Math.max(x2 + dx, x1 + minSize);
-            break;
-        }
-
-        if (keepSquare && ["tl", "tr", "bl", "br"].indexOf(handle) !== -1) {
-            const ratio = (targetRatio && targetRatio > 0) ? targetRatio : 1.0;
-            const currentW = x2 - x1;
-            const currentH = y2 - y1;
-            if (currentW / Math.max(1, currentH) > ratio) {
-                const newH = currentW / ratio;
-                if (handle === "tl" || handle === "tr")
-                    y1 = y2 - newH;
-                else
-                    y2 = y1 + newH;
-            } else {
-                const newW = currentH * ratio;
-                if (handle === "tl" || handle === "bl")
-                    x1 = x2 - newW;
-                else
-                    x2 = x1 + newW;
-            }
-        }
-
-        return {
-            start: Qt.point(p0.x > p1.x ? x2 : x1, p0.y > p1.y ? y2 : y1),
-            end: Qt.point(p0.x > p1.x ? x1 : x2, p0.y > p1.y ? y1 : y2)
-        };
+        return Helpers.resizeRectEndpoints(p0, p1, handle, dx, dy, keepSquare, targetRatio, Qt);
     }
 
-    // Snaps a point around a fixed point to the nearest 15-degree direction.
     function snapPointToAngle(point, fixed) {
-        const dx = point.x - fixed.x;
-        const dy = point.y - fixed.y;
-        const length = Math.sqrt(dx * dx + dy * dy);
-        if (length === 0)
-            return point;
-        const snapStep = Math.PI / 12;
-        const angle = Math.atan2(dy, dx);
-        const snapped = Math.round(angle / snapStep) * snapStep;
-        return Qt.point(fixed.x + length * Math.cos(snapped), fixed.y + length * Math.sin(snapped));
+        return Helpers.snapPointToAngle(point, fixed, Qt);
     }
 
     function updateCurrentStrokeEndpoint(point) {
@@ -239,10 +170,7 @@ MouseArea {
     }
 
     function isFullCropRect() {
-        return window.cropRect.x <= 0.5
-            && window.cropRect.y <= 0.5
-            && window.cropRect.width >= window.screenshotWidth - 0.5
-            && window.cropRect.height >= window.screenshotHeight - 0.5;
+        return CropMath.isFullCropRect(window.cropRect, window.screenshotWidth, window.screenshotHeight);
     }
 
     function handleCropMove(origX, origY, keepSquare) {
@@ -379,8 +307,8 @@ MouseArea {
             const newPoints = [...window.selectedStroke.points];
             newPoints[0] = resized.start;
             newPoints[1] = resized.end;
-            const zoom = window.selectedStroke.width / 100.0;
-            newPoints[3] = Qt.point(newPoints[2].x + Math.abs(resized.end.x - resized.start.x) * zoom, newPoints[2].y + Math.abs(resized.end.y - resized.start.y) * zoom);
+            const dstEnd = Helpers.computeCalloutDestEnd(resized.start, resized.end, newPoints[2], window.selectedStroke.width / 100.0);
+            newPoints[3] = Qt.point(dstEnd.x, dstEnd.y);
             window.selectedStroke.points = newPoints;
             return;
         }
@@ -710,17 +638,8 @@ MouseArea {
         if (handle !== "none") {
             window.activeHandle = handle;
             cropResizeOrigin = window.cropRect;
-            let hx = window.cropRect.x;
-            let hy = window.cropRect.y;
-            if (handle === "tr" || handle === "br" || handle === "rc")
-                hx += window.cropRect.width;
-            else if (handle === "tc" || handle === "bc")
-                hx += window.cropRect.width / 2;
-            if (handle === "bl" || handle === "br" || handle === "bc")
-                hy += window.cropRect.height;
-            else if (handle === "lc" || handle === "rc")
-                hy += window.cropRect.height / 2;
-            cropResizeOffset = Qt.point(ox - hx, oy - hy);
+            const anchor = CropMath.getCropHandleAnchor(handle, window.cropRect);
+            cropResizeOffset = Qt.point(ox - anchor.x, oy - anchor.y);
             return;
         }
 
@@ -1032,19 +951,16 @@ MouseArea {
             window.calloutZoom = nextZoom / 100.0;
 
             if (window.selectedStroke.points.length === 4) {
-                const srcP0 = window.selectedStroke.points[0];
-                const srcP1 = window.selectedStroke.points[1];
-                const dstP0 = window.selectedStroke.points[2];
                 const zoom = nextZoom / 100.0;
-                const dw = Math.abs(srcP1.x - srcP0.x) * zoom;
-                const dh = Math.abs(srcP1.y - srcP0.y) * zoom;
-
                 const newPoints = [...window.selectedStroke.points];
-                newPoints[3] = Qt.point(dstP0.x + dw, dstP0.y + dh);
+                const dstEnd = Helpers.computeCalloutDestEnd(newPoints[0], newPoints[1], newPoints[2], zoom);
+                newPoints[3] = Qt.point(dstEnd.x, dstEnd.y);
                 window.selectedStroke.points = newPoints;
 
-                if (window.originalPoints.length === 4)
-                    window.originalPoints[3] = Qt.point(window.originalPoints[2].x + dw, window.originalPoints[2].y + dh);
+                if (window.originalPoints.length === 4) {
+                    const origDstEnd = Helpers.computeCalloutDestEnd(newPoints[0], newPoints[1], window.originalPoints[2], zoom);
+                    window.originalPoints[3] = Qt.point(origDstEnd.x, origDstEnd.y);
+                }
             }
 
             window.replaceStroke(window.selectedStroke);
