@@ -22,20 +22,32 @@ import (
 	"golang.org/x/image/bmp"
 )
 
+func isBMP(raw []byte) bool {
+	return len(raw) >= 2 && raw[0] == 'B' && raw[1] == 'M'
+}
+
+func encodePNGFast(img image.Image) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := enc.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 func maybeTranscodeBMPToPNG(raw []byte) ([]byte, bool, error) {
-	if len(raw) < 2 || raw[0] != 'B' || raw[1] != 'M' {
+	if !isBMP(raw) {
 		return raw, false, nil
 	}
 	img, err := bmp.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to decode BMP payload: %w", err)
 	}
-	var buf bytes.Buffer
-	enc := png.Encoder{CompressionLevel: png.BestSpeed}
-	if err := enc.Encode(&buf, img); err != nil {
+	encoded, err := encodePNGFast(img)
+	if err != nil {
 		return nil, false, fmt.Errorf("failed to encode PNG from BMP: %w", err)
 	}
-	return buf.Bytes(), true, nil
+	return encoded, true, nil
 }
 
 func isTempExportFile(srcPath string, allowPNG bool) bool {
@@ -88,7 +100,7 @@ func decodeImagePayloadWithFrame(params map[string]any) ([]byte, bool, error) {
 		return maybeTranscodeBMPToPNG(raw)
 	}
 	var img image.Image
-	if len(raw) >= 2 && raw[0] == 'B' && raw[1] == 'M' {
+	if isBMP(raw) {
 		img, err = bmp.Decode(bytes.NewReader(raw))
 	} else {
 		img, _, err = image.Decode(bytes.NewReader(raw))
@@ -97,12 +109,11 @@ func decodeImagePayloadWithFrame(params map[string]any) ([]byte, bool, error) {
 		return nil, false, fmt.Errorf("failed to decode image payload: %w", err)
 	}
 	framed := applyFrame(img, frameOpts)
-	var buf bytes.Buffer
-	enc := png.Encoder{CompressionLevel: png.BestSpeed}
-	if err := enc.Encode(&buf, framed); err != nil {
+	encoded, err := encodePNGFast(framed)
+	if err != nil {
 		return nil, false, fmt.Errorf("failed to encode framed PNG: %w", err)
 	}
-	return buf.Bytes(), true, nil
+	return encoded, true, nil
 }
 
 func decodeImagePayload(params map[string]any) ([]byte, bool, error) {
@@ -136,19 +147,34 @@ func (b *Backend) handleExportComposite(_ context.Context, w *ipc.ConnWriter, re
 	w.Respond(req.ID, map[string]any{"ok": true, "path": outPath})
 }
 
+func isSupportedFormat(format string) bool {
+	switch format {
+	case "png", "jpg", "webp", "pdf":
+		return true
+	default:
+		return false
+	}
+}
+
+func (b *Backend) copyWithFallback(ctx context.Context, mimeType string, data []byte, dmsCopy func() error, offers []wlclipboard.Offer) error {
+	if dmsCopy() == nil {
+		return nil
+	}
+	if b.setClipboard(offers) == nil {
+		return nil
+	}
+	return runWlCopy(ctx, mimeType, data)
+}
+
 func (b *Backend) handleExportCopy(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
 	pngBytes, _, err := decodeImagePayloadWithFrame(req.Params)
 	if err != nil {
 		w.RespondError(req.ID, err.Error())
 		return
 	}
-	if err := dmsCopyImage(pngBytes); err != nil {
-		if b.setClipboard([]wlclipboard.Offer{{MimeType: "image/png", Data: pngBytes}}) != nil {
-			if err := runWlCopy(ctx, "image/png", pngBytes); err != nil {
-				w.RespondError(req.ID, err.Error())
-				return
-			}
-		}
+	if err := b.copyWithFallback(ctx, "image/png", pngBytes, func() error { return dmsCopyImage(pngBytes) }, []wlclipboard.Offer{{MimeType: "image/png", Data: pngBytes}}); err != nil {
+		w.RespondError(req.ID, err.Error())
+		return
 	}
 	if notify, _ := req.Params["notify"].(bool); notify {
 		previewPath := ""
@@ -167,13 +193,9 @@ func (b *Backend) handleExportCopyText(ctx context.Context, w *ipc.ConnWriter, r
 		w.RespondError(req.ID, "text is required")
 		return
 	}
-	if err := dmsCopyText(text); err != nil {
-		if b.setClipboard(wlclipboard.TextOffers(text)) != nil {
-			if err := runWlCopy(ctx, "text/plain", []byte(text)); err != nil {
-				w.RespondError(req.ID, err.Error())
-				return
-			}
-		}
+	if err := b.copyWithFallback(ctx, "text/plain", []byte(text), func() error { return dmsCopyText(text) }, wlclipboard.TextOffers(text)); err != nil {
+		w.RespondError(req.ID, err.Error())
+		return
 	}
 	w.Respond(req.ID, map[string]any{"ok": true})
 }
@@ -186,24 +208,22 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 	}
 
 	cfg := b.config.get()
-	// Freshly transcoded PNGs from BMP already contain no ancillary metadata chunks.
-	if cfg.StripExif && !freshPNG {
-		if stripped, err := stripImageMetadata(rawBytes); err == nil {
-			rawBytes = stripped
-		} else {
-			log.Warnf("stripImageMetadata failed: %v", err)
-		}
-	}
 	rawFormat, _ := req.Params["format"].(string)
 	if rawFormat == "" {
 		rawFormat = cfg.DefaultFormat
 	}
 	format := normalizeFormat(rawFormat)
-	switch format {
-	case "png", "jpg", "webp", "pdf":
-	default:
+	if !isSupportedFormat(format) {
 		w.RespondError(req.ID, fmt.Sprintf("unsupported format: %s", format))
 		return
+	}
+	// Freshly transcoded PNGs from BMP already contain no ancillary metadata chunks.
+	if cfg.StripExif && !freshPNG && format == "png" {
+		if stripped, err := stripImageMetadata(rawBytes); err == nil {
+			rawBytes = stripped
+		} else {
+			log.Warnf("stripImageMetadata failed: %v", err)
+		}
 	}
 
 	outPath, _ := req.Params["outputPath"].(string)
@@ -267,7 +287,7 @@ func writeFormattedImage(ctx context.Context, pngBytes []byte, outPath, format s
 		return atomicfile.WriteFile(outPath, pngBytes, 0o644)
 	case "jpg":
 		if _, err := exec.LookPath("magick"); err == nil {
-			return runMagickConvert(ctx, pngBytes, outPath, quality, stripExif)
+			return runMagickConvert(ctx, pngBytes, outPath, format, quality, stripExif)
 		}
 		img, _, err := image.Decode(bytes.NewReader(pngBytes))
 		if err != nil {
@@ -279,7 +299,7 @@ func writeFormattedImage(ctx context.Context, pngBytes []byte, outPath, format s
 		}
 		return atomicfile.WriteFile(outPath, jpgBuf.Bytes(), 0o644)
 	case "webp":
-		return runMagickConvert(ctx, pngBytes, outPath, quality, stripExif)
+		return runMagickConvert(ctx, pngBytes, outPath, format, quality, stripExif)
 	case "pdf":
 		return writeSinglePagePDF(pngBytes, outPath, quality)
 	default:
@@ -339,21 +359,49 @@ func writeSinglePagePDF(pngBytes []byte, outPath string, quality int) error {
 	return atomicfile.WriteFile(outPath, pdf.Bytes(), 0o644)
 }
 
-func runMagickConvert(ctx context.Context, pngBytes []byte, outPath string, quality int, stripExif bool) error {
+func runMagickConvert(ctx context.Context, pngBytes []byte, outPath, format string, quality int, stripExif bool) error {
 	tmpPNG, err := writeTempFile("dux-annotate-*.png", pngBytes)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.Remove(tmpPNG) }()
+
+	coder := normalizeFormat(format)
+	if coder == "jpg" {
+		coder = "jpeg"
+	}
+	if coder != "jpeg" && coder != "webp" {
+		return fmt.Errorf("unsupported magick output format: %s", format)
+	}
+	tmpOutFile, err := os.CreateTemp(filepath.Dir(outPath), ".dux-annotate-out-*")
+	if err != nil {
+		return err
+	}
+	tmpOut := tmpOutFile.Name()
+	_ = tmpOutFile.Close()
+	cleanupTmpOut := true
+	defer func() {
+		if cleanupTmpOut {
+			_ = os.Remove(tmpOut)
+		}
+	}()
+
 	args := []string{tmpPNG}
 	if stripExif {
 		args = append(args, "-strip")
 	}
-	args = append(args, "-quality", fmt.Sprintf("%d", quality), outPath)
+	args = append(args, "-quality", fmt.Sprintf("%d", quality), coder+":"+tmpOut)
 	cmd := exec.CommandContext(ctx, "magick", args...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("magick failed: %v (%s)", err, strings.TrimSpace(string(out)))
 	}
+	if err := os.Chmod(tmpOut, 0o644); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpOut, outPath); err != nil {
+		return err
+	}
+	cleanupTmpOut = false
 	return nil
 }
 

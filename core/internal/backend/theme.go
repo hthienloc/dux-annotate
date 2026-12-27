@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -25,24 +24,15 @@ type ThemePayload struct {
 }
 
 type themeStore struct {
-	mu      sync.RWMutex
-	path    string
-	lastMod time.Time
-	current ThemePayload
+	mu       sync.RWMutex
+	reloadMu sync.Mutex
+	path     string
+	lastMod  time.Time
+	current  ThemePayload
 }
 
 func findDMSColorsPath() string {
-	cacheHome := paths.XDGCacheHome()
-	candidates := []string{
-		filepath.Join(cacheHome, "dms", "dms-colors.json"),
-		filepath.Join(cacheHome, "DankMaterialShell", "dms-colors.json"),
-	}
-	for _, p := range candidates {
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-	return candidates[0]
+	return findDMSFile(paths.XDGCacheHome(), "dms-colors.json")
 }
 
 func newThemeStore() *themeStore {
@@ -55,12 +45,30 @@ func newThemeStore() *themeStore {
 }
 
 func (s *themeStore) reload() bool {
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
+
+	pathChanged := false
+	if s.path == "" {
+		s.path = findDMSColorsPath()
+		if s.path == "" {
+			return false
+		}
+		pathChanged = true
+	}
 	info, err := os.Stat(s.path)
 	if err != nil {
-		return false
+		if alt := findDMSColorsPath(); alt != "" && alt != s.path {
+			s.path = alt
+			pathChanged = true
+			info, err = os.Stat(s.path)
+		}
+		if err != nil {
+			return false
+		}
 	}
 	s.mu.RLock()
-	unchanged := !s.lastMod.IsZero() && info.ModTime().Equal(s.lastMod)
+	unchanged := !pathChanged && !s.lastMod.IsZero() && info.ModTime().Equal(s.lastMod)
 	s.mu.RUnlock()
 	if unchanged {
 		return false

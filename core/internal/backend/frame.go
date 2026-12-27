@@ -34,27 +34,22 @@ func parseFrameOptions(raw any) (*frameOptions, error) {
 	if mode != "solid" && mode != "gradient" {
 		return nil, fmt.Errorf("unsupported frame mode: %s", mode)
 	}
+	const maxFramePad = 4096
+	rawPad := math.Round(numParam(m, "pad"))
+	if rawPad < 0 {
+		rawPad = 0
+	} else if rawPad > maxFramePad {
+		rawPad = maxFramePad
+	}
 	opts := &frameOptions{
 		Mode:          mode,
-		Pad:           max(0, int(math.Round(numParam(m, "pad")))),
+		Pad:           int(rawPad),
 		Radius:        max(0, numParam(m, "radius")),
 		GradientAngle: numParam(m, "gradientAngle"),
 		Shadow:        math.Max(0, math.Min(100, numParam(m, "shadow"))),
-	}
-	if s, _ := m["solidColor"].(string); s != "" {
-		opts.SolidColor = parseHexColor(s, color.NRGBA{R: 0, G: 0, B: 0, A: 255})
-	} else {
-		opts.SolidColor = color.NRGBA{R: 0, G: 0, B: 0, A: 255}
-	}
-	if s, _ := m["gradientStart"].(string); s != "" {
-		opts.GradientStart = parseHexColor(s, color.NRGBA{R: 102, G: 126, B: 234, A: 255})
-	} else {
-		opts.GradientStart = color.NRGBA{R: 102, G: 126, B: 234, A: 255}
-	}
-	if s, _ := m["gradientEnd"].(string); s != "" {
-		opts.GradientEnd = parseHexColor(s, color.NRGBA{R: 118, G: 75, B: 162, A: 255})
-	} else {
-		opts.GradientEnd = color.NRGBA{R: 118, G: 75, B: 162, A: 255}
+		SolidColor:    parseHexColor(strParam(m, "solidColor"), color.NRGBA{R: 0, G: 0, B: 0, A: 255}),
+		GradientStart: parseHexColor(strParam(m, "gradientStart"), color.NRGBA{R: 102, G: 126, B: 234, A: 255}),
+		GradientEnd:   parseHexColor(strParam(m, "gradientEnd"), color.NRGBA{R: 118, G: 75, B: 162, A: 255}),
 	}
 	return opts, nil
 }
@@ -77,6 +72,11 @@ func numParam(m map[string]any, key string) float64 {
 		return 0
 	}
 	return f
+}
+
+func strParam(m map[string]any, key string) string {
+	s, _ := m[key].(string)
+	return s
 }
 
 // parseHexColor parses #RGB, #RRGGBB, or Qt's #AARRGGBB hex format.

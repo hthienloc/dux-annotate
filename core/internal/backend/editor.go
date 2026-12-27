@@ -244,13 +244,13 @@ func (b *Backend) handleEditorSamplePixel(_ context.Context, w *ipc.ConnWriter, 
 		return
 	}
 
-	rot := normalizeRotation(int(paramFloat(req.Params["rotation"])))
+	rot := normalizeRotation(int(numParam(req.Params, "rotation")))
 	flipH, _ := req.Params["flipH"].(bool)
 	flipV, _ := req.Params["flipV"].(bool)
 
 	ix, iy := viewToImageCoords(
-		int(paramFloat(req.Params["x"])),
-		int(paramFloat(req.Params["y"])),
+		int(numParam(req.Params, "x")),
+		int(numParam(req.Params, "y")),
 		rawW, rawH, rot, flipH, flipV,
 	)
 
@@ -306,19 +306,6 @@ func viewToImageCoords(vx, vy, rawW, rawH, rot int, flipH, flipV bool) (int, int
 		iy = rawH - 1 - iy
 	}
 	return clampIndex(ix, rawW), clampIndex(iy, rawH)
-}
-
-func paramFloat(v any) float64 {
-	switch n := v.(type) {
-	case float64:
-		return n
-	case int:
-		return float64(n)
-	case int64:
-		return float64(n)
-	default:
-		return 0
-	}
 }
 
 func probeImageSize(path string) (int, int) {

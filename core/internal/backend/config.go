@@ -12,6 +12,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/atomicfile"
 	"github.com/duxlabs-dev/dux-go/ipc"
+	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/duxlabs-dev/dux-go/paths"
 )
 
@@ -33,7 +34,10 @@ type Config struct {
 }
 
 func defaultSaveDir() string {
-	home, _ := os.UserHomeDir()
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return os.TempDir()
+	}
 	return filepath.Join(home, "Pictures", "Screenshots")
 }
 
@@ -77,13 +81,24 @@ func (s *configStore) load() {
 		return
 	}
 	cfg := defaultConfig()
-	if json.Unmarshal(raw, &cfg) == nil {
-		cfg.DefaultFormat = normalizeFormat(cfg.DefaultFormat)
-		if cfg.Prefs == nil {
-			cfg.Prefs = map[string]any{}
-		}
-		s.data = cfg
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		log.Warnf("config parse failed (%s): %v", s.path, err)
+		return
 	}
+	cfg.DefaultFormat = normalizeFormat(cfg.DefaultFormat)
+	if !isSupportedFormat(cfg.DefaultFormat) {
+		cfg.DefaultFormat = "png"
+	}
+	if cfg.JpegQuality < 1 || cfg.JpegQuality > 100 {
+		cfg.JpegQuality = 92
+	}
+	if cfg.WebpQuality < 1 || cfg.WebpQuality > 100 {
+		cfg.WebpQuality = 80
+	}
+	if cfg.Prefs == nil {
+		cfg.Prefs = map[string]any{}
+	}
+	s.data = cfg
 }
 
 func (s *configStore) get() Config {
@@ -127,9 +142,7 @@ func (s *configStore) update(patch map[string]any) (Config, error) {
 		return s.data, fmt.Errorf("webpQuality must be between 1 and 100")
 	}
 	next.DefaultFormat = normalizeFormat(next.DefaultFormat)
-	switch next.DefaultFormat {
-	case "png", "jpg", "webp", "pdf":
-	default:
+	if !isSupportedFormat(next.DefaultFormat) {
 		return s.data, fmt.Errorf("unsupported defaultFormat: %s", next.DefaultFormat)
 	}
 	if next.Prefs == nil {

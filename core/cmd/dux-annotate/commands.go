@@ -54,7 +54,7 @@ var versionCmd = &cobra.Command{
 	},
 }
 
-func openInput(target string) error {
+func sendImageInput(method, target string, withSource bool) error {
 	var path, source string
 	var cleanup bool
 
@@ -76,10 +76,11 @@ func openInput(target string) error {
 		path, source = absPath, "file"
 	}
 
-	if err := shellApp.CallOrLaunch("editor.open", map[string]any{
-		"path":   path,
-		"source": source,
-	}); err != nil {
+	params := map[string]any{"path": path}
+	if withSource {
+		params["source"] = source
+	}
+	if err := shellApp.CallOrLaunch(method, params); err != nil {
 		if cleanup {
 			_ = os.Remove(path)
 		}
@@ -88,37 +89,12 @@ func openInput(target string) error {
 	return nil
 }
 
+func openInput(target string) error {
+	return sendImageInput("editor.open", target, true)
+}
+
 func pinInput(target string) error {
-	var path string
-	var cleanup bool
-
-	if target == "-" {
-		tmpPath, err := writeStdinTempFile()
-		if err != nil {
-			return err
-		}
-		path, cleanup = tmpPath, true
-	} else {
-		absPath, err := filepath.Abs(target)
-		if err != nil {
-			return fmt.Errorf("resolve path: %w", err)
-		}
-		info, err := os.Stat(absPath)
-		if err != nil || info.IsDir() {
-			return fmt.Errorf("image file not found: %s", absPath)
-		}
-		path = absPath
-	}
-
-	if err := shellApp.CallOrLaunch("pin.open", map[string]any{
-		"path": path,
-	}); err != nil {
-		if cleanup {
-			_ = os.Remove(path)
-		}
-		return err
-	}
-	return nil
+	return sendImageInput("pin.open", target, false)
 }
 
 func writeStdinTempFile() (string, error) {

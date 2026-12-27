@@ -4,29 +4,32 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/ipc"
+	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/godbus/dbus/v5"
 )
 
 const (
-	portalBusName = "org.freedesktop.portal.Documents"
-	portalObjPath = dbus.ObjectPath("/org/freedesktop/portal/documents")
-	portalIface   = "org.freedesktop.portal.FileTransfer"
+	portalBusName     = "org.freedesktop.portal.Documents"
+	portalObjPath     = dbus.ObjectPath("/org/freedesktop/portal/documents")
+	portalIface       = "org.freedesktop.portal.FileTransfer"
+	portalCallTimeout = 5 * time.Second
 )
 
 type portalState struct {
 	mu      sync.Mutex
+	closed  bool
 	conn    *dbus.Conn
-	lastKey string
+	stopGen uint64
 	stopTmr *time.Timer
 	stopCh  chan struct{}
 }
 
 func (p *portalState) stopLocked() {
+	p.stopGen++
 	if p.stopTmr != nil {
 		p.stopTmr.Stop()
 		p.stopTmr = nil
@@ -39,20 +42,25 @@ func (p *portalState) stopLocked() {
 		_ = p.conn.Close()
 		p.conn = nil
 	}
-	p.lastKey = ""
 }
 
 func (p *portalState) clearIfCurrent(c *dbus.Conn) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.conn == c {
+		if p.stopTmr != nil {
+			p.stopTmr.Stop()
+			p.stopTmr = nil
+		}
 		p.conn = nil
-		p.lastKey = ""
 		p.stopCh = nil
 	}
 }
 
-func startPortalTransferSession(absPath string) (*dbus.Conn, string, chan *dbus.Signal, error) {
+func startPortalTransferSession(parentCtx context.Context, absPath string) (*dbus.Conn, string, chan *dbus.Signal, error) {
+	ctx, cancel := context.WithTimeout(parentCtx, portalCallTimeout)
+	defer cancel()
+
 	// Use a private session bus connection so closing it tears down only this transfer session.
 	conn, err := dbus.SessionBusPrivate()
 	if err != nil {
@@ -74,7 +82,7 @@ func startPortalTransferSession(absPath string) (*dbus.Conn, string, chan *dbus.
 		"writable": dbus.MakeVariant(false),
 		"autostop": dbus.MakeVariant(false),
 	}
-	if err := obj.Call(portalIface+".StartTransfer", 0, opts).Store(&key); err != nil {
+	if err := obj.CallWithContext(ctx, portalIface+".StartTransfer", 0, opts).Store(&key); err != nil {
 		_ = conn.Close()
 		return nil, "", nil, err
 	}
@@ -88,45 +96,44 @@ func startPortalTransferSession(absPath string) (*dbus.Conn, string, chan *dbus.
 		_ = conn.Close()
 		return nil, "", nil, err
 	}
-	addErr := obj.Call(portalIface+".AddFiles", 0, key, []dbus.UnixFD{dbus.UnixFD(f.Fd())}, map[string]dbus.Variant{}).Err
+	addErr := obj.CallWithContext(ctx, portalIface+".AddFiles", 0, key, []dbus.UnixFD{dbus.UnixFD(f.Fd())}, map[string]dbus.Variant{}).Err
 	_ = f.Close()
 	if addErr != nil {
 		_ = conn.Close()
 		return nil, "", nil, addErr
 	}
 
-	_ = conn.AddMatchSignal(
+	if err := conn.AddMatchSignal(
 		dbus.WithMatchSender(portalBusName),
 		dbus.WithMatchObjectPath(portalObjPath),
 		dbus.WithMatchInterface(portalIface),
 		dbus.WithMatchMember("TransferClosed"),
-	)
+	); err != nil {
+		log.Warnf("portal AddMatchSignal failed: %v", err)
+	}
 	sigCh := make(chan *dbus.Signal, 4)
 	conn.Signal(sigCh)
 	return conn, key, sigCh, nil
 }
 
-func (b *Backend) handleExportStartPortalTransfer(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
+func (b *Backend) handleExportStartPortalTransfer(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
 	rawPath, _ := req.Params["path"].(string)
-	if rawPath == "" {
-		w.Respond(req.ID, map[string]any{"key": ""})
-		return
-	}
-	absPath, err := filepath.Abs(rawPath)
+	absPath, err := resolveExistingFile(rawPath)
 	if err != nil {
-		w.Respond(req.ID, map[string]any{"key": ""})
-		return
-	}
-	if info, statErr := os.Stat(absPath); statErr != nil || info.IsDir() {
 		w.Respond(req.ID, map[string]any{"key": ""})
 		return
 	}
 
 	b.portal.mu.Lock()
+	if b.portal.closed {
+		b.portal.mu.Unlock()
+		w.Respond(req.ID, map[string]any{"key": ""})
+		return
+	}
 	b.portal.stopLocked()
 	b.portal.mu.Unlock()
 
-	conn, key, sigCh, err := startPortalTransferSession(absPath)
+	conn, key, sigCh, err := startPortalTransferSession(ctx, absPath)
 	if err != nil {
 		w.Respond(req.ID, map[string]any{"key": ""})
 		return
@@ -134,9 +141,14 @@ func (b *Backend) handleExportStartPortalTransfer(_ context.Context, w *ipc.Conn
 
 	stopCh := make(chan struct{})
 	b.portal.mu.Lock()
+	if b.portal.closed {
+		b.portal.mu.Unlock()
+		_ = conn.Close()
+		w.Respond(req.ID, map[string]any{"key": ""})
+		return
+	}
 	b.portal.stopLocked()
 	b.portal.conn = conn
-	b.portal.lastKey = key
 	b.portal.stopCh = stopCh
 	b.portal.mu.Unlock()
 
@@ -176,13 +188,23 @@ func (b *Backend) handleExportStartPortalTransfer(_ context.Context, w *ipc.Conn
 func (b *Backend) handleExportStopPortalTransfer(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
 	delayed, _ := req.Params["delayed"].(bool)
 	b.portal.mu.Lock()
+	if b.portal.closed {
+		b.portal.mu.Unlock()
+		w.Respond(req.ID, map[string]any{"ok": true})
+		return
+	}
 	if delayed {
 		if b.portal.stopTmr != nil {
 			b.portal.stopTmr.Stop()
 		}
+		b.portal.stopGen++
+		gen := b.portal.stopGen
 		b.portal.stopTmr = time.AfterFunc(5*time.Second, func() {
 			b.portal.mu.Lock()
 			defer b.portal.mu.Unlock()
+			if b.portal.stopGen != gen {
+				return
+			}
 			b.portal.stopLocked()
 		})
 	} else {

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"math"
 	"os"
-	"path/filepath"
 
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/duxlabs-dev/dux-go/paths"
@@ -50,17 +49,7 @@ func optFloat(p *float64, fallback float64) float64 {
 }
 
 func findDMSSettingsPath() string {
-	cfgHome := paths.XDGConfigHome()
-	candidates := []string{
-		filepath.Join(cfgHome, "DankMaterialShell", "settings.json"),
-		filepath.Join(cfgHome, "dms", "settings.json"),
-	}
-	for _, p := range candidates {
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-	return ""
+	return findDMSFile(paths.XDGConfigHome(), "settings.json")
 }
 
 func computeDMSInsets(raw []byte) WorkAreaInsets {

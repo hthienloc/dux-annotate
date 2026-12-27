@@ -55,7 +55,7 @@ func Start(ctx context.Context, appID, version string) (*Backend, error) {
 	b.server = ipc.NewServer(ipc.Config{
 		AppName:                appID,
 		APIVersion:             APIVersion,
-		Capabilities:           []string{"subscribe", "ui", "editor", "export", "tools", "config", "history", "theme"},
+		Capabilities:           []string{"subscribe", "ui", "editor", "export", "tools", "config", "history", "theme", "pin", "files"},
 		DefaultSubscribeTopics: []string{"ui", "editor", "config", "theme"},
 		Bus:                    b.bus,
 		OnSubscribe:            b.replayState,
@@ -63,6 +63,9 @@ func Start(ctx context.Context, appID, version string) (*Backend, error) {
 
 	if err := b.server.Listen(); err != nil {
 		cancel()
+		if b.files != nil {
+			b.files.Close()
+		}
 		return nil, err
 	}
 	b.wg.Add(1)
@@ -86,6 +89,7 @@ func (b *Backend) Close() {
 		b.cancel()
 	}
 	b.portal.mu.Lock()
+	b.portal.closed = true
 	b.portal.stopLocked()
 	b.portal.mu.Unlock()
 	if b.files != nil {
@@ -203,19 +207,43 @@ func (b *Backend) handleToggle(_ context.Context, w *ipc.ConnWriter, req ipc.Req
 	w.Respond(req.ID, map[string]any{"ok": true})
 }
 
+func resolveExistingFile(rawPath string) (string, error) {
+	if rawPath == "" {
+		return "", os.ErrInvalid
+	}
+	absPath, err := filepath.Abs(rawPath)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(absPath)
+	if err != nil || info.IsDir() {
+		return "", os.ErrNotExist
+	}
+	return absPath, nil
+}
+
+func findDMSFile(baseDir, filename string) string {
+	p := filepath.Join(baseDir, "dms", filename)
+	if _, err := os.Stat(p); err == nil {
+		return p
+	}
+	return ""
+}
+
 func (b *Backend) handlePinOpen(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
 	rawPath, _ := req.Params["path"].(string)
 	if rawPath == "" {
 		w.RespondError(req.ID, "path is required")
 		return
 	}
-	info, err := os.Stat(rawPath)
-	if err != nil || info.IsDir() {
+	absPath, err := resolveExistingFile(rawPath)
+	if err != nil {
 		w.RespondError(req.ID, "image file not found: "+rawPath)
 		return
 	}
-	b.bus.Publish("pin", map[string]any{"action": "open", "path": rawPath})
-	w.Respond(req.ID, map[string]any{"ok": true, "path": rawPath})
+	restoreEditor, _ := req.Params["restoreEditor"].(bool)
+	b.bus.Publish("pin", map[string]any{"action": "open", "path": absPath, "restoreEditor": restoreEditor})
+	w.Respond(req.ID, map[string]any{"ok": true, "path": absPath})
 }
 
 func (b *Backend) handlePinOpenClipboard(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {

@@ -44,13 +44,6 @@ func TestDMSPreferredServices(t *testing.T) {
 		mu.Unlock()
 		w.Respond(req.ID, map[string]any{"success": true})
 	})
-	mux.Handle("notify.send", func(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-		summary, _ := req.Params["summary"].(string)
-		mu.Lock()
-		calls = append(calls, req.Method+":"+summary)
-		mu.Unlock()
-		w.Respond(req.ID, map[string]any{"id": 1})
-	})
 
 	srv := ipc.NewServer(ipc.Config{AppName: "dms", APIVersion: 1}, mux.ServeIPC)
 	require.NoError(t, srv.Listen())

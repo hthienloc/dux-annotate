@@ -102,10 +102,11 @@ func (s *historyStore) add(item HistoryItem) ([]HistoryItem, error) {
 	if item.Kind == "" {
 		item.Kind = "image"
 	}
+	cleanPath := filepath.Clean(item.Path)
 	next := make([]HistoryItem, 0, min(len(s.items)+1, maxHistoryItems))
 	next = append(next, item)
 	for _, it := range s.items {
-		if it.Path != item.Path {
+		if filepath.Clean(it.Path) != cleanPath {
 			next = append(next, it)
 		}
 	}
@@ -125,6 +126,9 @@ func (s *historyStore) remove(id string) ([]HistoryItem, error) {
 	filtered := slices.DeleteFunc(slices.Clone(s.items), func(it HistoryItem) bool {
 		return it.ID == id
 	})
+	if len(filtered) == len(s.items) {
+		return cloneHistory(s.items), nil
+	}
 	if filtered == nil {
 		filtered = []HistoryItem{}
 	}
