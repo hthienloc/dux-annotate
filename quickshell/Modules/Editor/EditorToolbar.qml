@@ -49,9 +49,10 @@ Item {
         { "label": "9:16", "value": "9:16" }
     ]
 
+    readonly property bool isCropMode: root.editorState.effectiveTool === "crop" && root.editorState.scanMode === ""
     readonly property bool hasSubOptions: {
         const t = root.editorState.effectiveTool;
-        return t === "text" || (t === "crop" && root.editorState.scanMode === "") || t === "callout";
+        return t === "text" || t === "callout";
     }
 
     // Contextual options pill (color, size, framing)
@@ -72,9 +73,62 @@ Item {
             anchors.centerIn: parent
             spacing: Style.spacingM
 
+            // Crop controls reuse the empty color/size slot area inside optionsPill
+            Row {
+                visible: root.isCropMode
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Style.spacingXS
+
+                DButtonGroup {
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: "small"
+                    checkEnabled: false
+                    minButtonWidth: 36
+                    buttonPadding: Style.spacingS
+                    model: root.cropRatioOptions.map(o => ({ "text": o.label }))
+                    currentIndex: Math.max(0, root.cropRatioOptions.findIndex(o => o.value === root.editorState.cropAspectRatio))
+                    onSelectionChanged: (idx, selected) => {
+                        if (selected && idx >= 0 && idx < root.cropRatioOptions.length) {
+                            root.editorState.applyCropAspectRatio(root.cropRatioOptions[idx].value);
+                            root.editorState.focusModalAfterToolbarAction();
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: Style.dividerWidth
+                    height: Style.iconSizeSmall
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Style.outlineMedium
+                }
+
+                DIconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonSize: Style.buttonHeightXS
+                    iconSize: Style.iconSizeSmall
+                    iconName: "refresh"
+                    tooltipText: I18n.tr("Reset Crop")
+                    onClicked: {
+                        root.editorState.resetCrop();
+                        root.editorState.focusModalAfterToolbarAction();
+                    }
+                }
+
+                DIconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonSize: Style.buttonHeightXS
+                    iconSize: Style.iconSizeSmall
+                    iconName: "check"
+                    variant: "filled"
+                    tooltipText: I18n.tr("Apply Crop") + (root.showHints ? " (Enter)" : "")
+                    onClicked: root.editorState.applyCrop()
+                }
+            }
+
             // Color slots (grayed out instead of hidden to prevent toolbar flicker)
             Row {
                 readonly property bool supportsColor: Constants.toolSupportsColor(root.editorState.effectiveTool)
+                visible: !root.isCropMode
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.spacingXXS
                 enabled: supportsColor
@@ -102,6 +156,7 @@ Item {
             }
 
             Rectangle {
+                visible: !root.isCropMode
                 width: Style.dividerWidth
                 height: Style.iconSizeMedium
                 anchors.verticalCenter: parent.verticalCenter
@@ -110,6 +165,7 @@ Item {
 
             // Stroke / Font size slider
             Row {
+                visible: !root.isCropMode
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.spacingXS
 
@@ -265,62 +321,6 @@ Item {
                     target: textStyleGroup
                     property: "currentSelection"
                     value: textStyleGroup.groupModel.filter(o => Boolean(root.editorState[o.key]))
-                }
-            }
-
-            // Crop sub-options (aspect ratio group + separated reset/apply actions)
-            Row {
-                visible: root.editorState.effectiveTool === "crop"
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Style.spacingXS
-
-                DButtonGroup {
-                    anchors.verticalCenter: parent.verticalCenter
-                    size: "small"
-                    checkEnabled: false
-                    minButtonWidth: 36
-                    buttonPadding: Style.spacingS
-                    model: root.cropRatioOptions.map(o => ({ "text": o.label }))
-                    currentIndex: Math.max(0, root.cropRatioOptions.findIndex(o => o.value === root.editorState.cropAspectRatio))
-                    onSelectionChanged: (idx, selected) => {
-                        if (selected && idx >= 0 && idx < root.cropRatioOptions.length) {
-                            root.editorState.applyCropAspectRatio(root.cropRatioOptions[idx].value);
-                            root.editorState.focusModalAfterToolbarAction();
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: Style.dividerWidth
-                    height: Style.iconSizeSmall
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: Style.outlineMedium
-                }
-
-                DIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    iconName: "refresh"
-                    tooltipText: I18n.tr("Reset Crop")
-                    onClicked: {
-                        root.editorState.resetCrop();
-                        root.editorState.focusModalAfterToolbarAction();
-                    }
-                }
-
-                DIconButton {
-                    visible: root.editorState.scanMode !== ""
-                    anchors.verticalCenter: parent.verticalCenter
-                    iconName: "close"
-                    tooltipText: I18n.tr("Cancel") + (root.showHints ? " (Esc)" : "")
-                    onClicked: root.editorState.cancelRegionScan()
-                }
-
-                DIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    iconName: root.editorState.scanMode === "ocr" ? "document_scanner" : (root.editorState.scanMode === "qr" ? "qr_code_scanner" : "check")
-                    variant: "filled"
-                    tooltipText: (root.editorState.scanMode === "ocr" ? I18n.tr("Run OCR on Region") : (root.editorState.scanMode === "qr" ? I18n.tr("Scan QR in Region") : I18n.tr("Apply Crop"))) + (root.showHints ? " (Enter)" : "")
-                    onClicked: root.editorState.applyCrop()
                 }
             }
 
