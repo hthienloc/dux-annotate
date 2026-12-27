@@ -543,13 +543,15 @@ Item {
                     ]
                     onStatusChanged: {
                         if (status === Image.Ready) {
+                            let needDrawingRepaint = root.hasImageDependentStroke();
                             if (CaptureService.imageWidth <= 0 && implicitWidth > 0) {
                                 root.editorState.screenshotWidth = implicitWidth;
                                 root.editorState.screenshotHeight = implicitHeight;
                                 if (!root.editorState.hasSelection)
                                     root.editorState.cropRect = Qt.rect(0, 0, implicitWidth, implicitHeight);
+                                needDrawingRepaint = true;
                             }
-                            if (root.hasImageDependentStroke())
+                            if (needDrawingRepaint)
                                 drawingCanvas.requestPaint();
                             if (root.editorState.currentStroke && root.editorState.currentStroke.tool === "callout")
                                 overlayCanvas.requestPaint();
