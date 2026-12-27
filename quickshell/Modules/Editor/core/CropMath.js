@@ -181,17 +181,23 @@ function resizeCrop(handle, ox, oy, origin, offset, ar, maxW, maxH, minSize) {
 }
 
 function getCropHandleAt(x, y, r, editScale) {
-    const tol = 10 / Math.max(0.25, editScale);
+    const scale = Math.max(0.25, editScale);
+    const tol = 10 / scale;
+    const cornerTol = Math.max(tol, Math.min(24 / scale, Math.min(r.width, r.height) * 0.3));
+    const cNearL = Math.abs(x - r.x) <= cornerTol;
+    const cNearR = Math.abs(x - (r.x + r.width)) <= cornerTol;
+    const cNearT = Math.abs(y - r.y) <= cornerTol;
+    const cNearB = Math.abs(y - (r.y + r.height)) <= cornerTol;
+    if (cNearT && cNearL) return "tl";
+    if (cNearT && cNearR) return "tr";
+    if (cNearB && cNearL) return "bl";
+    if (cNearB && cNearR) return "br";
     const nearL = Math.abs(x - r.x) <= tol;
     const nearR = Math.abs(x - (r.x + r.width)) <= tol;
     const nearT = Math.abs(y - r.y) <= tol;
     const nearB = Math.abs(y - (r.y + r.height)) <= tol;
     const inX = x >= r.x - tol && x <= r.x + r.width + tol;
     const inY = y >= r.y - tol && y <= r.y + r.height + tol;
-    if (nearT && nearL) return "tl";
-    if (nearT && nearR) return "tr";
-    if (nearB && nearL) return "bl";
-    if (nearB && nearR) return "br";
     if (nearT && inX) return "tc";
     if (nearB && inX) return "bc";
     if (nearL && inY) return "lc";
