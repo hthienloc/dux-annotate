@@ -319,6 +319,12 @@ FloatingWindow {
         }
     }
 
+    Component.onCompleted: {
+        // Apply editor defaults when MainWindow is lazily created after CaptureService.imageOpened (e.g. start-hidden or reopen).
+        if (CaptureService.hasImage)
+            editorState.resetForImage(CaptureService.imageWidth, CaptureService.imageHeight);
+    }
+
     FloatingWindowControls {
         id: windowControls
         targetWindow: window
@@ -904,98 +910,101 @@ FloatingWindow {
                 onClicked: window.menuOpen = false
             }
 
-            StyledRect {
-                visible: window.menuOpen
+            Loader {
+                active: window.menuOpen
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.margins: Style.spacingM
-                width: 248
-                height: menuCol.implicitHeight + Style.spacingS * 2
-                radius: Style.cornerRadiusL
-                color: Style.surfaceContainerHigh
-                border.width: Style.outlineWidth
-                border.color: Style.outlineMedium
                 z: 59
+                sourceComponent: StyledRect {
+                    width: 248
+                    height: menuCol.implicitHeight + Style.spacingS * 2
+                    radius: Style.cornerRadiusL
+                    color: Style.surfaceContainerHigh
+                    border.width: Style.outlineWidth
+                    border.color: Style.outlineMedium
 
-                Column {
-                    id: menuCol
-                    anchors.fill: parent
-                    anchors.margins: Style.spacingS
-                    spacing: Style.groupedListGap
+                    Column {
+                        id: menuCol
+                        anchors.fill: parent
+                        anchors.margins: Style.spacingS
+                        spacing: Style.groupedListGap
 
-                    Repeater {
-                        id: menuRepeater
-                        model: [
-                            { "id": "open", "icon": "folder_open", "label": I18n.tr("Open Image..."), "shortcut": "Ctrl+O", "enabled": true, "danger": false },
-                            { "id": "clipboard", "icon": "content_paste", "label": I18n.tr("From Clipboard"), "shortcut": "Ctrl+V", "enabled": true, "danger": false },
-                            { "id": "history", "icon": "history", "label": I18n.tr("History"), "shortcut": "", "enabled": true, "danger": false },
-                            { "id": "shortcuts", "icon": "keyboard", "label": I18n.tr("Shortcuts"), "shortcut": "", "enabled": true, "danger": false },
-                            { "id": "settings", "icon": "settings", "label": I18n.tr("Settings"), "shortcut": "", "enabled": true, "danger": false }
-                        ]
+                        Repeater {
+                            id: menuRepeater
+                            model: [
+                                { "id": "open", "icon": "folder_open", "label": I18n.tr("Open Image..."), "shortcut": "Ctrl+O", "enabled": true, "danger": false },
+                                { "id": "clipboard", "icon": "content_paste", "label": I18n.tr("From Clipboard"), "shortcut": "Ctrl+V", "enabled": true, "danger": false },
+                                { "id": "history", "icon": "history", "label": I18n.tr("History"), "shortcut": "", "enabled": true, "danger": false },
+                                { "id": "shortcuts", "icon": "keyboard", "label": I18n.tr("Shortcuts"), "shortcut": "", "enabled": true, "danger": false },
+                                { "id": "settings", "icon": "settings", "label": I18n.tr("Settings"), "shortcut": "", "enabled": true, "danger": false }
+                            ]
 
-                        delegate: DListItem {
-                            id: menuItem
-                            required property int index
-                            required property var modelData
-                            width: menuCol.width
-                            implicitHeight: Style.buttonHeightS
-                            enabled: modelData.enabled
-                            firstInGroup: index === 0
-                            lastInGroup: index === menuRepeater.count - 1
+                            delegate: DListItem {
+                                id: menuItem
+                                required property int index
+                                required property var modelData
+                                width: menuCol.width
+                                implicitHeight: Style.buttonHeightS
+                                enabled: modelData.enabled
+                                firstInGroup: index === 0
+                                lastInGroup: index === menuRepeater.count - 1
 
-                            onClicked: {
-                                window.menuOpen = false;
-                                switch (modelData.id) {
-                                case "open":
-                                    window.filePickerOpen = true;
-                                    break;
-                                case "clipboard":
-                                    CaptureService.openClipboard();
-                                    break;
-                                case "history":
-                                    window.settingsOpen = false;
-                                    window.historyOpen = true;
-                                    break;
-                                case "shortcuts":
-                                    window.shortcutsOpen = true;
-                                    break;
-                                case "settings":
-                                    window.historyOpen = false;
-                                    window.settingsOpen = true;
-                                    break;
-                                }
-                            }
-
-                            RowLayout {
-                                id: itemRow
-                                anchors.fill: parent
-                                anchors.leftMargin: Style.spacingM
-                                anchors.rightMargin: Style.spacingM
-                                spacing: Style.spacingM
-
-                                DIcon {
-                                    Layout.alignment: Qt.AlignVCenter
-                                    name: menuItem.modelData.icon
-                                    size: Style.iconSizeSmall
-                                    color: menuItem.modelData.danger ? Style.error : (menuItem.enabled ? Style.onSurface : Style.onSurface_38)
+                                onClicked: {
+                                    const actionId = modelData.id;
+                                    window.menuOpen = false;
+                                    switch (actionId) {
+                                    case "open":
+                                        window.filePickerOpen = true;
+                                        break;
+                                    case "clipboard":
+                                        CaptureService.openClipboard();
+                                        break;
+                                    case "history":
+                                        window.settingsOpen = false;
+                                        window.historyOpen = true;
+                                        break;
+                                    case "shortcuts":
+                                        window.shortcutsOpen = true;
+                                        break;
+                                    case "settings":
+                                        window.historyOpen = false;
+                                        window.settingsOpen = true;
+                                        break;
+                                    }
                                 }
 
-                                StyledText {
-                                    Layout.fillWidth: true
-                                    Layout.alignment: Qt.AlignVCenter
-                                    text: menuItem.modelData.label
-                                    font.pixelSize: Style.fontSizeMedium
-                                    wrapMode: Text.NoWrap
-                                    elide: Text.ElideRight
-                                    color: menuItem.enabled ? Style.onSurface : Style.onSurface_38
-                                }
+                                RowLayout {
+                                    id: itemRow
+                                    anchors.fill: parent
+                                    anchors.leftMargin: Style.spacingM
+                                    anchors.rightMargin: Style.spacingM
+                                    spacing: Style.spacingM
 
-                                DKeycap {
-                                    Layout.alignment: Qt.AlignVCenter
-                                    visible: menuItem.modelData.shortcut !== ""
-                                    opacity: menuItem.enabled ? 1 : 0.45
-                                    text: menuItem.modelData.shortcut
-                                    reserveText: menuItem.modelData.shortcut
+                                    DIcon {
+                                        Layout.alignment: Qt.AlignVCenter
+                                        name: menuItem.modelData.icon
+                                        size: Style.iconSizeSmall
+                                        color: menuItem.modelData.danger ? Style.error : (menuItem.enabled ? Style.onSurface : Style.onSurface_38)
+                                    }
+
+                                    StyledText {
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignVCenter
+                                        text: menuItem.modelData.label
+                                        font.pixelSize: Style.fontSizeMedium
+                                        wrapMode: Text.NoWrap
+                                        elide: Text.ElideRight
+                                        color: menuItem.enabled ? Style.onSurface : Style.onSurface_38
+                                    }
+
+                                    DKeycap {
+                                        Layout.alignment: Qt.AlignVCenter
+                                        visible: menuItem.modelData.shortcut !== ""
+                                        opacity: menuItem.enabled ? 1 : 0.45
+                                        text: menuItem.modelData.shortcut
+                                        reserveText: menuItem.modelData.shortcut
+                                    }
                                 }
                             }
                         }
