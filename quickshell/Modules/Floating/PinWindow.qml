@@ -264,7 +264,7 @@ PanelWindow {
 
     Component.onCompleted: {
         Backend.call("pin.insets", null, res => {
-            if (pinWindow._destroyed || !res || res.error)
+            if (!pinWindow || pinWindow._destroyed || !res || res.error)
                 return;
             pinWindow.insetTop = Number(res.top) || 0;
             pinWindow.insetBottom = Number(res.bottom) || 0;
@@ -365,7 +365,7 @@ PanelWindow {
         portalActive = true;
         _portalDelayedPending = false;
         Backend.call("export.startPortalTransfer", { path: localFilePath }, res => {
-            if (pinWindow._destroyed || gen !== pinWindow.dndGeneration)
+            if (!pinWindow || pinWindow._destroyed || gen !== pinWindow.dndGeneration)
                 return;
             pinWindow.portalKey = (res && !res.error && res.key) ? res.key : "";
             pinWindow.portalReady = true;
