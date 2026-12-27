@@ -1,10 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Layouts
 import qs.DCommon.Common
 import qs.DCommon.Widgets
-import qs.Services
 
 SettingsPage {
     id: root

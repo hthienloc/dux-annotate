@@ -27,6 +27,8 @@ SettingsPage {
                 readonly property real radPx: Math.round(ConfigService.pref("defaultBackdropRadius", 2) * 1.6)
                 readonly property real shadowPct: Math.max(0, Math.min(1, ConfigService.pref("defaultBackdropShadow", 35) / 100.0))
 
+                readonly property real angleDeg: Math.round(Number(ConfigService.pref("defaultBackdropAngle", 45)))
+
                 width: parent.width
                 height: 150
                 radius: Style.cornerRadiusL
@@ -36,7 +38,7 @@ SettingsPage {
                 gradient: mode === "gradient" ? backdropGrad : null
                 Gradient {
                     id: backdropGrad
-                    orientation: Gradient.Horizontal
+                    orientation: backdropPreviewBox.angleDeg === 90 ? Gradient.Vertical : Gradient.Horizontal
                     GradientStop { position: 0.0; color: Style.primary }
                     GradientStop { position: 1.0; color: Style.tertiary }
                 }
@@ -145,7 +147,7 @@ SettingsPage {
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("defaultBackdropAngle", 45)
             onResetRequested: ConfigService.resetPref("defaultBackdropAngle")
-            options: ["0", "45", "90", "135"]
+            values: ["0", "45", "90", "135"]
             model: ["→", "↘", "↓", "↙"]
             value: String(Math.round(ConfigService.pref("defaultBackdropAngle", 45)))
             onValueSelected: val => ConfigService.setPref("defaultBackdropAngle", Number(val))

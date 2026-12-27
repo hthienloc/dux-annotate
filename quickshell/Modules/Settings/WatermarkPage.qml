@@ -93,7 +93,7 @@ SettingsPage {
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("watermarkPosition", "bottom_right")
             onResetRequested: ConfigService.resetPref("watermarkPosition")
-            options: ["top_left", "top_right", "bottom_left", "bottom_right", "center"]
+            values: ["top_left", "top_right", "bottom_left", "bottom_right", "center"]
             model: ["↖", "↗", "↙", "↘", "•"]
             value: ConfigService.pref("watermarkPosition", "bottom_right")
             onValueSelected: val => ConfigService.setPref("watermarkPosition", val)

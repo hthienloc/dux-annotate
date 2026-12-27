@@ -49,7 +49,7 @@ SettingsPage {
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("pinSpawnPosition", "top-right")
             onResetRequested: ConfigService.resetPref("pinSpawnPosition")
-            options: ["top-left", "top-right", "bottom-left", "bottom-right", "center"]
+            values: ["top-left", "top-right", "bottom-left", "bottom-right", "center"]
             model: ["↖", "↗", "↙", "↘", "•"]
             value: ConfigService.pref("pinSpawnPosition", "top-right")
             onValueSelected: value => ConfigService.setPref("pinSpawnPosition", value)

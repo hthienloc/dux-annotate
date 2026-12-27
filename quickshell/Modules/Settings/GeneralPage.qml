@@ -11,6 +11,15 @@ SettingsPage {
     title: I18n.tr("General")
     subtitle: I18n.tr("Export format, workflow, and OCR recognition")
 
+    function commitConfig(key, raw, fallback) {
+        const next = raw.trim() || fallback;
+        if (next !== (ConfigService.config[key] || fallback)) {
+            const patch = {};
+            patch[key] = next;
+            ConfigService.setConfig(patch, null);
+        }
+    }
+
     SettingsCard {
         leadsPage: true
         title: I18n.tr("Export & Save")
@@ -70,16 +79,8 @@ SettingsPage {
             keywords: "save directory folder pictures path output"
             searchQuery: root.searchQuery
             text: ConfigService.config.saveDir || ""
-            onEditingFinished: val => {
-                const next = val.trim();
-                if (next !== (ConfigService.config.saveDir || ""))
-                    ConfigService.setConfig({ "saveDir": next }, null);
-            }
-            onAccepted: val => {
-                const next = val.trim();
-                if (next !== (ConfigService.config.saveDir || ""))
-                    ConfigService.setConfig({ "saveDir": next }, null);
-            }
+            onEditingFinished: val => root.commitConfig("saveDir", val, "")
+            onAccepted: val => root.commitConfig("saveDir", val, "")
         }
 
         SettingsTextFieldRow {
@@ -91,16 +92,8 @@ SettingsPage {
             modified: ConfigService.isConfigModified("filenameTemplate")
             onResetRequested: ConfigService.resetConfig("filenameTemplate")
             text: ConfigService.config.filenameTemplate || "dux-annotate-{date}-{time}"
-            onEditingFinished: val => {
-                const next = val.trim() || "dux-annotate-{date}-{time}";
-                if (next !== (ConfigService.config.filenameTemplate || "dux-annotate-{date}-{time}"))
-                    ConfigService.setConfig({ "filenameTemplate": next }, null);
-            }
-            onAccepted: val => {
-                const next = val.trim() || "dux-annotate-{date}-{time}";
-                if (next !== (ConfigService.config.filenameTemplate || "dux-annotate-{date}-{time}"))
-                    ConfigService.setConfig({ "filenameTemplate": next }, null);
-            }
+            onEditingFinished: val => root.commitConfig("filenameTemplate", val, "dux-annotate-{date}-{time}")
+            onAccepted: val => root.commitConfig("filenameTemplate", val, "dux-annotate-{date}-{time}")
         }
 
         SettingsToggleRow {
@@ -196,16 +189,8 @@ SettingsPage {
             modified: ConfigService.isConfigModified("ocrLang")
             onResetRequested: ConfigService.resetConfig("ocrLang")
             text: ConfigService.config.ocrLang || "eng"
-            onEditingFinished: val => {
-                const next = val.trim() || "eng";
-                if (next !== (ConfigService.config.ocrLang || "eng"))
-                    ConfigService.setConfig({ "ocrLang": next }, null);
-            }
-            onAccepted: val => {
-                const next = val.trim() || "eng";
-                if (next !== (ConfigService.config.ocrLang || "eng"))
-                    ConfigService.setConfig({ "ocrLang": next }, null);
-            }
+            onEditingFinished: val => root.commitConfig("ocrLang", val, "eng")
+            onAccepted: val => root.commitConfig("ocrLang", val, "eng")
         }
 
         SettingsToggleRow {
