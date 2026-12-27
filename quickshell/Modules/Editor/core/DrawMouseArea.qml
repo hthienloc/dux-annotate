@@ -28,13 +28,14 @@ MouseArea {
             window.pressCoords = getAbsolutePoint(mouseX, mouseY);
             window.originalPoints = window.copyStrokePoints(window.selectedStroke.points);
             _selectUndoPending = true;
-            requestOverlayOnlyPaint();
         } else if (!_altMoveActive && window && (isDraggingSelectedStroke || window.activeHandle === "move")) {
+            const wasDragging = isDraggingSelectedStroke;
             isDraggingSelectedStroke = false;
             window.activeHandle = "none";
             window.originalPoints = [];
             _selectUndoPending = false;
-            drawingCanvas.requestPaint();
+            if (wasDragging)
+                drawingCanvas.requestPaint();
         }
     }
     property string hoveredHandle: "none"
@@ -343,7 +344,6 @@ MouseArea {
             return;
         }
 
-        const prevHandle = hoveredHandle;
         const isDragging = window.originalPoints.length > 0 && (!!(mouse.buttons & Qt.LeftButton) || Boolean(window.altMoveActive));
         hoveredHandle = window.getSelectedStrokeHandleAt(absPt.x, absPt.y);
 
@@ -370,8 +370,6 @@ MouseArea {
                 drawingCanvas.requestPaint();
             }
             requestLivePaint(window.selectedStroke);
-        } else if (hoveredHandle !== prevHandle) {
-            requestOverlayOnlyPaint();
         }
     }
 
@@ -558,7 +556,6 @@ MouseArea {
                 window.pressCoords = absPt;
                 window.originalPoints = window.copyStrokePoints(window.selectedStroke.points);
                 _selectUndoPending = true;
-                requestOverlayOnlyPaint();
                 return;
             }
 
@@ -575,7 +572,6 @@ MouseArea {
                     rotationCenter = Qt.point(frame.center.x, frame.center.y);
                     rotationStartAngle = Math.atan2(absPt.y - frame.center.y, absPt.x - frame.center.x);
                 }
-                requestOverlayOnlyPaint();
                 return;
             }
 
@@ -584,7 +580,6 @@ MouseArea {
                 window.pressCoords = absPt;
                 window.originalPoints = window.copyStrokePoints(window.selectedStroke.points);
                 _selectUndoPending = true;
-                requestOverlayOnlyPaint();
                 return;
             }
         }
@@ -594,7 +589,6 @@ MouseArea {
             if (window.selectedStroke)
                 window.deselectStrokeForEditing();
             hoveredHandle = "none";
-            requestOverlayOnlyPaint();
             return;
         }
 
@@ -608,8 +602,6 @@ MouseArea {
         _selectUndoPending = true;
         if (mouse.modifiers & Qt.ControlModifier)
             window.activeHandle = "move";
-        if (window.activeCanvas)
-            window.activeCanvas.requestPaint();
     }
 
     function handleColorPickerPress(mouse) {
@@ -691,8 +683,6 @@ MouseArea {
                 fontFamily: window.textFontFamily,
                 rotation: 0
             };
-            if (window.activeCanvas)
-                window.activeCanvas.requestPaint();
             return;
         }
 
@@ -910,7 +900,6 @@ MouseArea {
             window.originalRotation = 0;
             if (wasDragging)
                 drawingCanvas.requestPaint();
-            requestOverlayOnlyPaint();
             return;
         }
         if (window.currentTool === "crop") {
@@ -964,8 +953,10 @@ MouseArea {
             }
 
             window.replaceStroke(window.selectedStroke);
-            requestLivePaint(window.selectedStroke);
-            drawingCanvas.requestPaint();
+            if (isDraggingSelectedStroke)
+                requestOverlayOnlyPaint();
+            else
+                drawingCanvas.requestPaint();
             window.previewX = wheel.x - hitPad;
             window.previewY = wheel.y - hitPad;
             window.showSizePreview = true;

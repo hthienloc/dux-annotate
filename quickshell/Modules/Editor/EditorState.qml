@@ -250,10 +250,11 @@ Item {
             copiedStroke.color = col;
             changed = true;
         } else if (selectedStroke && currentTool === "select") {
-            if (!Helpers.colorsEqual(selectedStroke.color, col))
+            if (!Helpers.colorsEqual(selectedStroke.color, col)) {
                 pushUndoSnapshot();
-            selectedStroke.color = col;
-            changed = true;
+                selectedStroke.color = col;
+                changed = true;
+            }
         }
         if (currentStroke) {
             currentStroke.color = col;
@@ -306,16 +307,22 @@ Item {
     }
 
     function updateToolStrokeState(tool, updater) {
+        let changed = false;
         if (pastePreviewActive && copiedStroke && copiedStroke.tool === tool) {
             updater(copiedStroke);
+            changed = true;
         } else if (selectedStroke && selectedStroke.tool === tool) {
             pushUndoSnapshot();
             updater(selectedStroke);
             replaceStroke(selectedStroke);
+            changed = true;
         }
-        if (currentStroke && currentStroke.tool === tool)
+        if (currentStroke && currentStroke.tool === tool) {
             updater(currentStroke);
-        requestAnnotationPaintAll();
+            changed = true;
+        }
+        if (changed)
+            requestAnnotationPaintAll();
     }
 
     function resetForImage(w, h) {
@@ -380,8 +387,6 @@ Item {
         if (currentTool === "colorpicker")
             refreshHoveredColor();
         paintRequested();
-        if (activeCanvas)
-            activeCanvas.requestPaint();
     }
 
     function focusModalAfterToolbarAction() {
@@ -984,7 +989,8 @@ Item {
         cropRect = Qt.rect(0, 0, screenshotWidth, screenshotHeight);
         hasSelection = currentTool === "crop" && screenshotWidth > 0 && screenshotHeight > 0;
         cropAspectRatio = "free";
-        requestAnnotationPaintAll();
+        if (currentTool !== "crop")
+            requestAnnotationPaintAll();
     }
 
     function parseCropAspectRatio(ratio) {
@@ -1004,7 +1010,8 @@ Item {
             cropRect = Qt.rect(next.x, next.y, next.width, next.height);
             hasSelection = true;
         }
-        requestAnnotationPaintAll();
+        if (currentTool !== "crop")
+            requestAnnotationPaintAll();
     }
 
     function resizeCropFromCorner(handle, ox, oy, origin, offset, keepSquare) {
@@ -1092,6 +1099,7 @@ Item {
         }
         const strokeArg = (t === "callout" || cfg.scale === 1) ? clamped : (clamped / cfg.scale);
 
+        let needsPaint = (t === "spotlight");
         if (target) {
             target.width = scaledWidth(strokeArg, t);
             if (t === "callout" && target.points && target.points.length === 4) {
@@ -1100,12 +1108,18 @@ Item {
                 pts[3] = Qt.point(dstEnd.x, dstEnd.y);
                 target.points = pts;
             }
+            needsPaint = true;
         }
-        if (currentStroke)
+        if (currentStroke) {
             currentStroke.width = scaledWidth(strokeArg, t);
-        if (editingStroke && isTyping && t === "text")
+            needsPaint = true;
+        }
+        if (editingStroke && isTyping && t === "text") {
             editingStroke.width = scaledWidth(strokeArg, t);
-        requestAnnotationPaintAll();
+            needsPaint = true;
+        }
+        if (needsPaint)
+            requestAnnotationPaintAll();
     }
 
     function readCanvasPixel(canvas, x, y) {

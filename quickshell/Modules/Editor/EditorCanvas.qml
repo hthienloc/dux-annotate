@@ -351,17 +351,38 @@ Item {
         target: root.editorState
         function onPaintRequested() {
             drawingCanvas.requestPaint();
-            overlayCanvas.requestPaint();
+            if (overlayCanvas._hasContent || (root.editorState.showAnnotations && Helpers.isOverlaySafe(root.editorState.currentStroke)))
+                overlayCanvas.requestPaint();
         }
         function onEffectiveBackgroundModeChanged() { root.repaintBackgroundFrame(); }
-        function onBackgroundSolidColorChanged() { root.repaintBackgroundFrame(); }
-        function onBackgroundGradientStartChanged() { root.repaintBackgroundFrame(); }
-        function onBackgroundGradientEndChanged() { root.repaintBackgroundFrame(); }
-        function onBackgroundGradientAngleChanged() { root.repaintBackgroundFrame(); }
-        function onBackgroundRadiusChanged() { root.repaintBackgroundFrame(); }
-        function onBackgroundPaddingChanged() { root.repaintBackgroundFrame(); }
+        function onBackgroundSolidColorChanged() {
+            if (root.editorState.effectiveBackgroundMode === "solid")
+                root.repaintBackgroundFrame();
+        }
+        function onBackgroundGradientStartChanged() {
+            if (root.editorState.effectiveBackgroundMode === "gradient")
+                root.repaintBackgroundFrame();
+        }
+        function onBackgroundGradientEndChanged() {
+            if (root.editorState.effectiveBackgroundMode === "gradient")
+                root.repaintBackgroundFrame();
+        }
+        function onBackgroundGradientAngleChanged() {
+            if (root.editorState.effectiveBackgroundMode === "gradient")
+                root.repaintBackgroundFrame();
+        }
         function onWatermarkEnabledChanged() { drawingCanvas.requestPaint(); }
-        function onWatermarkTextChanged() { drawingCanvas.requestPaint(); }
+        function onWatermarkTextChanged() {
+            if (root.editorState.watermarkEnabled)
+                drawingCanvas.requestPaint();
+        }
+        function onCurrentToolChanged() {
+            handlesCanvas.requestPaint();
+        }
+        function onShowAnnotationsChanged() {
+            if (!root.editorState.showAnnotations)
+                handlesCanvas.requestPaint();
+        }
         function onZoomScaleChanged() {
             if (root.editorState.currentTool === "select"
                 && (root.editorState.selectedStroke || root.editorState.pastePreviewActive || drawMouseArea.hoveredStrokeIdx >= 0)) {
@@ -558,7 +579,8 @@ Item {
                             root.drawWatermarkOverlay(ctx);
                             ctx.restore();
                         }
-                        if (!(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight"))
+                        if (root.editorState.showAnnotations && root.editorState.currentTool === "select"
+                            && !(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight"))
                             handlesCanvas.requestPaint();
                     }
                 }
@@ -591,6 +613,7 @@ Item {
                 // paste preview, hover outline, and selection handles without repainting baked strokes.
                 Canvas {
                     id: overlayCanvas
+                    property bool _hasContent: false
                     x: 0
                     y: 0
                     z: 2
@@ -604,7 +627,10 @@ Item {
                         if (!ctx)
                             return;
                         ctx.reset();
-                        if (!root.editorState.showAnnotations)
+                        const cur = root.editorState.currentStroke;
+                        const active = root.editorState.showAnnotations && Helpers.isOverlaySafe(cur);
+                        _hasContent = active;
+                        if (!active)
                             return;
 
                         ctx.save();
@@ -612,9 +638,7 @@ Item {
                         ctx.translate(-root.viewCropX, -root.viewCropY);
 
                         const renderConfig = root.buildRenderConfig(overlayCanvas);
-                        const cur = root.editorState.currentStroke;
-                        if (Helpers.isOverlaySafe(cur))
-                            DrawingRenderer.drawStroke(ctx, cur, Helpers, Qt, Style, renderConfig);
+                        DrawingRenderer.drawStroke(ctx, cur, Helpers, Qt, Style, renderConfig);
 
                         ctx.restore();
                     }
