@@ -872,6 +872,7 @@ Item {
             readonly property string toolName: root.editorState.effectiveTool
             readonly property var toolMeta: Constants.getToolMeta(toolName)
             readonly property bool isPixelate: toolName === "pixelate"
+            readonly property bool isSquareHighlighter: toolName === "highlighter" && !root.editorState.roundHighlighter
             readonly property bool supportsRing: isPixelate || (toolMeta && toolMeta.previewType === "thickness")
             readonly property bool alwaysShowCursor: supportsRing
                 && drawMouseArea.containsMouse
@@ -903,7 +904,7 @@ Item {
             height: previewPx
             x: root.vpX + (alwaysShowCursor ? root.editorState.cursorX * root.displayScale : root.editorState.previewX) - width / 2
             y: root.vpY + (alwaysShowCursor ? root.editorState.cursorY * root.displayScale : root.editorState.previewY) - height / 2
-            radius: isPixelate ? 2 : width / 2
+            radius: isPixelate ? 2 : (isSquareHighlighter ? 0 : width / 2)
             color: toolName === "eraser" || isPixelate
                 ? Style.withAlpha(Style.primary, 0.16)
                 : Style.withAlpha(root.editorState.currentColor, 0.25)
@@ -914,7 +915,7 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: -1.5
-                radius: parent.isPixelate ? 3 : width / 2
+                radius: parent.isPixelate ? 3 : (parent.isSquareHighlighter ? 0 : width / 2)
                 color: "transparent"
                 border.width: 1
                 border.color: Style.withAlpha("#000000", 0.35)
