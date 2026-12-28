@@ -6,6 +6,7 @@ Concise reference for **dux-annotate** (Go daemon + Quickshell/`dux-qt-runtime` 
 |---|---|
 | [architecture.md](architecture.md) | Go backend modules, IPC routes, frame/export pipeline, defaults |
 | [editor-and-ui.md](editor-and-ui.md) | QML layout, rendering model, controls & shortcuts |
+| [pipelines.md](pipelines.md) | Pipeline diagrams, benchmarks, open bottlenecks, rejected approaches |
 | [testing.md](testing.md) | Build, lint, test commands, and manual smoke checks |
 
 ## Commands

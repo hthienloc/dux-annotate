@@ -1,0 +1,146 @@
+# Pipelines & Performance Log
+
+Map of every major pipeline in `dux-annotate`, what has already been optimized (with measured numbers), what remains unoptimized, and approaches already tried and rejected.
+
+Status tags: **Done** (shipped) · **Open** (known bottleneck) · **Rejected** (tried, do not re-try without new constraints)
+
+---
+
+## 1. Overview
+
+```mermaid
+flowchart LR
+    A["Launch (dux-go/shellapp)"] --> B["Open / Decode (Go + QML)"]
+    B --> C["Live Editor (QML Canvas)"]
+    C --> D["Export: Copy / Save / OCR / QR"]
+    C --> E["Float: PinWindow"]
+    E --> F["Portal DnD (lazy PNG)"]
+```
+
+---
+
+## 2. Cold Start & Launch
+
+```mermaid
+flowchart LR
+    S1["CLI / Daemon start"] --> S2["Spawn qs (ready pipe fd 3)"]
+    S2 --> S3["Qt / QML init & cache"]
+    S3 --> S4["backend.Start()"]
+    S4 --> S5["ui:show"]
+```
+
+| Stage | Status | Result / Notes |
+|---|---|---|
+| `dux-go` cold-start wait (`shellapp`) | **Done** (`dux-go` `7f516ed`, bumped `d001510`) | Ready pipe replaced fixed `250ms` sleep: stub `qs` `258.5 → 14.6 ms` (`-94.3%`, `n=6`). |
+| `backend.Start()` | **Done** (`8a8e7f0`) | Lazy-init files service: cold `p50` `3.94 → 1.24 ms` (NVMe `btrfs`). |
+| Qt / Quickshell init & QML load | **Open** | Dominant remaining startup cost. |
+
+**Rejected:**
+- `2x` exponential backoff (`15 → 250 ms`) in `dux-go`: overshot `dux-files` (`max=726 ms`) and `dux-calendar` (`739.7` vs `514.1 ms`).
+- Speculative ready-pipe guards (`readyPipeReadLimit`, `S_IFIFO`, `stripEnvKey`, clean-EOF `CallUI` retry): removed in `dux-go` `a5dc235`.
+
+---
+
+## 3. Open File & Image Decode
+
+```mermaid
+flowchart LR
+    O1["editor.open (Go)"] --> O2["ui:show (non-blocking)"]
+    O1 --> O3["Image async decode (QML)"]
+    O3 --> O4["drawingCanvas repaint"]
+```
+
+| Stage | Status | Result / Notes |
+|---|---|---|
+| `editor.open → ui:show` | **Done** (`8a8e7f0`) | `1080p`: `4.05 → 0.30 ms`; `4K`: `4.06 → 0.24 ms` (NVMe `btrfs`). |
+| QML `Image` decode (4K PNG) | **Done** (`50c0ffc`) | Sync blocked GUI `58.20 ms` → `asynchronous: true` `0.00 ms` (ready `71.20 ms`). |
+| Eager `Canvas.loadImage` on open | **Done** (`50c0ffc`) | Removed eager load, saving `50.80 ms` on file open. Shifts cold load (`~136–165 ms` at 4K) to first export/float. |
+
+**Rejected:**
+- Lazy `Loader`s for `exportCanvas`, `radialMenu`, `toolOptions`, `subOptionsPill`, `menuCol`, `magnifierItem`, async `historyStore` writer, `_hasContent` flags on `drawingCanvas`/`handlesCanvas`, and `EditorState._resetting`: reverted in `82a2f98` / `a6e0282` (low gain vs added complexity and first-pin blank regression).
+
+---
+
+## 4. Live Editor Render & Interaction
+
+```mermaid
+flowchart LR
+    I1["Pointer move"] --> I2{"Action?"}
+    I2 -->|"Move whole stroke (select)"| I3["GPU translate handlesCanvas (0 onPaint)"]
+    I2 -->|"Resize / Rotate (select)"| I4["handlesCanvas.onPaint (Canvas.Image)"]
+    I2 -->|"Draw new stroke"| I5["overlayCanvas.onPaint (Canvas.Image)"]
+    I2 -->|"Alt-move (non-select)"| I6["replaceStroke + drawingCanvas.onPaint (Open)"]
+    I3 -->|"Release"| I7["handlesCanvas.onPaint (1x)"]
+```
+
+| Stage | Status | Result / Notes |
+|---|---|---|
+| Backing store (`drawingCanvas`, `overlayCanvas`, `handlesCanvas`) | **Done** (`a675f7d`) | `Canvas.FramebufferObject` → `Canvas.Image`. At 4K `scale: 2` (`1409×809` logical = `2818×1618` physical, ~18.2 MB, Intel `Y_TILED_CCS`): `handlesCanvas` `frameDt` `p50` `49 ms` (20 FPS) → `33 ms` (30 FPS), `p95` `81 → 64 ms`, `gap` `p50` `22 → 19 ms` (`js p50=1 ms`). |
+| Pre-split `selectedStroke` + `selectStrokeForEditing` guard | **Done** (`a675f7d`) | Overlay-safe `selectedStroke` renders on `handlesCanvas` immediately on selection; guard `selectionChanged \|\| pushUndo` eliminates the `60–98 ms` drag start/end hitch (`0` `drawingCanvas` repaints during `drag=true`). |
+| Whole-stroke move drag (`select`) | **Done** (`a675f7d`) | GPU `x/y` translate via `dragOffsetX/Y * displayScale`: `0` mid-drag repaints across 10 drags (`1,711` events: `[143, 363, 123, 167, 223, 258, 104, 109, 82, 139]`). |
+| JS/QML hot-path cleanup | **Done** (`831a665`) | `-906` net lines: hoisted `pixelate` transform out of inner loop; single-pass `measureTextLayout`; `findStrokeAt` reuses text bounds/frame and drops `searchOrder` alloc; `getTextTransformFrame` early-return on `angle === 0`; stopped `InlineTextEditor` keystrokes from repainting `drawingCanvas`; skipped `getImageData` when no annotations/watermark; `requestLivePaint(window.copiedStroke)` avoids cloning paste preview per move. |
+| Resize handle & `overlayCanvas` draw | **Open** | Still `33–50 ms` (`20–30 FPS`, `overlay dt p50=34 ms`) due to uploading `2626×1426` / `2818×1618` (~15–18 MB) `Canvas.Image` textures per frame on Intel 4K@60Hz. Needs native GPU `Shape`/`Rectangle` previews to reach 60 FPS. |
+| `Alt`-move outside `select` tool | **Open** | `DrawMouseArea.qml` still calls `replaceStroke` + `drawingCanvas.requestPaint()` on every move instead of GPU translate. |
+| `pixelate` block loop | **Open** | Still calls `ctx.drawImage` once per block; could downscale/upscale offscreen when `!stroke.randomize`. |
+| `getPastePreviewStroke()` | **Open** | Still invoked inside `handlesCanvas.onPaint`, `drawAnnotations`, and `_activePastePreview` on mouse move. |
+
+**Rejected:**
+- Porting `DrawingRenderer.js` / hit-test / `CropMath.js` to Go: 2-process JSON IPC adds latency on interactive drag/hover and forces maintaining 2 renderers (JS preview + Go export).
+- Earlier C++ `DuxAnnotateCanvas` experiment: abandoned for maintenance cost.
+- Reverting `Canvas.Image` back to `Canvas.FramebufferObject`: regresses drag/resize from `33 ms` back to `49 ms` on Intel Wayland `Y_TILED_CCS`.
+
+---
+
+## 5. Export (`copy`, `save`, `OCR`, `QR`)
+
+```mermaid
+flowchart LR
+    X1["exportCanvas.loadImage (lazy)"] --> X2["exportCanvas.onPaint"]
+    X2 --> X3["Canvas.save(.bmp)"]
+    X3 --> X4["Go bmp.Decode + applyFrame (parallel)"]
+    X4 --> X5["Go encodePNGFast / JPEG / WebP / PDF"]
+```
+
+| Stage | Status | Result / Notes |
+|---|---|---|
+| Go `export.save` (1080p) | **Done** (`8a8e7f0`) | `9.08 → 6.31 ms` (NVMe `btrfs`). |
+| Raw cropped `.bmp` handoff | **Done** (`831a665`) | Removed `frameCacheCanvas` and `includeFrame` plumbing; `copy`, `save`, `OCR`, `QR` all export raw cropped images. |
+| Cold `exportCanvas.loadImage` (4K) | **Open** | `~136–165 ms` on first export/float per image (warm: `0 ms`). |
+| `exportCanvas.save(".bmp")` (4K) | **Open** | `~85–109 ms` to write ~31.5 MB uncompressed BMP to `/tmp`. |
+
+---
+
+## 6. Float / `PinWindow` & Portal DnD
+
+```mermaid
+flowchart LR
+    F1["pinComposite()"] --> F2{"hasFrame?"}
+    F2 -->|"No"| F3["Canvas.save(dux-annotate-pin-*.bmp)"]
+    F2 -->|"Yes"| F4["Canvas.save(.bmp) → Go applyFrame → .png"]
+    F3 --> F5["pin.open → PinWindow"]
+    F4 --> F5
+    F5 -->|"Drag out"| F6["portal_transfer: lazy .bmp → dux-annotate-dnd-*.png"]
+    F5 -->|"Copy / Save"| F7["Go export.copy / save (auto BMP→PNG)"]
+```
+
+### Measured Comparison (4K `3840×2048`, `hasFrame=false`)
+
+| Variant | Export + Transcode | `PinWindow` `createObject` | Cold total | Warm total | Speedup |
+|---|---:|---:|---:|---:|---:|
+| Qt `Canvas.save(".png")` (old, 5.7 MB) | `1,723 ms` | `621 ms` | `2,475 ms` | `2,347 ms` | 1.0× |
+| `.bmp` → Go `png.BestSpeed` → `PinWindow` | `110 + 625 = 735 ms` | `651 ms` | `1,593 ms` | `1,387 ms` | 1.7× |
+| **Direct `.bmp` + lazy DnD PNG (`e85db9d`)** | **`110 ms`** | **`271 ms`** | **`554 ms`** | **`385 ms`** | **6.1×** |
+
+| Stage | Status | Result / Notes |
+|---|---|---|
+| Frameless float via `.bmp` | **Done** (`e85db9d`) | Uses `dux-annotate-pin-` prefix so `isTempExportFile` never deletes live pin BMPs on Copy/Save. |
+| Lazy `.bmp → .png` on portal DnD | **Done** (`e85db9d`) | `portal_transfer.go` transcodes on drag start, returns `{key, path}` so `Drag.mimeData` also advertises PNG, and deletes the temp PNG on stop/timeout/error. |
+| Framed float (`hasFrame=true`) | **Open** | Still pays Go `png.BestSpeed` encode + Qt PNG decode (~1.1s extra at 4K) to preserve alpha corners and shadow. |
+| `PinWindow` `createObject` (4K BMP) | **Open** | `~268–271 ms` warm: `img` decodes 3840×2048 (~31.5 MB RGBA + mipmaps) synchronously inside `createObject` (`t=0 → 194 ms`), and `img.status=1` fires twice (`t=194 ms` and `t=357 ms`; second emit is guarded by `if (pinWindow.imageLoaded) return;`, root cause not yet isolated). |
+| Temp `/tmp/dux-annotate-pin-*.bmp` cleanup | **Open** | Uncompressed 4K pin BMPs remain in `/tmp` after pin close. |
+
+**Rejected:**
+- `sourceSize: Qt.size(resizeMax * 2, resizeMax * 2)` (`2400×2400`) on `PinWindow.qml`: with `PreserveAspectFit`, Qt **upscaled** `3840×2048 → 4500×2400` (~43 MB), slowing `createObject` (`271 → 300 ms`) and warm total (`385 → 412 ms`), and hardcoded `* 2` scale.
+- Outputting `.bmp` from framed `export.composite`: `golang.org/x/image/bmp` writes 24-bit BMP without alpha, breaking transparent rounded corners and soft shadows.
+- Passing `dux-annotate-export-*.bmp` directly to `pin.open`: `isTempExportFile` (`export.go`) deletes that prefix unconditionally (ignoring `deleteTemp`), breaking subsequent Copy/Save/Drag after the first Copy/Save.
+- Always transcoding frameless `.bmp → .png` via Go before `pin.open`: saves vs Qt PNG (`625` vs `1,723 ms`), but Go encode + Qt PNG decode still wastes `~1.1 s` compared to direct `.bmp` (`385 ms`).
