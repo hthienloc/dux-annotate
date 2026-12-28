@@ -637,6 +637,7 @@ Item {
     }
 
     function selectStrokeForEditing(stroke, pushUndo) {
+        const selectionChanged = selectedStroke !== stroke;
         if (pushUndo && stroke)
             pushUndoSnapshot();
         selectedStroke = stroke;
@@ -659,7 +660,8 @@ Item {
                 textBackground = Boolean(stroke.hasBackground);
             }
         }
-        requestAnnotationPaintAll();
+        if (selectionChanged || pushUndo)
+            requestAnnotationPaintAll();
     }
 
     function deselectStrokeForEditing() {

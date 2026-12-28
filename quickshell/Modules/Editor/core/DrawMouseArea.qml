@@ -51,13 +51,19 @@ MouseArea {
             _selectUndoPending = true;
         } else if (!_altMoveActive && window && (_altTargetStroke || isDraggingSelectedStroke || window.activeHandle === "move")) {
             const wasDragging = isDraggingSelectedStroke;
+            const wasGpuMove = isGpuTranslatingMove;
             _altTargetStroke = null;
             isDraggingSelectedStroke = false;
+            resetDragTranslation();
             window.activeHandle = "none";
             window.originalPoints = [];
             _selectUndoPending = false;
-            if (wasDragging)
-                drawingCanvas.requestPaint();
+            if (wasDragging) {
+                if (wasGpuMove)
+                    handlesCanvas.requestPaint();
+                else
+                    drawingCanvas.requestPaint();
+            }
         }
     }
     property string hoveredHandle: "none"
@@ -74,6 +80,16 @@ MouseArea {
             overlayCanvas.requestPaint();
         else if (drawingCanvas)
             drawingCanvas.requestPaint();
+    }
+
+    property real dragOffsetX: 0
+    property real dragOffsetY: 0
+    property bool isGpuTranslatingMove: false
+
+    function resetDragTranslation() {
+        dragOffsetX = 0;
+        dragOffsetY = 0;
+        isGpuTranslatingMove = false;
     }
 
     function requestLivePaint(stroke) {
@@ -367,31 +383,51 @@ MouseArea {
         }
 
         const isDragging = window.originalPoints.length > 0 && (!!(mouse.buttons & Qt.LeftButton) || Boolean(window.altMoveActive));
-        hoveredHandle = window.getSelectedStrokeHandleAt(absPt.x, absPt.y);
+        if (!isDragging)
+            hoveredHandle = window.getSelectedStrokeHandleAt(absPt.x, absPt.y);
 
         if (isDragging) {
             if (_selectUndoPending) {
                 window.pushUndoSnapshot();
                 _selectUndoPending = false;
             }
-            if (window.activeHandle === "move")
-                moveSelectedStroke(absPt.x - window.pressCoords.x, absPt.y - window.pressCoords.y, false);
-            else if (window.activeHandle === "none")
+            const dx = absPt.x - window.pressCoords.x;
+            const dy = absPt.y - window.pressCoords.y;
+            const canGpuMove = Helpers.isOverlaySafe(window.selectedStroke)
+                && (window.activeHandle === "move" || (window.activeHandle === "none" && !window.calloutDestDragging));
+            let movedDx = dx;
+            let movedDy = dy;
+            if (window.activeHandle === "move") {
+                moveSelectedStroke(dx, dy, false);
+            } else if (window.activeHandle === "none") {
                 applyShiftLockedMove(mouse, absPt);
-            else
+                if (shiftLockAxis === "horizontal")
+                    movedDy = 0;
+                else if (shiftLockAxis === "vertical")
+                    movedDx = 0;
+            } else {
                 resizeSelectedStroke(mouse, absPt);
-        } else {
-            hoveredStrokeIdx = hoveredHandle !== "none" ? window.strokes.indexOf(window.selectedStroke) : window.findStrokeAt(absPt.x, absPt.y);
-        }
+            }
 
-        if (isDragging) {
             const canDragLive = Helpers.isOverlaySafe(window.selectedStroke)
                 || (window.selectedStroke && window.selectedStroke.tool === "spotlight");
-            if (!isDraggingSelectedStroke && canDragLive) {
-                isDraggingSelectedStroke = true;
-                drawingCanvas.requestPaint();
+            if (canGpuMove) {
+                dragOffsetX = movedDx;
+                dragOffsetY = movedDy;
+                if (!isDraggingSelectedStroke) {
+                    isDraggingSelectedStroke = true;
+                    isGpuTranslatingMove = true;
+                }
+                return;
             }
+            if (isGpuTranslatingMove)
+                resetDragTranslation();
+            if (!isDraggingSelectedStroke && canDragLive)
+                isDraggingSelectedStroke = true;
             requestLivePaint(window.selectedStroke);
+            return;
+        } else {
+            hoveredStrokeIdx = hoveredHandle !== "none" ? window.strokes.indexOf(window.selectedStroke) : window.findStrokeAt(absPt.x, absPt.y);
         }
     }
 
@@ -925,14 +961,20 @@ MouseArea {
         }
         if (window.currentTool === "select") {
             const wasDragging = isDraggingSelectedStroke;
+            const wasGpuMove = isGpuTranslatingMove;
             isDraggingSelectedStroke = false;
+            resetDragTranslation();
             _selectUndoPending = false;
             window.activeHandle = "none";
             window.calloutDestDragging = false;
             window.originalPoints = [];
             window.originalRotation = 0;
-            if (wasDragging)
-                drawingCanvas.requestPaint();
+            if (wasDragging) {
+                if (wasGpuMove)
+                    handlesCanvas.requestPaint();
+                else if (!Helpers.isOverlaySafe(window.selectedStroke))
+                    drawingCanvas.requestPaint();
+            }
             return;
         }
         if (window.currentTool === "crop") {
@@ -944,6 +986,7 @@ MouseArea {
 
     onCanceled: {
         isDraggingSelectedStroke = false;
+        resetDragTranslation();
         shiftLockAxis = "none";
         panStartedInPress = false;
         isDraggingStampLeader = false;

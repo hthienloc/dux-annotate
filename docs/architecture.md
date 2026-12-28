@@ -36,7 +36,7 @@ Two layers over a Unix-socket IPC server (`dux-go/ipc`):
 ## Export Pipeline
 
 1. `exportCanvas` divides `width`/`height` by `devicePixelRatio` and scales `ctx` by `1/dpr` (never pass `Qt.size(...)` to `Canvas.save()`).
-2. For `copy`, `save`, and framed `pin`, QML saves a cropped uncompressed `.bmp` (`includeFrame: false`) to `/tmp/dux-annotate-export-*.bmp`.
+2. For `copy`, `save`, and framed `pin`, QML saves a cropped uncompressed `.bmp` (without decorative frame) to `/tmp/dux-annotate-export-*.bmp`.
 3. Go decodes the `.bmp`, deletes the temp file, runs `applyFrame` in parallel when `frame` is provided, and encodes PNG (`png.BestSpeed`) once (or JPEG/WebP/PDF).
 4. With `closeOnCopy` / `closeOnSave`, QML hides the window before calling IPC and dispatches a desktop notification with image preview when `exportToast` is enabled.
 
