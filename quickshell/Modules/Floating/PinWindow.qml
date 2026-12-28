@@ -22,6 +22,7 @@ PanelWindow {
     property bool isExternalDragging: false
     property point pressPos: Qt.point(0, 0)
     property string portalKey: ""
+    property string portalPath: ""
     property bool portalReady: false
     property bool portalActive: false
     property bool _portalDelayedPending: false
@@ -357,6 +358,7 @@ PanelWindow {
     function startPortalTransfer() {
         const gen = ++dndGeneration;
         portalKey = "";
+        portalPath = "";
         portalReady = false;
         if (!localFilePath) {
             portalReady = true;
@@ -368,6 +370,7 @@ PanelWindow {
             if (!pinWindow || pinWindow._destroyed || gen !== pinWindow.dndGeneration)
                 return;
             pinWindow.portalKey = (res && !res.error && res.key) ? res.key : "";
+            pinWindow.portalPath = (res && !res.error && res.path) ? res.path : "";
             pinWindow.portalReady = true;
         });
     }
@@ -376,6 +379,7 @@ PanelWindow {
         if (!delayed) {
             ++dndGeneration;
             portalKey = "";
+            portalPath = "";
             portalReady = false;
         }
         if (!portalActive && !_portalDelayedPending && !delayed)
@@ -665,6 +669,8 @@ PanelWindow {
 
             onStatusChanged: {
                 if (status === Image.Ready) {
+                    if (pinWindow.imageLoaded)
+                        return;
                     pinWindow.updateSize();
                     pinWindow.imageLoaded = true;
                 } else if (status === Image.Error) {
@@ -730,11 +736,12 @@ PanelWindow {
             Drag.supportedActions: Qt.CopyAction
             Drag.keys: pinWindow.portalKey ? ["text/uri-list", "application/vnd.portal.filetransfer"] : ["text/uri-list"]
             Drag.mimeData: {
-                if (!pinWindow.fileUri)
+                const uri = pinWindow.portalPath ? FilesService.toFileUri(pinWindow.portalPath) : pinWindow.fileUri;
+                if (!uri)
                     return ({});
                 const data = {
-                    "text/uri-list": pinWindow.fileUri + "\r\n",
-                    "x-special/gnome-copied-files": "copy\n" + pinWindow.fileUri + "\n"
+                    "text/uri-list": uri + "\r\n",
+                    "x-special/gnome-copied-files": "copy\n" + uri + "\n"
                 };
                 if (pinWindow.portalKey)
                     data["application/vnd.portal.filetransfer"] = pinWindow.portalKey;

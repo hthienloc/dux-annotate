@@ -129,7 +129,7 @@ FloatingWindow {
             editorState.watermarkEnabled = true;
     }
 
-    function withCompositeFile(onReady, onError, ext) {
+    function withCompositeFile(onReady, onError, ext, prefix) {
         if (!CaptureService.hasImage) {
             if (onError)
                 onError();
@@ -143,7 +143,7 @@ FloatingWindow {
                 return;
             }
             onReady(srcPath);
-        }, ext);
+        }, ext, prefix);
     }
 
     function viewportCenterFocusPoint() {
@@ -212,7 +212,8 @@ FloatingWindow {
                 });
             }, null, ".bmp");
         } else {
-            withCompositeFile(openPin, null, ".png");
+            // Use the pin prefix so export.copy/export.save never auto-delete the live pin's backing BMP.
+            withCompositeFile(openPin, null, ".bmp", "dux-annotate-pin-");
         }
     }
 

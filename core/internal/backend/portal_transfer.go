@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,12 +22,13 @@ const (
 )
 
 type portalState struct {
-	mu      sync.Mutex
-	closed  bool
-	conn    *dbus.Conn
-	stopGen uint64
-	stopTmr *time.Timer
-	stopCh  chan struct{}
+	mu       sync.Mutex
+	closed   bool
+	conn     *dbus.Conn
+	tempPath string
+	stopGen  uint64
+	stopTmr  *time.Timer
+	stopCh   chan struct{}
 }
 
 func (p *portalState) stopLocked() {
@@ -42,6 +45,10 @@ func (p *portalState) stopLocked() {
 		_ = p.conn.Close()
 		p.conn = nil
 	}
+	if p.tempPath != "" {
+		_ = os.Remove(p.tempPath)
+		p.tempPath = ""
+	}
 }
 
 func (p *portalState) clearIfCurrent(c *dbus.Conn) {
@@ -51,6 +58,10 @@ func (p *portalState) clearIfCurrent(c *dbus.Conn) {
 		if p.stopTmr != nil {
 			p.stopTmr.Stop()
 			p.stopTmr = nil
+		}
+		if p.tempPath != "" {
+			_ = os.Remove(p.tempPath)
+			p.tempPath = ""
 		}
 		p.conn = nil
 		p.stopCh = nil
@@ -133,8 +144,46 @@ func (b *Backend) handleExportStartPortalTransfer(ctx context.Context, w *ipc.Co
 	b.portal.stopLocked()
 	b.portal.mu.Unlock()
 
+	// Transcode BMP pin files to PNG lazily on drag-out so float stays fast while drop targets receive PNG.
+	var tempPNG string
+	if strings.EqualFold(filepath.Ext(absPath), ".bmp") {
+		raw, readErr := os.ReadFile(absPath)
+		if readErr != nil {
+			log.Warnf("portal transfer read BMP failed (%s): %v", absPath, readErr)
+			w.Respond(req.ID, map[string]any{"key": ""})
+			return
+		}
+		pngBytes, transcoded, transcodeErr := maybeTranscodeBMPToPNG(raw)
+		if transcodeErr != nil {
+			log.Warnf("portal transfer transcode BMP failed (%s): %v", absPath, transcodeErr)
+			w.Respond(req.ID, map[string]any{"key": ""})
+			return
+		}
+		if transcoded {
+			tmpPath, writeErr := writeTempFile("dux-annotate-dnd-*.png", pngBytes)
+			if writeErr != nil {
+				log.Warnf("portal transfer write PNG failed: %v", writeErr)
+				w.Respond(req.ID, map[string]any{"key": ""})
+				return
+			}
+			tempPNG = tmpPath
+			absPath = tmpPath
+		}
+	}
+
+	if ctx.Err() != nil {
+		if tempPNG != "" {
+			_ = os.Remove(tempPNG)
+		}
+		w.Respond(req.ID, map[string]any{"key": ""})
+		return
+	}
+
 	conn, key, sigCh, err := startPortalTransferSession(ctx, absPath)
 	if err != nil {
+		if tempPNG != "" {
+			_ = os.Remove(tempPNG)
+		}
 		w.Respond(req.ID, map[string]any{"key": ""})
 		return
 	}
@@ -144,11 +193,15 @@ func (b *Backend) handleExportStartPortalTransfer(ctx context.Context, w *ipc.Co
 	if b.portal.closed {
 		b.portal.mu.Unlock()
 		_ = conn.Close()
+		if tempPNG != "" {
+			_ = os.Remove(tempPNG)
+		}
 		w.Respond(req.ID, map[string]any{"key": ""})
 		return
 	}
 	b.portal.stopLocked()
 	b.portal.conn = conn
+	b.portal.tempPath = tempPNG
 	b.portal.stopCh = stopCh
 	b.portal.mu.Unlock()
 
@@ -182,7 +235,7 @@ func (b *Backend) handleExportStartPortalTransfer(ctx context.Context, w *ipc.Co
 		}
 	}(conn, key, stopCh)
 
-	w.Respond(req.ID, map[string]any{"key": key})
+	w.Respond(req.ID, map[string]any{"key": key, "path": absPath})
 }
 
 func (b *Backend) handleExportStopPortalTransfer(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {

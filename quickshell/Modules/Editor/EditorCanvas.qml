@@ -305,15 +305,16 @@ Item {
         };
     }
 
-    function renderCompositeFile(callback, ext) {
+    function renderCompositeFile(callback, ext, prefix) {
         if (!root.imageUrl) {
             if (callback)
                 callback("");
             return;
         }
         const suffix = ext || ".png";
+        const filePrefix = prefix || "dux-annotate-export-";
         _exportCounter += 1;
-        exportCanvas.enqueueExport("/tmp/dux-annotate-export-" + Date.now() + "-" + _exportCounter + suffix, callback);
+        exportCanvas.enqueueExport("/tmp/" + filePrefix + Date.now() + "-" + _exportCounter + suffix, callback);
     }
 
     Connections {
