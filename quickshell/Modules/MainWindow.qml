@@ -1003,7 +1003,7 @@ FloatingWindow {
                                             delegate: StyledRect {
                                                 id: recentTile
                                                 required property var modelData
-                                                readonly property bool hovered: tileHover.containsMouse || actionCopyHover.containsMouse || actionPinHover.containsMouse || actionDelHover.containsMouse
+                                                readonly property bool hovered: tileHover.containsMouse || actionPill.containsPointer
 
                                                 width: recentGrid.tileW
                                                 height: recentGrid.thumbH
@@ -1046,75 +1046,15 @@ FloatingWindow {
                                                 }
 
                                                 // Quick actions pill (hover only)
-                                                Rectangle {
+                                                HistoryActionPill {
+                                                    id: actionPill
                                                     visible: recentTile.hovered
                                                     anchors.top: parent.top
                                                     anchors.right: parent.right
                                                     anchors.margins: Style.spacingXS
-                                                    radius: Style.cornerRadiusFull
-                                                    width: quickActionRow.implicitWidth + Style.spacingXS * 2
-                                                    height: quickActionRow.implicitHeight + Style.spacingXXS * 2
-                                                    color: Style.withAlpha(Style.scrimColor, 0.72)
-
-                                                    Row {
-                                                        id: quickActionRow
-                                                        anchors.centerIn: parent
-                                                        spacing: 2
-
-                                                        Item {
-                                                            width: 24
-                                                            height: 24
-                                                            DIcon {
-                                                                anchors.centerIn: parent
-                                                                name: "content_copy"
-                                                                size: 14
-                                                                color: "#FFFFFF"
-                                                            }
-                                                            MouseArea {
-                                                                id: actionCopyHover
-                                                                anchors.fill: parent
-                                                                hoverEnabled: true
-                                                                cursorShape: Qt.PointingHandCursor
-                                                                onClicked: CaptureService.copyImage(recentTile.modelData.path, null, false)
-                                                            }
-                                                        }
-
-                                                        Item {
-                                                            width: 24
-                                                            height: 24
-                                                            DIcon {
-                                                                anchors.centerIn: parent
-                                                                name: "push_pin"
-                                                                size: 14
-                                                                color: "#FFFFFF"
-                                                            }
-                                                            MouseArea {
-                                                                id: actionPinHover
-                                                                anchors.fill: parent
-                                                                hoverEnabled: true
-                                                                cursorShape: Qt.PointingHandCursor
-                                                                onClicked: emptyState.pinPath(recentTile.modelData.path)
-                                                            }
-                                                        }
-
-                                                        Item {
-                                                            width: 24
-                                                            height: 24
-                                                            DIcon {
-                                                                anchors.centerIn: parent
-                                                                name: "close"
-                                                                size: 14
-                                                                color: "#FFFFFF"
-                                                            }
-                                                            MouseArea {
-                                                                id: actionDelHover
-                                                                anchors.fill: parent
-                                                                hoverEnabled: true
-                                                                cursorShape: Qt.PointingHandCursor
-                                                                onClicked: HistoryService.deleteItem(recentTile.modelData.id)
-                                                            }
-                                                        }
-                                                    }
+                                                    onCopyClicked: CaptureService.copyImage(recentTile.modelData.path, null, false)
+                                                    onPinClicked: emptyState.pinPath(recentTile.modelData.path)
+                                                    onRemoveClicked: HistoryService.deleteItem(recentTile.modelData.id)
                                                 }
 
                                                 // Compact info strip (hover only, keeps thumbnails clean by default)

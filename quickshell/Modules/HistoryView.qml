@@ -143,7 +143,7 @@ DDialog {
                 required property int index
 
                 readonly property bool isPdfFile: root.isPdf(modelData.path)
-                readonly property bool hovered: tileHover.containsMouse || copyHover.containsMouse || pinHover.containsMouse || delHover.containsMouse
+                readonly property bool hovered: tileHover.containsMouse || actionPill.containsPointer
                 readonly property int colIdx: index % historyGrid.cols
 
                 width: historyGrid.cellWidth
@@ -212,77 +212,16 @@ DDialog {
                     }
 
                     // Quick actions pill (hover only)
-                    Rectangle {
+                    HistoryActionPill {
+                        id: actionPill
                         visible: cell.hovered
+                        showImageActions: !cell.isPdfFile
                         anchors.top: parent.top
                         anchors.right: parent.right
                         anchors.margins: Style.spacingXS
-                        radius: Style.cornerRadiusFull
-                        width: actionRow.implicitWidth + Style.spacingXS * 2
-                        height: actionRow.implicitHeight + Style.spacingXXS * 2
-                        color: Style.withAlpha(Style.scrimColor, 0.72)
-
-                        Row {
-                            id: actionRow
-                            anchors.centerIn: parent
-                            spacing: 2
-
-                            Item {
-                                visible: !cell.isPdfFile
-                                width: 24
-                                height: 24
-                                DIcon {
-                                    anchors.centerIn: parent
-                                    name: "content_copy"
-                                    size: 14
-                                    color: "#FFFFFF"
-                                }
-                                MouseArea {
-                                    id: copyHover
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: CaptureService.copyImage(cell.modelData.path, null)
-                                }
-                            }
-
-                            Item {
-                                visible: !cell.isPdfFile
-                                width: 24
-                                height: 24
-                                DIcon {
-                                    anchors.centerIn: parent
-                                    name: "push_pin"
-                                    size: 14
-                                    color: "#FFFFFF"
-                                }
-                                MouseArea {
-                                    id: pinHover
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.pinItem(cell.modelData.path)
-                                }
-                            }
-
-                            Item {
-                                width: 24
-                                height: 24
-                                DIcon {
-                                    anchors.centerIn: parent
-                                    name: "close"
-                                    size: 14
-                                    color: "#FFFFFF"
-                                }
-                                MouseArea {
-                                    id: delHover
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: HistoryService.deleteItem(cell.modelData.id)
-                                }
-                            }
-                        }
+                        onCopyClicked: CaptureService.copyImage(cell.modelData.path, null)
+                        onPinClicked: root.pinItem(cell.modelData.path)
+                        onRemoveClicked: HistoryService.deleteItem(cell.modelData.id)
                     }
 
                     // Compact info strip (hover only)
