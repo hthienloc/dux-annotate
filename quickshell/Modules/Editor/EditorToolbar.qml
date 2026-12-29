@@ -448,7 +448,7 @@ Item {
                 checked: root.editorState.scanMode === "scan"
                 variant: checked ? "filled" : "standard"
                 iconName: "document_scanner"
-                tooltipText: root.scanBusy ? I18n.tr("Scanning...") : I18n.tr("Scan QR / Text (Select Region)")
+                tooltipText: root.scanBusy ? I18n.tr("Scanning...") : I18n.tr("Scan QR / Text (Select Region)") + (root.showHints ? " (T)" : "")
                 onClicked: root.scanRequested()
             }
         }

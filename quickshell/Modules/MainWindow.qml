@@ -502,6 +502,7 @@ FloatingWindow {
             [Qt.Key_2]: "line",
             [Qt.Key_3]: "arrow",
             [Qt.Key_4]: "rect",
+            [Qt.Key_5]: "colorpicker",
             [Qt.Key_Q]: "ellipse",
             [Qt.Key_W]: "text",
             [Qt.Key_E]: "pixelate",
@@ -694,6 +695,7 @@ FloatingWindow {
                 },
                 [Qt.Key_Escape]: () => handleEscapeAction(),
                 [Qt.Key_B]: () => window.toggleFramePopover(),
+                [Qt.Key_T]: () => window.runScanMode(),
                 [Qt.Key_C]: () => editorState.copySelectedStrokeForPaste(),
                 [Qt.Key_X]: () => { editorState.showAnnotations = !editorState.showAnnotations; },
                 [Qt.Key_M]: () => {

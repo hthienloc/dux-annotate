@@ -145,7 +145,7 @@ FocusScope {
         { "category": "watermark", "keywords": "watermark text stamp user date time enable default position corner center top bottom left right opacity transparency size scale height" },
         { "category": "radial", "keywords": "radial menu wheel presets slot 1 2 3 4 5 6 7 8 tool disabled pen line arrow rect ellipse text pixelate redact stamp highlighter spotlight callout color primary hex thickness size intensity opacity transparency right click hover trigger delay reset defaults" },
         { "category": "pin", "keywords": "pin opacity transparency floating window always on top spawn corner top left right bottom center initial width max height limit edge spacing margin border width color outline primary transparent frame background auto tiling minimize delay timeout pill collapse idle stack pins" },
-        { "category": "shortcuts", "keywords": "shortcuts keybindings pen line arrow rect select tab magnifier loupe backdrop watermark undo redo duplicate pan zoom crop apply escape newline reset copy save pin open paste history" },
+        { "category": "shortcuts", "keywords": "shortcuts keybindings pen line arrow rect select tab color picker scan qr ocr magnifier loupe backdrop watermark undo redo duplicate pan zoom crop apply escape newline reset copy save pin open paste history" },
         { "category": "cli", "keywords": "cli ipc pipeline command dms grim slurp stdin open file restart kill version clipboard config history clear delete scan tools.scan tools.ocr tools.qr theme.get ui.quit editor.get pin.insets show" },
         { "category": "about", "keywords": "about version license mit open source application id org.duxlabs.annotate capabilities ocr qr pin pixelate redact wayland quickshell go" }
     ]
