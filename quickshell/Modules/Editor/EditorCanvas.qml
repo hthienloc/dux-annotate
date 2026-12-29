@@ -257,7 +257,7 @@ Item {
         const useAltGpu = drawMouseArea.isAltGpuMove && Helpers.isOverlaySafe(drawMouseArea._altTargetStroke);
         const skipDragged = skipEditing && (
             useAltGpu
-            || (root.editorState.currentTool === "select" && Helpers.isOverlaySafe(root.editorState.selectedStroke))
+            || (root.editorState.currentTool === "select" && !root.editorState.pastePreviewActive && Helpers.isOverlaySafe(root.editorState.selectedStroke))
         );
         const skippedStroke = useAltGpu
             ? drawMouseArea._altTargetStroke
