@@ -179,18 +179,6 @@ const ToolMetadata = {
         borderWidthMin: 1,
         borderWidthMax: 10
     },
-    eraser: {
-        icon: "auto_fix_normal",
-        label: "Eraser",
-        shortcut: "T",
-        min: 1,
-        max: 40,
-        step: 1,
-        unit: "px",
-        defaultValue: 8,
-        sliderLabel: "Thickness",
-        previewType: "thickness"
-    },
     crop: {
         icon: "crop",
         label: "Crop",
@@ -227,7 +215,7 @@ function getToolMeta(tool) {
 }
 
 function toolSupportsColor(tool) {
-    return tool !== "pixelate" && tool !== "spotlight" && tool !== "eraser" && tool !== "select" && tool !== "crop";
+    return tool !== "pixelate" && tool !== "spotlight" && tool !== "select" && tool !== "crop";
 }
 
 function toolSupportsIntensity(tool) {

@@ -96,7 +96,7 @@ SettingsPage {
 
         SettingsDropdownRow {
             title: I18n.tr("Preset %1 Tool").arg(root.activeSlot + 1)
-            keywords: "radial preset tool pen line arrow rect ellipse text pixelate redact stamp highlighter spotlight callout eraser none"
+            keywords: "radial preset tool pen line arrow rect ellipse text pixelate redact stamp highlighter spotlight callout none"
             searchQuery: root.searchQuery
             dropdownWidth: 180
             options: [
@@ -112,10 +112,9 @@ SettingsPage {
                 I18n.tr("Stamp"),
                 I18n.tr("Highlighter"),
                 I18n.tr("Spotlight"),
-                I18n.tr("Callout"),
-                I18n.tr("Eraser")
+                I18n.tr("Callout")
             ]
-            optionValues: ["none", "pen", "line", "arrow", "rect", "ellipse", "text", "pixelate", "redact", "stamp", "highlighter", "spotlight", "callout", "eraser"]
+            optionValues: ["none", "pen", "line", "arrow", "rect", "ellipse", "text", "pixelate", "redact", "stamp", "highlighter", "spotlight", "callout"]
             currentValue: root.activePreset.tool || "pen"
             onValueChanged: val => root.selectTool(val)
         }

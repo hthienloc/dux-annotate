@@ -510,7 +510,6 @@ FloatingWindow {
             [Qt.Key_S]: "highlighter",
             [Qt.Key_D]: "spotlight",
             [Qt.Key_Z]: "callout",
-            [Qt.Key_T]: "eraser",
             [Qt.Key_V]: "select",
             [Qt.Key_F]: "colorpicker"
         })

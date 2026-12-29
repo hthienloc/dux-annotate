@@ -8,7 +8,6 @@ function sections(i18n) {
                 { "label": i18n.tr("Pen / Line / Arrow / Rect"), "desc": "", "keys": ["1", "2", "3", "4"] },
                 { "label": i18n.tr("Ellipse / Text / Pixelate / Redact"), "desc": "", "keys": ["Q", "W", "E", "R"] },
                 { "label": i18n.tr("Step Stamp / Highlighter / Spotlight / Callout"), "desc": "", "keys": ["A", "S", "D", "Z"] },
-                { "label": i18n.tr("Eraser"), "desc": "", "keys": ["T"] },
                 { "label": i18n.tr("Select Tool"), "desc": "", "keys": ["V", "Tab"] },
                 { "label": i18n.tr("Color Picker (Copy Hex)"), "desc": "", "keys": ["F"] },
                 { "label": i18n.tr("Color Slots 1–8"), "desc": "", "keys": ["Ctrl", "1 2 3 4 Q W E R"] },

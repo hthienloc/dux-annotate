@@ -1066,11 +1066,11 @@ Item {
             x: root.vpX + (alwaysShowCursor ? root.editorState.cursorX * root.displayScale : root.editorState.previewX) - width / 2
             y: root.vpY + (alwaysShowCursor ? root.editorState.cursorY * root.displayScale : root.editorState.previewY) - height / 2
             radius: isPixelate ? 2 : (isSquareHighlighter ? 0 : width / 2)
-            color: toolName === "eraser" || isPixelate
+            color: isPixelate
                 ? Style.withAlpha(Style.primary, 0.16)
                 : Style.withAlpha(root.editorState.currentColor, 0.25)
             border.width: 1.5
-            border.color: (toolName === "eraser" || isPixelate) ? Style.primary : root.editorState.currentColor
+            border.color: isPixelate ? Style.primary : root.editorState.currentColor
             antialiasing: true
 
             Rectangle {

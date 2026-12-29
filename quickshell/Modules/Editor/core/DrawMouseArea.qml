@@ -811,22 +811,6 @@ MouseArea {
         window.hasSelection = false;
     }
 
-    function handleEraserPress(absPt) {
-        const sx = absPt.x;
-        const sy = absPt.y;
-        for (let i = window.strokes.length - 1; i >= 0; i--) {
-            const stroke = window.strokes[i];
-            if (stroke.points.length === 0)
-                continue;
-            const bbox = Helpers.getStrokeBBox(stroke, window.measureTextBounds);
-            const pad = 12 + stroke.width * 2;
-            if (sx >= bbox.minX - pad && sx <= bbox.maxX + pad && sy >= bbox.minY - pad && sy <= bbox.maxY + pad) {
-                removeStrokeAt(i);
-                return;
-            }
-        }
-    }
-
     function beginDrawStroke(absPt) {
         const tool = window.currentTool;
         if (tool === "text") {
@@ -1027,8 +1011,6 @@ MouseArea {
             handleColorPickerPress(mouse);
         else if (window.currentTool === "crop")
             handleCropPress(mouse);
-        else if (window.currentTool === "eraser")
-            handleEraserPress(absPt);
         else
             beginDrawStroke(absPt);
     }

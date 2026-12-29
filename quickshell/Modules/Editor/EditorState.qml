@@ -90,7 +90,6 @@ Item {
         "rect": Constants.ToolMetadata.rect.defaultValue,
         "ellipse": Constants.ToolMetadata.ellipse.defaultValue,
         "highlighter": Constants.ToolMetadata.highlighter.defaultValue,
-        "eraser": Constants.ToolMetadata.eraser.defaultValue,
         "stamp": Constants.ToolMetadata.stamp.defaultValue,
         "text": Constants.ToolMetadata.text.defaultValue,
         "pixelate": Constants.ToolMetadata.pixelate.defaultValue,
