@@ -19,13 +19,43 @@ func writeTempImageFromParams(params map[string]any) (string, error) {
 	return writeTempFile(TempPrefixGeneric+"*.png", rawBytes)
 }
 
+// prepareOCRImagePath returns a file path Tesseract/Leptonica can read directly.
+// Passing an existing srcPath (including .bmp) skips Go read/decode/PNG-reencode and temp-file writes.
+func prepareOCRImagePath(params map[string]any) (string, func(), error) {
+	if srcPath, _ := params["srcPath"].(string); srcPath != "" {
+		absPath, err := resolveExistingFile(srcPath)
+		if err != nil {
+			return "", nil, err
+		}
+		deleteTemp, _ := params["deleteTemp"].(bool)
+		cleanup := func() {}
+		if isTempExportFile(absPath, deleteTemp) {
+			cleanup = func() { _ = os.Remove(absPath) }
+		}
+		return absPath, cleanup, nil
+	}
+	raw, err := decodeRawImagePayload(params)
+	if err != nil {
+		return "", nil, err
+	}
+	ext := ".png"
+	if isBMP(raw) {
+		ext = ".bmp"
+	}
+	tmpPath, err := writeTempFile(TempPrefixGeneric+"*"+ext, raw)
+	if err != nil {
+		return "", nil, err
+	}
+	return tmpPath, func() { _ = os.Remove(tmpPath) }, nil
+}
+
 func (b *Backend) handleToolsOCR(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	tmpPNG, err := writeTempImageFromParams(req.Params)
+	imgPath, cleanup, err := prepareOCRImagePath(req.Params)
 	if err != nil {
 		w.RespondError(req.ID, err.Error())
 		return
 	}
-	defer func() { _ = os.Remove(tmpPNG) }()
+	defer cleanup()
 
 	lang, _ := req.Params["lang"].(string)
 	if lang == "" {
@@ -35,7 +65,7 @@ func (b *Backend) handleToolsOCR(ctx context.Context, w *ipc.ConnWriter, req ipc
 		lang = defaultOCRLang
 	}
 
-	cmd := exec.CommandContext(ctx, "tesseract", tmpPNG, "stdout", "-l", lang)
+	cmd := exec.CommandContext(ctx, "tesseract", imgPath, "stdout", "-l", lang)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

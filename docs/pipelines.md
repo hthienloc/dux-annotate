@@ -106,6 +106,7 @@ flowchart LR
 |---|---|---|
 | Go `export.save` (1080p) | **Done** (`8a8e7f0`) | `9.08 → 6.31 ms` (NVMe `btrfs`). |
 | Raw cropped `.bmp` handoff | **Done** (`831a665`) | Removed `frameCacheCanvas` and `includeFrame` plumbing; `copy`, `save`, `OCR`, `QR` all export raw cropped images. |
+| `tools.ocr` direct file path (skip BMP→PNG) | **Done** | `prepareOCRImagePath()` passes existing `srcPath` (including `.bmp`) straight to `tesseract` and cleans up managed temp exports after exit. Measured (`tesseract 5.5.5`, `3840×2160` complex): `BMP file` `1,987.7 ms` vs `PNG file` `2,804.9 ms` + Go transcode (`stdin` rejected: `PNG stdin` `748.6` vs `file` `628.2 ms`, `BMP stdin` `1,515.8` vs `file` `741.4 ms`). |
 | Cold `exportCanvas.loadImage` (4K) | **Open** | `~136–165 ms` on first export/float per image (warm: `0 ms`). |
 | `exportCanvas.save(".bmp")` (4K) | **Open** | `~85–109 ms` to write ~31.5 MB uncompressed BMP to `/tmp`. |
 

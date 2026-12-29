@@ -718,6 +718,38 @@ func TestFilesServiceLazyInit(t *testing.T) {
 	b.Close()
 }
 
+func TestPrepareOCRImagePath(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+
+	// Managed temp export BMP is passed directly and removed only when cleanup runs.
+	f, err := os.CreateTemp("", TempPrefixExport+"*.bmp")
+	require.NoError(t, err)
+	bmpPath := f.Name()
+	require.NoError(t, f.Close())
+	got, cleanup, err := prepareOCRImagePath(map[string]any{"srcPath": bmpPath})
+	require.NoError(t, err)
+	assert.Equal(t, bmpPath, got)
+	_, err = os.Stat(bmpPath)
+	assert.NoError(t, err)
+	cleanup()
+	_, err = os.Stat(bmpPath)
+	assert.True(t, os.IsNotExist(err))
+
+	// Non-managed user file is passed directly and preserved after cleanup.
+	userPath := filepath.Join(t.TempDir(), "keep.bmp")
+	require.NoError(t, os.WriteFile(userPath, []byte("BM"), 0o600))
+	got, cleanup, err = prepareOCRImagePath(map[string]any{"srcPath": userPath})
+	require.NoError(t, err)
+	assert.Equal(t, userPath, got)
+	cleanup()
+	_, err = os.Stat(userPath)
+	assert.NoError(t, err)
+
+	// Missing srcPath errors cleanly.
+	_, _, err = prepareOCRImagePath(map[string]any{"srcPath": filepath.Join(t.TempDir(), "missing.bmp")})
+	assert.Error(t, err)
+}
+
 func TestProbeImageSizeBytesInvalid(t *testing.T) {
 	w, h := probeImageSizeBytes(nil)
 	assert.Equal(t, 0, w)
