@@ -13,7 +13,7 @@ Two layers over a Unix-socket IPC server (`dux-go/ipc`):
 | `editor.go` | Active image session, cached decode, `samplePixel` |
 | `dms.go` | DMS-first IPC client (`clipboard.*`, `notify.send`) |
 | `frame.go` | Parallel frame fill, separable Gaussian shadow, rounded-rect clip |
-| `export.go` | `export.copy`, `export.copyText`, `export.save`, `export.composite`, BMP→PNG, PDF, metadata strip |
+| `export.go` | `export.copy`, `export.copyText`, `export.save`, BMP→PNG, PDF, metadata strip |
 | `notify.go` | DMS `notify.send` with D-Bus `org.freedesktop.Notifications` fallback |
 | `portal_transfer.go` | `xdg-desktop-portal` DnD sessions for pinned images |
 | `tools.go` | `tesseract` OCR and `zbarimg` QR scanning |
@@ -28,7 +28,7 @@ Two layers over a Unix-socket IPC server (`dux-go/ipc`):
 | App | `version`, `ui.show`, `ui.hide`, `ui.toggle`, `ui.quit` |
 | Pin | `pin.open`, `pin.openClipboard` |
 | Editor | `editor.open`, `editor.openClipboard`, `editor.get`, `editor.samplePixel` |
-| Export | `export.copy`, `export.copyText`, `export.save`, `export.composite`, `export.startPortalTransfer`, `export.stopPortalTransfer` |
+| Export | `export.copy`, `export.copyText`, `export.save`, `export.startPortalTransfer`, `export.stopPortalTransfer` |
 | Tools | `tools.ocr`, `tools.qr` |
 | State | `config.get`, `config.set`, `history.list`, `history.delete`, `history.clear`, `theme.get` |
 | Files | `files.info`, `files.list`, `files.stat`, `files.watch`, `files.unwatch`, `files.thumbnail`, `files.icon`, `files.count`, `files.userDirs`, `files.mounts`, `files.mkdir` |

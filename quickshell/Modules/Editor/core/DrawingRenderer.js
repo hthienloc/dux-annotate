@@ -814,7 +814,6 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                     const maxSx = Math.max(0, rawW - 1);
                     const maxSy = Math.max(0, rawH - 1);
                     const overlap = Math.min(blockSize, 2);
-                    const randomize = Boolean(stroke.randomize);
                     const seed = stroke.randomSeed !== undefined ? stroke.randomSeed : 0;
                     const endX = rx + rw;
                     const endY = ry + rh;
@@ -824,17 +823,11 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                         for (let x = rx; x < endX; x += blockSize) {
                             const bw = Math.min(blockSize, endX - x);
                             if (bw <= 0) continue;
-                            let sampledCanvasX, sampledCanvasY;
-                            if (randomize) {
-                                let h = (x * 374761393 + y * 668265263 + seed) >>> 0;
-                                h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
-                                h = (h ^ (h >>> 16)) >>> 0;
-                                sampledCanvasX = x + (h % bw);
-                                sampledCanvasY = y + ((h >>> 8) % bh);
-                            } else {
-                                sampledCanvasX = Math.min(x + Math.floor(bw / 2), endX - 1);
-                                sampledCanvasY = Math.min(y + Math.floor(bh / 2), endY - 1);
-                            }
+                            let h = (x * 374761393 + y * 668265263 + seed) >>> 0;
+                            h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+                            h = (h ^ (h >>> 16)) >>> 0;
+                            const sampledCanvasX = x + (h % bw);
+                            const sampledCanvasY = y + ((h >>> 8) % bh);
                             let sx, sy;
                             if (!bgItem) {
                                 sx = Math.max(0, Math.min(Math.floor(sampledCanvasX), maxSx));

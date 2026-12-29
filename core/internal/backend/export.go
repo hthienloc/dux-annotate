@@ -143,20 +143,6 @@ func runWlCopy(ctx context.Context, mimeType string, data []byte) error {
 	return nil
 }
 
-func (b *Backend) handleExportComposite(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	pngBytes, _, err := decodeImagePayloadWithFrame(req.Params)
-	if err != nil {
-		w.RespondError(req.ID, err.Error())
-		return
-	}
-	outPath, err := writeTempFile(managedPinTempPrefix+"*.png", pngBytes)
-	if err != nil {
-		w.RespondError(req.ID, err.Error())
-		return
-	}
-	w.Respond(req.ID, map[string]any{"ok": true, "path": outPath})
-}
-
 func isSupportedFormat(format string) bool {
 	switch format {
 	case "png", "jpg", "webp", "pdf":

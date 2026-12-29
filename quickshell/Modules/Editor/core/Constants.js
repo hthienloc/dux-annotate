@@ -143,7 +143,7 @@ const ToolMetadata = {
         label: "Pixelate",
         shortcut: "E",
         min: 4,
-        max: 40,
+        max: 16,
         step: 2,
         unit: "px",
         defaultValue: 16,

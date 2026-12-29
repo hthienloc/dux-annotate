@@ -79,18 +79,6 @@ Singleton {
         });
     }
 
-    function compositeImage(dataOrPath, frame, callback) {
-        const params = payloadParams(dataOrPath);
-        if (frame)
-            params.frame = frame;
-        Backend.call("export.composite", params, res => {
-            if (res?.error)
-                root.exportFailed(res.error);
-            if (callback)
-                callback(res);
-        });
-    }
-
     function copyText(text, callback) {
         Backend.call("export.copyText", {
             "text": text
