@@ -43,6 +43,7 @@ const (
 	portalCallTimeout       = 5 * time.Second
 	portalTransferTTL       = 60 * time.Second
 	portalDelayedStopDelay  = 5 * time.Second
+	dndTempCleanupDelay     = 5 * time.Minute
 	notifyCallTimeout       = 2 * time.Second
 	notifyExpireTimeoutMS   = 3000
 	copyPreviewCleanupDelay = 15 * time.Second

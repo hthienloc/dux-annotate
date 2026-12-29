@@ -34,8 +34,10 @@ type portalState struct {
 func (p *portalState) clearFilesLocked() {
 	p.activePath = ""
 	if p.tempPath != "" {
-		_ = os.Remove(p.tempPath)
+		// Delay removal so async upload targets (Discord/browsers) can still read the PNG after drop/TransferClosed.
+		stale := p.tempPath
 		p.tempPath = ""
+		time.AfterFunc(dndTempCleanupDelay, func() { _ = os.Remove(stale) })
 	}
 }
 
