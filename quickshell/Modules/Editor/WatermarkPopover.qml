@@ -20,8 +20,13 @@ DCard {
     border.width: Style.outlineWidth
     border.color: Style.outlineMedium
 
-    readonly property var positionValues: ["top_left", "top_right", "bottom_left", "bottom_right", "center"]
-    readonly property var positionLabels: ["↖", "↗", "↙", "↘", "•"]
+    readonly property var positionOptions: [
+        { "value": "top_left", "icon": "north_west", "label": I18n.tr("Top Left") },
+        { "value": "top_right", "icon": "north_east", "label": I18n.tr("Top Right") },
+        { "value": "bottom_left", "icon": "south_west", "label": I18n.tr("Bottom Left") },
+        { "value": "bottom_right", "icon": "south_east", "label": I18n.tr("Bottom Right") },
+        { "value": "center", "icon": "circle", "label": I18n.tr("Center") }
+    ]
 
     // Absorb clicks inside the popover (including card padding) so they don't dismiss via the backdrop MouseArea.
     MouseArea {
@@ -41,6 +46,38 @@ DCard {
             checkedIcon: ThemeService.toggleCheckedIcon
             uncheckedIcon: ThemeService.toggleUncheckedIcon
             onToggled: isChecked => root.editorState.watermarkEnabled = isChecked
+        }
+
+        Column {
+            width: parent.width
+            spacing: Style.spacingXS
+
+            StyledText {
+                text: I18n.tr("Position")
+                font.pixelSize: Style.fontSizeSmall
+                color: Style.onSurfaceVariant
+            }
+
+            Row {
+                spacing: Style.spacingXS
+
+                Repeater {
+                    model: root.positionOptions
+                    delegate: DIconButton {
+                        required property var modelData
+                        buttonSize: Style.buttonHeightXS
+                        iconName: modelData.icon
+                        tooltipText: modelData.label
+                        checkable: true
+                        checked: (root.editorState.watermarkPosition || "bottom_right") === modelData.value
+                        variant: checked ? "filled" : "standard"
+                        onClicked: {
+                            root.editorState.watermarkPosition = modelData.value;
+                            root.editorState.requestAnnotationPaintAll();
+                        }
+                    }
+                }
+            }
         }
 
         Column {
@@ -133,32 +170,6 @@ DCard {
                     value: Math.round(root.editorState.watermarkOpacity ?? ConfigService.prefDefaults.watermarkOpacity)
                     when: !opacitySlider.isDragging
                     restoreMode: Binding.RestoreBindingOrValue
-                }
-            }
-        }
-
-        Column {
-            width: parent.width
-            spacing: Style.spacingXS
-
-            StyledText {
-                text: I18n.tr("Position")
-                font.pixelSize: Style.fontSizeSmall
-                color: Style.onSurfaceVariant
-            }
-
-            DButtonGroup {
-                width: parent.width
-                fillWidth: true
-                size: "small"
-                model: root.positionLabels.map(label => ({ "text": label }))
-                currentIndex: Math.max(0, root.positionValues.indexOf(root.editorState.watermarkPosition || "bottom_right"))
-                onSelectionChanged: (idx, selected) => {
-                    if (!selected)
-                        return;
-                    const pos = root.positionValues[idx] || "bottom_right";
-                    root.editorState.watermarkPosition = pos;
-                    root.editorState.requestAnnotationPaintAll();
                 }
             }
         }
