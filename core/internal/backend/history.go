@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -52,6 +51,29 @@ func (s *historyStore) saveLocked(items []HistoryItem) error {
 	return writeJSONFile(s.path, items)
 }
 
+func isMissingTempEntry(it HistoryItem, tmpDir string) bool {
+	if filepath.Dir(filepath.Clean(it.Path)) != tmpDir {
+		return false
+	}
+	info, err := os.Stat(it.Path)
+	return err != nil || !info.Mode().IsRegular()
+}
+
+func pruneMissingTempItems(items []HistoryItem) ([]HistoryItem, bool) {
+	tmpDir := filepath.Clean(os.TempDir())
+	before := len(items)
+	filtered := slices.DeleteFunc(slices.Clone(items), func(it HistoryItem) bool {
+		return isMissingTempEntry(it, tmpDir)
+	})
+	if len(filtered) == before {
+		return items, false
+	}
+	if filtered == nil {
+		filtered = []HistoryItem{}
+	}
+	return filtered, true
+}
+
 func (s *historyStore) load() {
 	raw, err := os.ReadFile(s.path)
 	if err != nil {
@@ -62,18 +84,43 @@ func (s *historyStore) load() {
 		log.Warnf("failed to parse %s: %v", s.path, err)
 		return
 	}
+	pruned, changed := pruneMissingTempItems(items)
+	s.items = pruned
+	if changed {
+		if err := s.saveLocked(pruned); err != nil {
+			log.Warnf("failed to persist pruned history %s: %v", s.path, err)
+		}
+	}
+}
+
+func (s *historyStore) pruneMissingTemp() ([]HistoryItem, bool) {
 	tmpDir := filepath.Clean(os.TempDir())
-	s.items = slices.DeleteFunc(items, func(it HistoryItem) bool {
-		if filepath.Dir(filepath.Clean(it.Path)) != tmpDir {
-			return false
+	s.mu.RLock()
+	hasMissing := false
+	for _, it := range s.items {
+		if isMissingTempEntry(it, tmpDir) {
+			hasMissing = true
+			break
 		}
-		base := filepath.Base(it.Path)
-		if !strings.HasPrefix(base, TempPrefixClipboard) && !strings.HasPrefix(base, TempPrefixStdin) {
-			return false
-		}
-		_, err := os.Stat(it.Path)
-		return err != nil
-	})
+	}
+	if !hasMissing {
+		out := cloneHistory(s.items)
+		s.mu.RUnlock()
+		return out, false
+	}
+	s.mu.RUnlock()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pruned, changed := pruneMissingTempItems(s.items)
+	if !changed {
+		return cloneHistory(s.items), false
+	}
+	s.items = pruned
+	if err := s.saveLocked(pruned); err != nil {
+		log.Warnf("failed to persist pruned history %s: %v", s.path, err)
+	}
+	return cloneHistory(s.items), true
 }
 
 func cloneHistory(items []HistoryItem) []HistoryItem {
@@ -157,7 +204,11 @@ func (b *Backend) publishHistory(items []HistoryItem) {
 }
 
 func (b *Backend) handleHistoryList(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	w.Respond(req.ID, map[string]any{"items": b.history.list()})
+	items, changed := b.history.pruneMissingTemp()
+	if changed {
+		b.publishHistory(items)
+	}
+	w.Respond(req.ID, map[string]any{"items": items})
 }
 
 func (b *Backend) handleHistoryDelete(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {

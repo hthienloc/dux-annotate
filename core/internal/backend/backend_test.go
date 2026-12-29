@@ -179,6 +179,45 @@ func TestEditorGetEmptyAndHistoryDeleteClear(t *testing.T) {
 	require.Empty(t, afterClear["items"].([]any))
 }
 
+func TestHistoryPrunesMissingTempEntries(t *testing.T) {
+	tmpFile, err := os.CreateTemp("", "dms_capture_*.png")
+	require.NoError(t, err)
+	liveTmpPath := tmpFile.Name()
+	require.NoError(t, tmpFile.Close())
+	t.Cleanup(func() { _ = os.Remove(liveTmpPath) })
+
+	missingTmpPath := filepath.Join(os.TempDir(), "dms_capture_missing_12345.png")
+	_ = os.Remove(missingTmpPath)
+
+	missingUserPath := filepath.Join(t.TempDir(), "saved_missing.png")
+	storePath := filepath.Join(t.TempDir(), "history.json")
+	initial := []HistoryItem{
+		{ID: "live-tmp", Kind: "image", Path: liveTmpPath},
+		{ID: "dead-tmp", Kind: "image", Path: missingTmpPath},
+		{ID: "dead-user", Kind: "image", Path: missingUserPath},
+	}
+	require.NoError(t, writeJSONFile(storePath, initial))
+
+	s := &historyStore{path: storePath}
+	s.load()
+	got := s.list()
+	require.Len(t, got, 2)
+	assert.Equal(t, "live-tmp", got[0].ID)
+	assert.Equal(t, "dead-user", got[1].ID)
+
+	// Confirm the pruned list was persisted back to disk.
+	reloaded := &historyStore{path: storePath}
+	reloaded.load()
+	require.Len(t, reloaded.list(), 2)
+
+	// Runtime deletion in os.TempDir() is pruned on pruneMissingTemp().
+	require.NoError(t, os.Remove(liveTmpPath))
+	after, changed := s.pruneMissingTemp()
+	require.True(t, changed)
+	require.Len(t, after, 1)
+	assert.Equal(t, "dead-user", after[0].ID)
+}
+
 func TestFilesInfoListAndStat(t *testing.T) {
 	b := startBackend(t)
 	dir := t.TempDir()
