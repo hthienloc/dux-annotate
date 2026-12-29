@@ -629,6 +629,68 @@ func TestDecodeImagePayloadDeleteTemp(t *testing.T) {
 	assert.True(t, os.IsNotExist(err))
 }
 
+func TestPinCleanupSafety(t *testing.T) {
+	b := startBackend(t)
+
+	// Regular managed temp pin file is removed.
+	fPin, err := os.CreateTemp("", "dux-annotate-pin-*.bmp")
+	require.NoError(t, err)
+	pinPath := fPin.Name()
+	require.NoError(t, fPin.Close())
+	res := call(t, b, "pin.cleanup", map[string]any{"path": pinPath})
+	assert.Equal(t, true, res["removed"])
+	_, err = os.Stat(pinPath)
+	assert.True(t, os.IsNotExist(err))
+
+	// Wrong prefix in os.TempDir() is never deleted.
+	fOther, err := os.CreateTemp("", "other-pin-*.bmp")
+	require.NoError(t, err)
+	otherPath := fOther.Name()
+	require.NoError(t, fOther.Close())
+	t.Cleanup(func() { _ = os.Remove(otherPath) })
+	res = call(t, b, "pin.cleanup", map[string]any{"path": otherPath})
+	assert.Equal(t, false, res["removed"])
+	_, err = os.Stat(otherPath)
+	assert.NoError(t, err)
+
+	// Managed prefix outside os.TempDir() is never deleted.
+	userPath := filepath.Join(t.TempDir(), "dux-annotate-pin-user.bmp")
+	require.NoError(t, os.WriteFile(userPath, []byte("keep"), 0o600))
+	res = call(t, b, "pin.cleanup", map[string]any{"path": userPath})
+	assert.Equal(t, false, res["removed"])
+	_, err = os.Stat(userPath)
+	assert.NoError(t, err)
+
+	// Symlink in os.TempDir() is never deleted.
+	targetPath := filepath.Join(t.TempDir(), "real.bmp")
+	require.NoError(t, os.WriteFile(targetPath, []byte("keep"), 0o600))
+	linkPath := filepath.Join(os.TempDir(), "dux-annotate-pin-symlink-test.bmp")
+	_ = os.Remove(linkPath)
+	require.NoError(t, os.Symlink(targetPath, linkPath))
+	t.Cleanup(func() { _ = os.Remove(linkPath) })
+	res = call(t, b, "pin.cleanup", map[string]any{"path": linkPath})
+	assert.Equal(t, false, res["removed"])
+	_, err = os.Lstat(linkPath)
+	assert.NoError(t, err)
+
+	// File referenced by active portal transfer is preserved.
+	fPortal, err := os.CreateTemp("", "dux-annotate-pin-*.png")
+	require.NoError(t, err)
+	portalPath := fPortal.Name()
+	require.NoError(t, fPortal.Close())
+	t.Cleanup(func() { _ = os.Remove(portalPath) })
+	b.portal.mu.Lock()
+	b.portal.activePath = portalPath
+	b.portal.mu.Unlock()
+	res = call(t, b, "pin.cleanup", map[string]any{"path": portalPath})
+	assert.Equal(t, false, res["removed"])
+	_, err = os.Stat(portalPath)
+	assert.NoError(t, err)
+	b.portal.mu.Lock()
+	b.portal.activePath = ""
+	b.portal.mu.Unlock()
+}
+
 func TestFilesServiceLazyInit(t *testing.T) {
 	b := startBackend(t)
 	b.filesMu.RLock()

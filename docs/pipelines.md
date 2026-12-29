@@ -138,7 +138,7 @@ flowchart LR
 | Lazy `.bmp → .png` on portal DnD | **Done** (`e85db9d`) | `portal_transfer.go` transcodes on drag start, returns `{key, path}` so `Drag.mimeData` also advertises PNG, and deletes the temp PNG on stop/timeout/error. |
 | Framed float (`hasFrame=true`) | **Open** | Still pays Go `png.BestSpeed` encode + Qt PNG decode (~1.1s extra at 4K) to preserve alpha corners and shadow. |
 | `PinWindow` `createObject` (4K BMP) | **Open** | `~268–271 ms` warm: `img` decodes 3840×2048 (~31.5 MB RGBA + mipmaps) synchronously inside `createObject` (`t=0 → 194 ms`), and `img.status=1` fires twice (`t=194 ms` and `t=357 ms`; second emit is guarded by `if (pinWindow.imageLoaded) return;`, root cause not yet isolated). |
-| Temp `/tmp/dux-annotate-pin-*.bmp` cleanup | **Open** | Uncompressed 4K pin BMPs remain in `/tmp` after pin close. |
+| Temp `/tmp/dux-annotate-pin-*.bmp` cleanup | **Done** | Added `pin.cleanup` IPC (guards `os.TempDir()`, `dux-annotate-pin-` prefix, regular file via `os.Lstat`, not active in `portal_transfer`, and not referenced by another live pin or `edit-open`). Baseline: 4 floats leaked `+55 MB` (`8.1 → 63 MB`, `24 MB`/4K BMP); after fix: 2/2 closed 4K BMPs removed immediately while active pin stayed on disk. |
 
 **Rejected:**
 - `sourceSize: Qt.size(resizeMax * 2, resizeMax * 2)` (`2400×2400`) on `PinWindow.qml`: with `PreserveAspectFit`, Qt **upscaled** `3840×2048 → 4500×2400` (~43 MB), slowing `createObject` (`271 → 300 ms`) and warm total (`385 → 412 ms`), and hardcoded `* 2` scale.

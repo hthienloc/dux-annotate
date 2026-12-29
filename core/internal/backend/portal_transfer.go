@@ -22,13 +22,14 @@ const (
 )
 
 type portalState struct {
-	mu       sync.Mutex
-	closed   bool
-	conn     *dbus.Conn
-	tempPath string
-	stopGen  uint64
-	stopTmr  *time.Timer
-	stopCh   chan struct{}
+	mu         sync.Mutex
+	closed     bool
+	conn       *dbus.Conn
+	activePath string
+	tempPath   string
+	stopGen    uint64
+	stopTmr    *time.Timer
+	stopCh     chan struct{}
 }
 
 func (p *portalState) stopLocked() {
@@ -45,6 +46,7 @@ func (p *portalState) stopLocked() {
 		_ = p.conn.Close()
 		p.conn = nil
 	}
+	p.activePath = ""
 	if p.tempPath != "" {
 		_ = os.Remove(p.tempPath)
 		p.tempPath = ""
@@ -59,6 +61,7 @@ func (p *portalState) clearIfCurrent(c *dbus.Conn) {
 			p.stopTmr.Stop()
 			p.stopTmr = nil
 		}
+		p.activePath = ""
 		if p.tempPath != "" {
 			_ = os.Remove(p.tempPath)
 			p.tempPath = ""
@@ -144,6 +147,7 @@ func (b *Backend) handleExportStartPortalTransfer(ctx context.Context, w *ipc.Co
 	b.portal.stopLocked()
 	b.portal.mu.Unlock()
 
+	sourcePath := absPath
 	// Transcode BMP pin files to PNG lazily on drag-out so float stays fast while drop targets receive PNG.
 	var tempPNG string
 	if strings.EqualFold(filepath.Ext(absPath), ".bmp") {
@@ -201,6 +205,7 @@ func (b *Backend) handleExportStartPortalTransfer(ctx context.Context, w *ipc.Co
 	}
 	b.portal.stopLocked()
 	b.portal.conn = conn
+	b.portal.activePath = sourcePath
 	b.portal.tempPath = tempPNG
 	b.portal.stopCh = stopCh
 	b.portal.mu.Unlock()

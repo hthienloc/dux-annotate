@@ -43,6 +43,7 @@ ShellRoot {
         if (!pinComponent || pinComponent.status === Component.Error)
             return;
         const fileUrl = FilesService.toFileUri(path);
+        const isManagedTemp = path.indexOf("/tmp/dux-annotate-pin-") === 0;
         const spawn = () => {
             const win = pinComponent.createObject(null, {
                 "imageSource": fileUrl,
@@ -52,20 +53,22 @@ ShellRoot {
                 return;
             root.pinnedWindows = root.pinnedWindows.concat([win]);
             let cleaned = false;
-            const cleanup = () => {
+            const cleanup = (reason) => {
                 if (cleaned)
                     return;
                 cleaned = true;
                 root.pinnedWindows = root.pinnedWindows.filter(w => w !== win);
+                if (isManagedTemp && reason !== "edit-open" && !root.pinnedWindows.some(w => w.imageSource === fileUrl))
+                    Backend.call("pin.cleanup", { "path": path }, null);
                 win.destroy();
             };
-            win.closeRequested.connect(cleanup);
+            win.closeRequested.connect(() => cleanup("close"));
             win.editRequested.connect(() => {
                 if (restoreEditor)
                     root.showWindow();
                 else
                     CaptureService.openFile(path);
-                cleanup();
+                cleanup(restoreEditor ? "edit-restore" : "edit-open");
             });
         };
         if (pinComponent.status === Component.Ready) {

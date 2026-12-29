@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -147,6 +148,7 @@ func (b *Backend) routes() *ipc.Mux {
 
 	mux.Handle("pin.open", b.handlePinOpen)
 	mux.Handle("pin.openClipboard", b.handlePinOpenClipboard)
+	mux.Handle("pin.cleanup", b.handlePinCleanup)
 	mux.Handle("pin.insets", b.handlePinGetInsets)
 
 	mux.Handle("editor.open", b.handleEditorOpen)
@@ -258,6 +260,40 @@ func (b *Backend) handlePinOpenClipboard(ctx context.Context, w *ipc.ConnWriter,
 	}
 	b.bus.Publish("pin", map[string]any{"action": "open", "path": tmpPath})
 	w.Respond(req.ID, map[string]any{"ok": true, "path": tmpPath})
+}
+
+func isManagedPinTempFile(path string) bool {
+	if path == "" {
+		return false
+	}
+	clean := filepath.Clean(path)
+	if filepath.Dir(clean) != filepath.Clean(os.TempDir()) {
+		return false
+	}
+	return strings.HasPrefix(filepath.Base(clean), "dux-annotate-pin-")
+}
+
+func (b *Backend) handlePinCleanup(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
+	rawPath, _ := req.Params["path"].(string)
+	clean := filepath.Clean(rawPath)
+	if !isManagedPinTempFile(clean) {
+		w.Respond(req.ID, map[string]any{"ok": true, "removed": false})
+		return
+	}
+	b.portal.mu.Lock()
+	inUse := b.portal.activePath == clean || b.portal.tempPath == clean
+	b.portal.mu.Unlock()
+	if inUse {
+		w.Respond(req.ID, map[string]any{"ok": true, "removed": false})
+		return
+	}
+	info, err := os.Lstat(clean)
+	if err != nil || !info.Mode().IsRegular() {
+		w.Respond(req.ID, map[string]any{"ok": true, "removed": false})
+		return
+	}
+	removed := os.Remove(clean) == nil
+	w.Respond(req.ID, map[string]any{"ok": true, "removed": removed})
 }
 
 func (b *Backend) handleQuit(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
