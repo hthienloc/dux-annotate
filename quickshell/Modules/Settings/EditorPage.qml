@@ -18,7 +18,7 @@ SettingsPage {
 
         SettingsDropdownRow {
             title: I18n.tr("Default Annotation Tool")
-            keywords: "default annotation tool select pen line arrow rect ellipse text pixelate redact stamp highlighter eraser crop"
+            keywords: "default annotation tool select pen line arrow rect ellipse text pixelate redact stamp highlighter spotlight callout eraser crop"
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("defaultTool", "arrow")
             onResetRequested: ConfigService.resetPref("defaultTool")
@@ -35,10 +35,12 @@ SettingsPage {
                 I18n.tr("Redact"),
                 I18n.tr("Stamp"),
                 I18n.tr("Highlighter"),
+                I18n.tr("Spotlight"),
+                I18n.tr("Callout"),
                 I18n.tr("Eraser"),
                 I18n.tr("Crop")
             ]
-            optionValues: ["select", "pen", "line", "arrow", "rect", "ellipse", "text", "pixelate", "redact", "stamp", "highlighter", "eraser", "crop"]
+            optionValues: ["select", "pen", "line", "arrow", "rect", "ellipse", "text", "pixelate", "redact", "stamp", "highlighter", "spotlight", "callout", "eraser", "crop"]
             currentValue: ConfigService.pref("defaultTool", "arrow")
             onValueChanged: value => ConfigService.setPref("defaultTool", value)
         }

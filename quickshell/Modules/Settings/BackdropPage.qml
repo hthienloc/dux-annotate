@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Shapes
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.Services
@@ -35,12 +36,30 @@ SettingsPage {
                 color: mode === "solid" ? Style.primaryContainer : "transparent"
                 clip: true
 
-                gradient: mode === "gradient" ? backdropGrad : null
-                Gradient {
-                    id: backdropGrad
-                    orientation: backdropPreviewBox.angleDeg === 90 ? Gradient.Vertical : Gradient.Horizontal
-                    GradientStop { position: 0.0; color: Style.primary }
-                    GradientStop { position: 1.0; color: Style.tertiary }
+                Shape {
+                    id: gradShape
+                    anchors.fill: parent
+                    visible: backdropPreviewBox.mode === "gradient"
+                    readonly property real rad: backdropPreviewBox.angleDeg * Math.PI / 180
+                    readonly property real dx: Math.cos(rad)
+                    readonly property real dy: Math.sin(rad)
+
+                    ShapePath {
+                        strokeColor: "transparent"
+                        strokeWidth: 0
+                        fillGradient: LinearGradient {
+                            x1: gradShape.width * (0.5 - 0.5 * gradShape.dx)
+                            y1: gradShape.height * (0.5 - 0.5 * gradShape.dy)
+                            x2: gradShape.width * (0.5 + 0.5 * gradShape.dx)
+                            y2: gradShape.height * (0.5 + 0.5 * gradShape.dy)
+                            GradientStop { position: 0.0; color: Style.primary }
+                            GradientStop { position: 1.0; color: Style.tertiary }
+                        }
+                        PathLine { x: 0; y: 0 }
+                        PathLine { x: backdropPreviewBox.width; y: 0 }
+                        PathLine { x: backdropPreviewBox.width; y: backdropPreviewBox.height }
+                        PathLine { x: 0; y: backdropPreviewBox.height }
+                    }
                 }
 
                 Rectangle {
@@ -88,7 +107,7 @@ SettingsPage {
 
         SettingsButtonGroupRow {
             title: I18n.tr("Default Backdrop Mode")
-            keywords: "backdrop frame gradient wallpaper none solid"
+            keywords: "backdrop frame gradient solid"
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("defaultBackdropMode", "gradient")
             onResetRequested: ConfigService.resetPref("defaultBackdropMode")
@@ -148,6 +167,7 @@ SettingsPage {
             modified: ConfigService.isPrefModified("defaultBackdropAngle")
             onResetRequested: ConfigService.resetPref("defaultBackdropAngle")
             values: ["0", "45", "90", "135"]
+            fallbackValue: "45"
             model: ["→", "↘", "↓", "↙"]
             value: String(Math.round(ConfigService.pref("defaultBackdropAngle")))
             onValueSelected: val => ConfigService.setPref("defaultBackdropAngle", Number(val))
@@ -165,17 +185,7 @@ SettingsPage {
     }
 
     SettingsCard {
-        title: I18n.tr("Guides & Border")
-
-        SettingsToggleRow {
-            title: I18n.tr("Show Pixel Grid on Zoom")
-            keywords: "pixel grid guides zoom canvas"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("showPixelGrid", false)
-            onResetRequested: ConfigService.resetPref("showPixelGrid")
-            checked: ConfigService.pref("showPixelGrid", false)
-            onToggled: val => ConfigService.setPref("showPixelGrid", val)
-        }
+        title: I18n.tr("Canvas")
 
         SettingsToggleRow {
             title: I18n.tr("Show Canvas Border")

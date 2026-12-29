@@ -341,7 +341,7 @@ PanelWindow {
         const sh = pinWindow.screenH;
         const cx = xPos + targetWidth / 2;
         const cy = yPos + targetHeight / 2;
-        const margin = Math.max(8, Number(ConfigService.pref("pinEdgeSpacing", 8)));
+        const margin = Math.max(0, Number(ConfigService.pref("pinEdgeSpacing", 8)));
 
         preDockX = Math.max(margin, Math.min(Math.max(margin, sw - targetWidth - margin), Math.round(xPos)));
         preDockY = Math.max(margin, Math.min(Math.max(margin, sh - targetHeight - margin), Math.round(yPos)));

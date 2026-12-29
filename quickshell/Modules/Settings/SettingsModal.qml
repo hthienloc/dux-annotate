@@ -137,17 +137,17 @@ FocusScope {
     }
 
     readonly property var searchIndex: [
-        { "category": "general", "keywords": "default format png jpg webp pdf save export jpeg webp quality compression slider save directory folder pictures path output copy on save clipboard filename template pattern naming date time strip exif metadata privacy done action finish close after copy exit close after save close behavior keep running quit daemon toast notifications banner status recent history start empty screen thumbnails ocr language tesseract eng vie auto copy ocr" },
-        { "category": "appearance", "keywords": "theme mode auto light dark color source palette preset adaptive classic tailwind nord dracula gruvbox catppuccin latte frappe macchiato mocha everforest rose pine kanagawa tokyo night synthwave dux violet custom toolbar slot swatch dms accent interface style expressive classic corner rounding radius density compact standard comfortable spacious padding font source family scale typography window opacity blur" },
+        { "category": "general", "keywords": "default format png jpg webp pdf save export jpeg webp quality compression slider save directory folder pictures path output filename template pattern naming date time strip exif metadata privacy close after copy exit close after save close behavior keep running quit daemon toast notifications banner status recent history start empty screen thumbnails scan qr ocr language tesseract eng vie auto copy ocr" },
+        { "category": "appearance", "keywords": "theme mode auto light dark color source palette preset adaptive classic tailwind nord dracula gruvbox catppuccin latte frappe macchiato mocha everforest rose pine kanagawa tokyo night synthwave dux violet custom toolbar slot swatch dms accent interface style expressive classic corner rounding radius density compact standard padding font source family scale typography window opacity blur" },
         { "category": "motion", "keywords": "motion spring feel smooth balanced playful ripple effects animation reduce motion accessibility focus ring scrollbars toggle indicators check x switch" },
-        { "category": "editor", "keywords": "default annotation tool select pen line arrow rect rectangle ellipse text pixelate redact stamp highlighter eraser crop stroke width thickness size slider blur intensity spotlight dim callout magnifier zoom font size bold italic underline background round rectangle corners highlighter outer contrast ring stamp format numeric alpha roman remember last tool color slot persist toolbar border shortcut hints" },
-        { "category": "backdrop", "keywords": "backdrop mode frame solid gradient wallpaper none auto apply padding radius corner shadow strength angle degrees pixel grid guides zoom canvas border outline" },
+        { "category": "editor", "keywords": "default annotation tool select pen line arrow rect rectangle ellipse text pixelate redact stamp highlighter eraser crop stroke width thickness size slider spotlight dim callout magnifier zoom font size bold italic underline background round rectangle corners highlighter outer contrast ring stamp format numeric alpha roman remember last tool color slot persist toolbar border shortcut hints" },
+        { "category": "backdrop", "keywords": "backdrop mode frame solid gradient auto apply padding radius corner shadow strength angle degrees canvas border outline" },
         { "category": "watermark", "keywords": "watermark text stamp user date time enable default position corner center top bottom left right opacity transparency size scale height" },
         { "category": "radial", "keywords": "radial menu wheel presets slot 1 2 3 4 5 6 7 8 tool disabled pen line arrow rect ellipse text pixelate redact stamp highlighter spotlight callout eraser color primary hex thickness size intensity opacity transparency right click hover trigger delay reset defaults" },
         { "category": "pin", "keywords": "pin opacity transparency floating window always on top spawn corner top left right bottom center initial width max height limit edge spacing margin border width color outline primary transparent frame background auto tiling minimize delay timeout pill collapse idle stack pins" },
-        { "category": "shortcuts", "keywords": "shortcuts keybindings remap reset defaults pen line arrow rect select tab magnifier loupe backdrop watermark undo redo duplicate pan zoom crop reset copy save pin open paste preview history custom keybindings" },
-        { "category": "cli", "keywords": "cli ipc pipeline command dms grim slurp stdin open file restart kill version clipboard config history show" },
-        { "category": "about", "keywords": "about version license mit open source application id org.duxlabs.annotate capabilities ocr qr pin blur redact wayland quickshell go" }
+        { "category": "shortcuts", "keywords": "shortcuts keybindings pen line arrow rect select tab eraser magnifier loupe backdrop watermark undo redo duplicate pan zoom crop apply escape newline reset copy save pin open paste history" },
+        { "category": "cli", "keywords": "cli ipc pipeline command dms grim slurp stdin open file restart kill version clipboard config history clear delete scan tools.scan tools.ocr tools.qr theme.get ui.quit editor.get pin.insets show" },
+        { "category": "about", "keywords": "about version license mit open source application id org.duxlabs.annotate capabilities ocr qr pin pixelate redact wayland quickshell go" }
     ]
 
     readonly property var matchCounts: {
@@ -382,6 +382,13 @@ FocusScope {
                             property: "searchQuery"
                             value: sidebar.query
                             when: pageLoader.item !== null && "searchQuery" in pageLoader.item
+                        }
+
+                        Binding {
+                            target: pageLoader.item
+                            property: "showHeader"
+                            value: !settingsModal.isCompactMode
+                            when: pageLoader.item !== null && "showHeader" in pageLoader.item
                         }
                     }
                 }

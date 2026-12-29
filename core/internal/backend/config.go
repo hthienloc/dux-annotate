@@ -22,7 +22,6 @@ type Config struct {
 	DefaultFormat    string `json:"defaultFormat"`
 	JpegQuality      int    `json:"jpegQuality"`
 	WebpQuality      int    `json:"webpQuality"`
-	CopyOnSave       bool   `json:"copyOnSave"`
 	CloseOnSave      bool   `json:"closeOnSave"`
 	CloseOnCopy      bool   `json:"closeOnCopy"`
 	OcrLang          string `json:"ocrLang"`
@@ -47,11 +46,11 @@ func defaultConfig() Config {
 		DefaultFormat:    defaultFormat,
 		JpegQuality:      defaultJPEGQuality,
 		WebpQuality:      defaultWebPQuality,
-		CopyOnSave:       false,
 		CloseOnSave:      true,
 		CloseOnCopy:      true,
 		OcrLang:          defaultOCRLang,
 		FilenameTemplate: defaultFilenameTemplate,
+		StripExif:        false,
 		Prefs:            map[string]any{},
 	}
 }

@@ -50,6 +50,7 @@ SettingsPage {
             modified: ConfigService.isPrefModified("pinSpawnPosition", "top-right")
             onResetRequested: ConfigService.resetPref("pinSpawnPosition")
             values: ["top-left", "top-right", "bottom-left", "bottom-right", "center"]
+            fallbackValue: "top-right"
             model: ["↖", "↗", "↙", "↘", "•"]
             value: ConfigService.pref("pinSpawnPosition", "top-right")
             onValueSelected: value => ConfigService.setPref("pinSpawnPosition", value)
@@ -92,7 +93,7 @@ SettingsPage {
             value: ConfigService.pref("pinEdgeSpacing", 8)
             minimum: 0
             maximum: 100
-            step: 5
+            step: 1
             unit: "px"
             onSliderValueChanged: val => ConfigService.setPref("pinEdgeSpacing", Math.round(val))
         }

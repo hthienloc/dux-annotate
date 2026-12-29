@@ -12,6 +12,15 @@ SettingsPage {
     title: I18n.tr("About")
     subtitle: I18n.tr("Material 3 Expressive screenshot annotator for the dux desktop")
 
+    property string appVersion: ""
+
+    Component.onCompleted: {
+        Backend.call("version", null, res => {
+            if (root && res && res.version)
+                root.appVersion = String(res.version);
+        });
+    }
+
     DCard {
         width: parent ? parent.width : 0
         implicitHeight: cardRow.implicitHeight + Style.spacingL * 2
@@ -82,6 +91,15 @@ SettingsPage {
 
     SettingsRow {
         firstInGroup: true
+        lastInGroup: false
+        title: I18n.tr("Version")
+        description: root.appVersion || "—"
+        keywords: "version build release"
+        searchQuery: root.searchQuery
+    }
+
+    SettingsRow {
+        firstInGroup: false
         lastInGroup: false
         title: I18n.tr("Application ID")
         description: "org.duxlabs.annotate"

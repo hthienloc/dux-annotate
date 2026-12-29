@@ -120,8 +120,10 @@ SettingsPage {
         title: I18n.tr("App Control")
         commands: [
             { "label": I18n.tr("Show Window"), "cmd": "dux-annotate" },
-            { "label": I18n.tr("Open Image File"), "cmd": "dux-annotate /path/to/image.png" },
+            { "label": I18n.tr("Open Image File"), "cmd": "dux-annotate open /path/to/image.png" },
+            { "label": I18n.tr("Open Image From Stdin"), "cmd": "dux-annotate open -" },
             { "label": I18n.tr("Pin Image File"), "cmd": "dux-annotate pin /path/to/image.png" },
+            { "label": I18n.tr("Pin Image From Stdin"), "cmd": "dux-annotate pin -" },
             { "label": I18n.tr("Restart Background Daemon"), "cmd": "dux-annotate restart" },
             { "label": I18n.tr("Stop Background Daemon"), "cmd": "dux-annotate kill" },
             { "label": I18n.tr("Show Version"), "cmd": "dux-annotate version" }
@@ -133,13 +135,22 @@ SettingsPage {
         commands: [
             { "label": I18n.tr("Pin Image File"), "cmd": "dux-annotate ipc pin.open path=/path/to/image.png" },
             { "label": I18n.tr("Pin From Clipboard"), "cmd": "dux-annotate ipc pin.openClipboard" },
+            { "label": I18n.tr("Get Active Pin Insets"), "cmd": "dux-annotate ipc pin.insets" },
+            { "label": I18n.tr("Get Editor State"), "cmd": "dux-annotate ipc editor.get" },
             { "label": I18n.tr("Open From Clipboard"), "cmd": "dux-annotate ipc editor.openClipboard" },
+            { "label": I18n.tr("Scan QR / OCR (Auto)"), "cmd": "dux-annotate ipc tools.scan srcPath=/path/to/image.png" },
+            { "label": I18n.tr("Run OCR Only"), "cmd": "dux-annotate ipc tools.ocr srcPath=/path/to/image.png" },
+            { "label": I18n.tr("Scan QR Only"), "cmd": "dux-annotate ipc tools.qr srcPath=/path/to/image.png" },
             { "label": I18n.tr("Show Window"), "cmd": "dux-annotate ipc ui.show" },
             { "label": I18n.tr("Hide Window"), "cmd": "dux-annotate ipc ui.hide" },
             { "label": I18n.tr("Toggle Window"), "cmd": "dux-annotate ipc ui.toggle" },
+            { "label": I18n.tr("Quit Daemon"), "cmd": "dux-annotate ipc ui.quit" },
             { "label": I18n.tr("Get Current Config"), "cmd": "dux-annotate ipc config.get" },
             { "label": I18n.tr("Enable Close on Copy"), "cmd": "dux-annotate ipc config.set closeOnCopy=true" },
-            { "label": I18n.tr("List History"), "cmd": "dux-annotate ipc history.list" }
+            { "label": I18n.tr("Get Theme Palette"), "cmd": "dux-annotate ipc theme.get" },
+            { "label": I18n.tr("List History"), "cmd": "dux-annotate ipc history.list" },
+            { "label": I18n.tr("Delete History Item"), "cmd": "dux-annotate ipc history.delete id=<id>" },
+            { "label": I18n.tr("Clear History"), "cmd": "dux-annotate ipc history.clear" }
         ]
     }
 }

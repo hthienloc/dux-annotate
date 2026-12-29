@@ -181,6 +181,8 @@ SettingsPage {
             title: I18n.tr("Slot %1 Color").arg(paletteCard.selectedCustomSlot + 1)
             keywords: "custom slot color swatch"
             searchQuery: root.searchQuery
+            modified: ConfigService.isPrefModified("customPaletteSlots", null)
+            onResetRequested: ConfigService.resetPref("customPaletteSlots")
 
             Row {
                 spacing: Style.spacingXXS
@@ -234,7 +236,7 @@ SettingsPage {
 
         SettingsButtonGroupRow {
             title: I18n.tr("Interface Density")
-            keywords: "density compact comfortable spacious padding"
+            keywords: "density compact standard padding"
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("interfaceDensity", "standard")
             onResetRequested: ConfigService.resetPref("interfaceDensity")

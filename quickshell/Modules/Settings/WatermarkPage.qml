@@ -78,14 +78,14 @@ SettingsPage {
         SettingsTextFieldRow {
             labelText: I18n.tr("Watermark Text")
             supportingText: I18n.tr("Supports {user}, {date}, {time}")
-            placeholderText: "{date}"
+            placeholderText: ConfigService.prefDefaults.watermarkText
             keywords: "watermark text stamp user date time"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("watermarkText", "")
+            modified: ConfigService.isPrefModified("watermarkText", ConfigService.prefDefaults.watermarkText)
             onResetRequested: ConfigService.resetPref("watermarkText")
-            text: ConfigService.pref("watermarkText", "")
-            onEditingFinished: val => ConfigService.setPref("watermarkText", val.trim())
-            onAccepted: val => ConfigService.setPref("watermarkText", val.trim())
+            text: ConfigService.pref("watermarkText", ConfigService.prefDefaults.watermarkText)
+            onEditingFinished: val => ConfigService.setPref("watermarkText", val.trim() || ConfigService.prefDefaults.watermarkText)
+            onAccepted: val => ConfigService.setPref("watermarkText", val.trim() || ConfigService.prefDefaults.watermarkText)
         }
 
         SettingsButtonGroupRow {
@@ -95,6 +95,7 @@ SettingsPage {
             modified: ConfigService.isPrefModified("watermarkPosition", "bottom_right")
             onResetRequested: ConfigService.resetPref("watermarkPosition")
             values: ["top_left", "top_right", "bottom_left", "bottom_right", "center"]
+            fallbackValue: "bottom_right"
             model: ["↖", "↗", "↙", "↘", "•"]
             value: ConfigService.pref("watermarkPosition", "bottom_right")
             onValueSelected: val => ConfigService.setPref("watermarkPosition", val)

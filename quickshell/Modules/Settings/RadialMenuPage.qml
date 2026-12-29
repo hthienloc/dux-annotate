@@ -154,7 +154,7 @@ SettingsPage {
                 const v = Number(root.activePreset.thickness);
                 const meta = root.activeToolMeta;
                 if (!meta)
-                    return Constants.defaultRadialTools.length;
+                    return 8;
                 return isNaN(v) ? meta.defaultValue : Math.max(meta.min, Math.min(meta.max, v));
             }
             minimum: root.activeToolMeta ? root.activeToolMeta.min : 1
@@ -172,6 +172,7 @@ SettingsPage {
             DButton {
                 variant: "outlined"
                 buttonHeight: Style.buttonHeightXS
+                enabled: ConfigService.isPrefModified("radialPresets", null)
                 text: I18n.tr("Reset Defaults")
                 onClicked: root.resetPresets()
             }

@@ -46,7 +46,7 @@ SettingsPage {
             value: ConfigService.config.jpegQuality ?? ConfigService.configDefaults.jpegQuality
             minimum: 1
             maximum: 100
-            step: 5
+            step: 1
             unit: "%"
             onSliderDragFinished: finalValue => ConfigService.setConfig({ "jpegQuality": finalValue }, null)
             onSliderValueChanged: newValue => {
@@ -64,7 +64,7 @@ SettingsPage {
             value: ConfigService.config.webpQuality ?? ConfigService.configDefaults.webpQuality
             minimum: 1
             maximum: 100
-            step: 5
+            step: 1
             unit: "%"
             onSliderDragFinished: finalValue => ConfigService.setConfig({ "webpQuality": finalValue }, null)
             onSliderValueChanged: newValue => {
@@ -78,6 +78,8 @@ SettingsPage {
             placeholderText: I18n.tr("Default Pictures folder")
             keywords: "save directory folder pictures path output"
             searchQuery: root.searchQuery
+            modified: Boolean(ConfigService.config.saveDir) && ConfigService.config.saveDir !== (ConfigService.config.defaultSaveDir || "")
+            onResetRequested: root.commitConfig("saveDir", "", "")
             text: ConfigService.config.saveDir || ""
             onEditingFinished: val => root.commitConfig("saveDir", val, "")
             onAccepted: val => root.commitConfig("saveDir", val, "")
@@ -97,16 +99,6 @@ SettingsPage {
         }
 
         SettingsToggleRow {
-            title: I18n.tr("Copy on Save")
-            keywords: "copy on save clipboard"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isConfigModified("copyOnSave")
-            onResetRequested: ConfigService.resetConfig("copyOnSave")
-            checked: !!ConfigService.config.copyOnSave
-            onToggled: val => ConfigService.setConfig({ "copyOnSave": val }, null)
-        }
-
-        SettingsToggleRow {
             title: I18n.tr("Strip EXIF Metadata")
             keywords: "strip exif metadata privacy"
             searchQuery: root.searchQuery
@@ -119,19 +111,6 @@ SettingsPage {
 
     SettingsCard {
         title: I18n.tr("Workflow")
-
-        SettingsDropdownRow {
-            title: I18n.tr("Done Action")
-            keywords: "done action finish copy save ask"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("doneAction", "copy_save")
-            onResetRequested: ConfigService.resetPref("doneAction")
-            dropdownWidth: 180
-            options: [I18n.tr("Copy & Save"), I18n.tr("Copy Only"), I18n.tr("Save Only"), I18n.tr("Ask")]
-            optionValues: ["copy_save", "copy", "save", "ask"]
-            currentValue: ConfigService.pref("doneAction", "copy_save")
-            onValueChanged: value => ConfigService.setPref("doneAction", value)
-        }
 
         SettingsToggleRow {
             title: I18n.tr("Close after Copy")
