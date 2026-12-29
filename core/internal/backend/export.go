@@ -137,14 +137,6 @@ func decodeImagePayloadWithFrame(params map[string]any) ([]byte, bool, error) {
 	return transcodePNGWithFrame(raw, frameOpts)
 }
 
-func decodeImagePayload(params map[string]any) ([]byte, bool, error) {
-	raw, err := decodeRawImagePayload(params)
-	if err != nil {
-		return nil, false, err
-	}
-	return maybeTranscodeBMPToPNG(raw)
-}
-
 func runWlCopy(ctx context.Context, mimeType string, data []byte) error {
 	cmd := exec.CommandContext(ctx, "wl-copy", "--type", mimeType)
 	cmd.Stdin = bytes.NewReader(data)
@@ -243,11 +235,13 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 	}
 
 	quality := cfg.JpegQuality
+	defaultQuality := defaultJPEGQuality
 	if format == "webp" {
 		quality = cfg.WebpQuality
+		defaultQuality = defaultWebPQuality
 	}
 	if quality < minImageQuality || quality > maxImageQuality {
-		quality = defaultJPEGQuality
+		quality = defaultQuality
 	}
 
 	var width, height int
@@ -293,7 +287,12 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 			}
 			width, height = probeImageSize(outPath)
 		} else {
-			rawBytes, _, err := decodeImagePayloadWithFrame(req.Params)
+			raw, err := decodeRawImagePayload(req.Params)
+			if err != nil {
+				w.RespondError(req.ID, err.Error())
+				return
+			}
+			rawBytes, _, err := transcodePNGWithFrame(raw, frameOpts)
 			if err != nil {
 				w.RespondError(req.ID, err.Error())
 				return
@@ -305,7 +304,12 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 			width, height = probeImageSizeBytes(rawBytes)
 		}
 	default: // "png"
-		rawBytes, freshPNG, err := decodeImagePayloadWithFrame(req.Params)
+		raw, err := decodeRawImagePayload(req.Params)
+		if err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+		rawBytes, freshPNG, err := transcodePNGWithFrame(raw, frameOpts)
 		if err != nil {
 			w.RespondError(req.ID, err.Error())
 			return
@@ -368,8 +372,7 @@ func writeSinglePagePDFImage(img image.Image, outPath string, quality int) error
 		return err
 	}
 	colorSpace := "/DeviceRGB"
-	switch img.(type) {
-	case *image.Gray, *image.Gray16:
+	if _, isGray := img.(*image.Gray); isGray {
 		colorSpace = "/DeviceGray"
 	}
 	b := img.Bounds()
@@ -502,6 +505,7 @@ func stripImageMetadata(pngBytes []byte) ([]byte, error) {
 		out      bytes.Buffer
 		dropped  bool
 		seenIHDR bool
+		seenIDAT bool
 		seenIEND bool
 	)
 	pos := len(pngSignature)
@@ -515,8 +519,15 @@ func stripImageMetadata(pngBytes []byte) ([]byte, error) {
 		}
 		chunkType := string(pngBytes[pos+4 : pos+8])
 		end := pos + 12 + int(length)
-		if chunkType == "IHDR" {
+		if !seenIHDR {
+			if chunkType != "IHDR" || length != 13 {
+				return nil, fmt.Errorf("invalid PNG IHDR chunk")
+			}
 			seenIHDR = true
+		} else if chunkType == "IDAT" {
+			seenIDAT = true
+		} else if chunkType == "IEND" && length != 0 {
+			return nil, fmt.Errorf("invalid PNG IEND chunk length: %d", length)
 		}
 		keep := chunkType[0]&0x20 == 0 || chunkType == "tRNS"
 		if keep {
@@ -534,8 +545,8 @@ func stripImageMetadata(pngBytes []byte) ([]byte, error) {
 			break
 		}
 	}
-	if !seenIHDR || !seenIEND {
-		return nil, fmt.Errorf("incomplete PNG stream (ihdr=%v iend=%v)", seenIHDR, seenIEND)
+	if !seenIHDR || !seenIDAT || !seenIEND {
+		return nil, fmt.Errorf("incomplete PNG stream (ihdr=%v idat=%v iend=%v)", seenIHDR, seenIDAT, seenIEND)
 	}
 	if !dropped {
 		return pngBytes[:pos], nil

@@ -107,12 +107,15 @@ func (b *Backend) handleToolsQR(ctx context.Context, w *ipc.ConnWriter, req ipc.
 	// Retry with grayscale + negated threshold for dark-mode / light-on-dark QR codes.
 	if len(codes) == 0 {
 		if _, lookErr := exec.LookPath("magick"); lookErr == nil {
-			invPNG := imgPath + ".inv.png"
-			defer func() { _ = os.Remove(invPNG) }()
-			prep := exec.CommandContext(ctx, "magick", imgPath, "-colorspace", "Gray", "-negate", "-threshold", "50%", invPNG)
-			if prep.Run() == nil {
-				if retryCodes, retryErr := runZbarimg(ctx, invPNG); retryErr == nil && len(retryCodes) > 0 {
-					codes = retryCodes
+			if f, err := os.CreateTemp("", TempPrefixGeneric+"*.inv.png"); err == nil {
+				invPNG := f.Name()
+				_ = f.Close()
+				defer func() { _ = os.Remove(invPNG) }()
+				prep := exec.CommandContext(ctx, "magick", imgPath, "-colorspace", "Gray", "-negate", "-threshold", "50%", invPNG)
+				if prep.Run() == nil {
+					if retryCodes, retryErr := runZbarimg(ctx, invPNG); retryErr == nil && len(retryCodes) > 0 {
+						codes = retryCodes
+					}
 				}
 			}
 		}

@@ -104,3 +104,34 @@ func TestParseFrameOptionsNonFinite(t *testing.T) {
 		t.Fatalf("expected non-finite params to clamp to 0, got %+v", opts)
 	}
 }
+
+func TestComputeRoundedRectShadowDownsampled(t *testing.T) {
+	// minSide=320: maxBlur=48, so shadow=20 -> fullSigma=4.8 (scale=2), shadow=60 -> fullSigma=14.4 (scale=4).
+	for _, tc := range []struct {
+		strength  float64
+		wantScale int
+	}{
+		{20, 2},
+		{60, 4},
+	} {
+		sb := computeRoundedRectShadow(400, 400, 40, 320, 320, 20, tc.strength)
+		if sb == nil {
+			t.Fatalf("strength=%v: nil shadowBuffer", tc.strength)
+		}
+		if sb.scale != tc.wantScale {
+			t.Errorf("strength=%v: scale=%d, want %d", tc.strength, sb.scale, tc.wantScale)
+		}
+		// Out-of-bounds reads must return 0 and interior center must be 1.0.
+		if got := sb.at(-5, -5); got != 0 {
+			t.Errorf("strength=%v: oob at(-5,-5)=%v, want 0", tc.strength, got)
+		}
+		if got := sb.at(200, 200); got < 0.99 || got > 1.001 {
+			t.Errorf("strength=%v: interior at(200,200)=%v, want ~1.0", tc.strength, got)
+		}
+		// Edge band should smoothly interpolate between 0 and 1.
+		edge := sb.at(38, 200)
+		if edge <= 0 || edge >= 1 {
+			t.Errorf("strength=%v: edge at(38,200)=%v, want strictly in (0,1)", tc.strength, edge)
+		}
+	}
+}

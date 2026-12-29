@@ -215,7 +215,10 @@ func resolveExistingFile(rawPath string) (string, error) {
 		return "", err
 	}
 	info, err := os.Stat(absPath)
-	if err != nil || info.IsDir() {
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
 		return "", os.ErrNotExist
 	}
 	return absPath, nil

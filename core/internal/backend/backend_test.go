@@ -466,24 +466,7 @@ func TestConfigLoadNormalizesAndHandlesNullPrefs(t *testing.T) {
 
 func injectPNGTextChunk(t *testing.T, src []byte, keyword, value string) []byte {
 	t.Helper()
-	// Insert a tEXt chunk right before the trailing IEND chunk (12 bytes).
-	iendIdx := bytes.LastIndex(src, []byte("IEND"))
-	require.Greater(t, iendIdx, 4)
-	split := iendIdx - 4
-
-	data := append([]byte(keyword+"\x00"), []byte(value)...)
-	var chunk bytes.Buffer
-	require.NoError(t, binary.Write(&chunk, binary.BigEndian, uint32(len(data))))
-	chunk.WriteString("tEXt")
-	chunk.Write(data)
-	crc := crc32.ChecksumIEEE(append([]byte("tEXt"), data...))
-	require.NoError(t, binary.Write(&chunk, binary.BigEndian, crc))
-
-	var out bytes.Buffer
-	out.Write(src[:split])
-	out.Write(chunk.Bytes())
-	out.Write(src[split:])
-	return out.Bytes()
+	return injectPNGChunk(t, src, "tEXt", append([]byte(keyword+"\x00"), []byte(value)...))
 }
 
 func TestExportSaveStripExifAndInvalidFormat(t *testing.T) {
@@ -591,12 +574,21 @@ func TestToolsQRInvertedFallback(t *testing.T) {
 	), 0o755))
 
 	t.Setenv("PATH", binDir)
-	pngB64 := base64.StdEncoding.EncodeToString(makeTestPNG(t, 8, 8))
+	srcDir := t.TempDir()
+	srcPath := filepath.Join(srcDir, "shot.png")
+	require.NoError(t, os.WriteFile(srcPath, makeTestPNG(t, 8, 8), 0o600))
+	preexistingInv := srcPath + ".inv.png"
+	require.NoError(t, os.WriteFile(preexistingInv, []byte("keep-me"), 0o600))
 
-	res := call(t, b, "tools.qr", map[string]any{"dataBase64": pngB64})
+	res := call(t, b, "tools.qr", map[string]any{"srcPath": srcPath})
 	codes := res["codes"].([]any)
 	require.Len(t, codes, 1)
 	assert.Equal(t, "https://example.com/qr", codes[0])
+
+	// Ensure inverted retry never overwrites or removes files adjacent to user srcPath.
+	kept, err := os.ReadFile(preexistingInv)
+	require.NoError(t, err)
+	assert.Equal(t, "keep-me", string(kept))
 
 	gotArgs, err := os.ReadFile(magickArgs)
 	require.NoError(t, err)
@@ -656,13 +648,13 @@ func TestDecodeImagePayloadDeleteTemp(t *testing.T) {
 	require.NoError(t, os.WriteFile(keepPath, pngBytes, 0o600))
 	t.Cleanup(func() { _ = os.Remove(keepPath) })
 
-	_, _, err = decodeImagePayload(map[string]any{"srcPath": keepPath})
+	_, _, err = decodeImagePayloadWithFrame(map[string]any{"srcPath": keepPath})
 	require.NoError(t, err)
 	_, err = os.Stat(keepPath)
 	assert.NoError(t, err)
 
 	// Same temp PNG is removed when deleteTemp is true.
-	_, _, err = decodeImagePayload(map[string]any{"srcPath": keepPath, "deleteTemp": true})
+	_, _, err = decodeImagePayloadWithFrame(map[string]any{"srcPath": keepPath, "deleteTemp": true})
 	require.NoError(t, err)
 	_, err = os.Stat(keepPath)
 	assert.True(t, os.IsNotExist(err))
@@ -670,7 +662,7 @@ func TestDecodeImagePayloadDeleteTemp(t *testing.T) {
 	// Non-matching path is never deleted even when deleteTemp is true.
 	otherPath := filepath.Join(t.TempDir(), "user-image.png")
 	require.NoError(t, os.WriteFile(otherPath, pngBytes, 0o600))
-	_, _, err = decodeImagePayload(map[string]any{"srcPath": otherPath, "deleteTemp": true})
+	_, _, err = decodeImagePayloadWithFrame(map[string]any{"srcPath": otherPath, "deleteTemp": true})
 	require.NoError(t, err)
 	_, err = os.Stat(otherPath)
 	assert.NoError(t, err)
@@ -681,7 +673,7 @@ func TestDecodeImagePayloadDeleteTemp(t *testing.T) {
 	bmpPath := fBMP.Name()
 	require.NoError(t, fBMP.Close())
 	require.NoError(t, os.WriteFile(bmpPath, pngBytes, 0o600))
-	_, _, err = decodeImagePayload(map[string]any{"srcPath": bmpPath})
+	_, _, err = decodeImagePayloadWithFrame(map[string]any{"srcPath": bmpPath})
 	require.NoError(t, err)
 	_, err = os.Stat(bmpPath)
 	assert.True(t, os.IsNotExist(err))
