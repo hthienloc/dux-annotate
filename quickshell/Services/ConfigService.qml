@@ -60,7 +60,7 @@ Singleton {
         "pinOpacity": 100,
         "pinAlwaysOnTop": true,
         "pinAutoMinimize": false,
-        "pinAutoTile": false,
+        "pinAutoTile": true,
         "pinMinimizeDelay": 3000,
         "pinSpawnPosition": "top-right",
         "pinBorderWidth": 2,

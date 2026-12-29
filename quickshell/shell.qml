@@ -46,7 +46,7 @@ ShellRoot {
             const win = pinComponent.createObject(null, {
                 "imageSource": fileUrl,
                 "frameParams": frame || null,
-                "pinIndex": root.pinnedWindows.length
+                "getOpenPins": () => root.pinnedWindows
             });
             if (!win)
                 return;

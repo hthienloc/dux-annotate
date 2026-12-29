@@ -34,7 +34,7 @@ PanelWindow {
     readonly property real innerCornerRadius: Math.max(0, container.radius - borderSize)
     property real imageOpacity: ConfigService.pref("pinOpacity", 100) / 100.0
     property bool alwaysOnTop: ConfigService.pref("pinAlwaysOnTop", true)
-    property int pinIndex: 0
+    property var getOpenPins: null
     property bool isMinimized: false
     property bool isScaling: false
     property bool imageLoaded: false
@@ -257,33 +257,81 @@ PanelWindow {
         const workH = Math.max(1, sh - pinWindow.insetTop - pinWindow.insetBottom);
         const pos = ConfigService.pref("pinSpawnPosition", "top-right");
         const margin = Math.max(0, Number(ConfigService.pref("pinEdgeSpacing", 8)));
-        const step = ConfigService.pref("pinAutoTile", false) ? (pinIndex % 8) * 28 : 0;
-
         const isLeft = pos === "top-left" || pos === "left" || pos === "bottom-left";
         const isTop = pos === "top-left" || pos === "top" || pos === "top-right";
         const isCenterX = pos === "top" || pos === "center" || pos === "bottom";
         const isCenterY = pos === "left" || pos === "center" || pos === "right";
-
-        if (isLeft)
-            xPos = workX + margin + step;
-        else if (isCenterX)
-            xPos = workX + Math.round((workW - targetWidth) / 2) + (pos === "center" ? step : 0);
-        else
-            xPos = workX + workW - targetWidth - margin - step;
-
-        if (isTop)
-            yPos = workY + margin + step;
-        else if (isCenterY)
-            yPos = workY + Math.round((workH - targetHeight) / 2) + (pos === "center" ? step : 0);
-        else
-            yPos = workY + workH - targetHeight - margin - step;
-
         const minX = workX + Math.min(margin, Math.max(0, workW - targetWidth));
         const maxX = Math.max(minX, workX + workW - targetWidth - margin);
         const minY = workY + Math.min(margin, Math.max(0, workH - targetHeight));
         const maxY = Math.max(minY, workY + workH - targetHeight - margin);
-        xPos = Math.max(minX, Math.min(maxX, Math.round(xPos)));
-        yPos = Math.max(minY, Math.min(maxY, Math.round(yPos)));
+        let newX = isLeft ? (workX + margin) : (isCenterX ? (workX + Math.round((workW - targetWidth) / 2)) : (workX + workW - targetWidth - margin));
+        let newY = isTop ? (workY + margin) : (isCenterY ? (workY + Math.round((workH - targetHeight) / 2)) : (workY + workH - targetHeight - margin));
+        const anchorX = newX;
+        const anchorY = newY;
+
+        if (ConfigService.pref("pinAutoTile", true) && !_hasUserMoved && getOpenPins) {
+            const peers = getOpenPins() || [];
+            const stackUp = pos.indexOf("bottom") >= 0;
+            const shiftLeft = pos.indexOf("right") >= 0;
+            const maxAttempts = 50;
+            let placed = false;
+
+            for (let attempt = 0; attempt < maxAttempts; attempt++) {
+                let hit = null;
+                for (let i = 0; i < peers.length; i++) {
+                    const other = peers[i];
+                    if (!other || other === pinWindow || !other.imageLoaded || other.isMinimized)
+                        continue;
+                    const ox = other.xPos;
+                    const oy = other.yPos;
+                    const ow = other.targetWidth;
+                    const oh = other.targetHeight;
+                    const overlaps = !(
+                        newX + targetWidth + margin <= ox
+                        || newX >= ox + ow + margin
+                        || newY + targetHeight + margin <= oy
+                        || newY >= oy + oh + margin
+                    );
+                    if (overlaps) {
+                        hit = other;
+                        break;
+                    }
+                }
+                if (!hit) {
+                    placed = true;
+                    break;
+                }
+
+                if (stackUp) {
+                    newY = hit.yPos - targetHeight - margin;
+                    if (newY < minY) {
+                        newY = anchorY;
+                        newX = shiftLeft ? (hit.xPos - targetWidth - margin) : (hit.xPos + hit.targetWidth + margin);
+                    }
+                } else {
+                    newY = hit.yPos + hit.targetHeight + margin;
+                    if (newY > maxY) {
+                        newY = anchorY;
+                        newX = shiftLeft ? (hit.xPos - targetWidth - margin) : (hit.xPos + hit.targetWidth + margin);
+                    }
+                }
+
+                if (newX < minX || newX > maxX)
+                    break;
+            }
+
+            // Fall back to a light diagonal cascade when no free column remains on screen.
+            if (!placed) {
+                const count = peers.filter(p => p && p !== pinWindow && p.imageLoaded && !p.isMinimized).length;
+                const step = (count % 8) * 28;
+                newX = isLeft ? (anchorX + step) : (isCenterX ? (anchorX + (pos === "center" ? step : 0)) : (anchorX - step));
+                newY = isTop ? (anchorY + step) : (isCenterY ? (anchorY + (pos === "center" ? step : 0)) : (anchorY - step));
+            }
+        }
+
+        xPos = Math.max(minX, Math.min(maxX, Math.round(newX)));
+        yPos = Math.max(minY, Math.min(maxY, Math.round(newY)));
     }
 
     onVisibleChanged: {

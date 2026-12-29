@@ -139,9 +139,9 @@ SettingsPage {
             title: I18n.tr("Auto-Tiling")
             keywords: "auto tiling minimize stack pins"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("pinAutoTile", false)
+            modified: ConfigService.isPrefModified("pinAutoTile", true)
             onResetRequested: ConfigService.resetPref("pinAutoTile")
-            checked: ConfigService.pref("pinAutoTile", false)
+            checked: ConfigService.pref("pinAutoTile", true)
             onToggled: val => ConfigService.setPref("pinAutoTile", val)
         }
     }
