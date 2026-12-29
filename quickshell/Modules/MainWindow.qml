@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Widgets
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.DCommon.FileBrowser
@@ -10,6 +11,7 @@ import qs.Services
 import "Editor"
 import "Editor/core/Constants.js" as Constants
 import "Editor/core/Helpers.js" as Helpers
+import "HistoryGridMath.js" as HistoryGridMath
 import "Settings"
 
 FloatingWindow {
@@ -74,14 +76,156 @@ FloatingWindow {
 
     // Keep dialog Loaders active through their close animation until onActiveChanged clears the flag.
     property bool historyKeepAlive: false
+    property bool historyMorphActive: false
+    property bool historyMorphMode: false
+    property rect historyMorphSrc: Qt.rect(0, 0, 0, 0)
+    property rect historyMorphDst: Qt.rect(0, 0, 0, 0)
+    property var historyMorphTiles: []
     property bool scanDialogKeepAlive: false
     property bool shortcutsKeepAlive: false
 
+    function lerpColor(a, b, t) {
+        const k = Math.max(0, Math.min(1, t));
+        return Qt.rgba(
+            a.r + (b.r - a.r) * k,
+            a.g + (b.g - a.g) * k,
+            a.b + (b.b - a.b) * k,
+            a.a + (b.a - a.a) * k
+        );
+    }
+
+    function computeHistoryDstRect(hostW, hostH) {
+        const pad = Style.spacingL;
+        const maxH = Math.min(680, hostH - Style.spacingXL * 2);
+        const dstW = Math.max(0, Math.min(880, hostW - pad * 2));
+        const dstH = Math.max(0, Math.min(maxH, hostH - pad * 2));
+        return Qt.rect((hostW - dstW) / 2, (hostH - dstH) / 2, dstW, dstH);
+    }
+
+    function snapshotHistoryMorphRects(opening) {
+        if (!historyShell || historyShell.width <= 0 || historyShell.height <= 0)
+            return false;
+        const dst = computeHistoryDstRect(historyShell.width, historyShell.height);
+        historyMorphDst = dst;
+
+        if (!emptyState.visible || !recentCard.visible || recentCard.width <= 0 || recentCard.height <= 0) {
+            historyMorphSrc = dst;
+            historyMorphTiles = [];
+            return false;
+        }
+        // When closing from a scrolled HistoryView, use the clean scale+fade fallback instead of an empty box morph.
+        if (!opening && historyLoader.item && historyLoader.item.gridContentY > 4) {
+            historyMorphSrc = dst;
+            historyMorphTiles = [];
+            return false;
+        }
+        const pt = recentCard.mapToItem(historyShell, 0, 0);
+        historyMorphSrc = Qt.rect(pt.x, pt.y, recentCard.width, recentCard.height);
+
+        const pad = Style.spacingL;
+        const tiles = [];
+        const bodyTopActual = historyLoader.item ? historyLoader.item.gridHeaderOffset : -1;
+        const bodyTop = bodyTopActual > 0 ? bodyTopActual : (pad + Math.max(Style.windowButtonSize, Math.round(Style.fontSizeXLarge * 1.4)) + Style.windowChromeInset + Style.spacingM);
+        const gridMetrics = HistoryGridMath.metrics(dst.width - pad * 2, Style.spacingM);
+        const histItems = HistoryService.items || [];
+        const count = Math.min(6, recentRepeater.count);
+        for (let i = 0; i < count; i++) {
+            const tile = recentRepeater.itemAt(i);
+            if (!tile || !tile.item || !tile.item.path)
+                continue;
+            // HistoryService.items may include PDFs while recentItems filters to images only; abort tile morph on index mismatch.
+            if (!histItems[i] || histItems[i].path !== tile.item.path) {
+                historyMorphSrc = dst;
+                historyMorphTiles = [];
+                return false;
+            }
+            const sp = tile.mapToItem(historyShell, 0, 0);
+            const off = HistoryGridMath.tileOffset(gridMetrics, i);
+            tiles.push({
+                "path": tile.item.path,
+                "srcX": sp.x, "srcY": sp.y, "srcW": tile.width, "srcH": tile.height,
+                "dstX": dst.x + pad + off.x, "dstY": dst.y + bodyTop + off.y,
+                "dstW": gridMetrics.cellTileW, "dstH": gridMetrics.tileH,
+                "decodeW": tile.decodeWidth,
+                "decodeH": tile.decodeHeight
+            });
+        }
+        historyMorphTiles = tiles;
+        return true;
+    }
+
+    // Matches dux-shell's FluidGeometry.compactOpacity curve.
+    function historyCompactOpacity(t) {
+        return 1 - Math.max(0, Math.min(1, t / 0.34));
+    }
+
+    function historyExpandedOpacity(t, opening) {
+        if (opening)
+            return Math.max(0, Math.min(1, (t - 0.35) / 0.45));
+        return Math.max(0, Math.min(1, (t - 0.72) / 0.28));
+    }
+
+    function finishHistoryMorph() {
+        historyMorphActive = false;
+        historyMorphTiles = [];
+        if (!historyOpen) {
+            if (historyLoader.item && typeof historyLoader.item.resetScroll === "function")
+                historyLoader.item.resetScroll();
+            historyKeepAlive = false;
+        }
+    }
+
+    function startHistoryMorph(opening) {
+        if (Style.reduceMotion) {
+            historyMorphActive = false;
+            historyMorphMode = false;
+            historyMorphTiles = [];
+            historyMorphSpring.snapTo(opening ? 1 : 0);
+            if (!opening) {
+                if (historyLoader.item && typeof historyLoader.item.resetScroll === "function")
+                    historyLoader.item.resetScroll();
+                historyKeepAlive = false;
+            }
+            return false;
+        }
+        if (!historyMorphActive) {
+            historyMorphMode = snapshotHistoryMorphRects(opening);
+            historyMorphSpring.snapTo(opening ? 0 : 1);
+            historyMorphActive = true;
+        } else if (!opening) {
+            historyMorphMode = snapshotHistoryMorphRects(false);
+        }
+        historyMorphSpring.retarget(opening ? 1 : 0);
+        return historyMorphMode;
+    }
+
+    // Driven by the same SpringMotion + defaultSpatial spring preset used by dux-shell.
+    SpringMotion {
+        id: historyMorphSpring
+        readonly property var preset: ThemeService.springPreset("defaultSpatial")
+        enabled: true
+        reducedMotion: Style.reduceMotion
+        stiffness: preset.stiffness
+        damping: preset.damping
+        mass: preset.mass
+        positionEpsilon: 0.002
+        velocityEpsilon: positionEpsilon * damping / Math.max(0.001, 2 * mass)
+        onRunningChanged: {
+            if (!running && window.historyMorphActive)
+                window.finishHistoryMorph();
+        }
+    }
+
     onHistoryOpenChanged: {
-        if (historyOpen)
+        if (historyOpen) {
             historyKeepAlive = true;
-        else
+            startHistoryMorph(true);
+            if (historyLoader.item)
+                historyLoader.item.forceActiveFocus();
+        } else {
+            startHistoryMorph(false);
             focusScope.forceActiveFocus();
+        }
     }
     onSettingsOpenChanged: {
         if (!settingsOpen)
@@ -595,6 +739,7 @@ FloatingWindow {
 
         DWindowHeader {
             id: header
+            enabled: !window.historyOpen
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
@@ -754,6 +899,7 @@ FloatingWindow {
                 id: emptyState
                 anchors.fill: parent
                 visible: !CaptureService.hasImage
+                enabled: !window.historyOpen
 
                 readonly property var recentItems: {
                     if (!ConfigService.pref("showRecentHistory", true))
@@ -916,8 +1062,10 @@ FloatingWindow {
                                 }
                             }
 
-                            // Recent gallery container (distinct darker tonal surface, image-first)
+                            // Recent gallery container stays as a solid tonal surface while History is open or morphing.
                             DCard {
+                                id: recentCard
+                                readonly property bool morphingOut: window.historyOpen || (window.historyMorphActive && window.historyMorphMode)
                                 pad: Style.spacingL
                                 visible: emptyState.hasRecent
                                 Layout.fillWidth: true
@@ -940,6 +1088,8 @@ FloatingWindow {
                                     Item {
                                         Layout.fillWidth: true
                                         implicitHeight: Math.max(recentLabel.implicitHeight, viewAllBtn.implicitHeight)
+                                        opacity: recentCard.morphingOut ? 0 : 1
+                                        enabled: !window.historyOpen && !window.historyMorphActive
 
                                         StyledText {
                                             id: recentLabel
@@ -971,11 +1121,14 @@ FloatingWindow {
                                         Layout.fillWidth: true
                                         columns: emptyState.galleryCols
                                         spacing: Style.spacingM
+                                        enabled: !window.historyOpen && !window.historyMorphActive
+                                        opacity: recentCard.morphingOut ? 0 : 1
 
                                         readonly property real tileW: Math.max(0, Math.floor((width - spacing * (columns - 1)) / columns))
                                         readonly property real thumbH: Math.round(tileW * 10 / 16)
 
                                         Repeater {
+                                            id: recentRepeater
                                             model: emptyState.visible ? emptyState.recentItems : []
 
                                             delegate: HistoryThumbTile {
@@ -1191,16 +1344,219 @@ FloatingWindow {
                 }
             }
 
-            Loader {
+            // Single backdrop scrim for HistoryView, continuously driven by the morph spring.
+            Rectangle {
+                id: historyScrim
+                anchors.fill: parent
+                z: 59
+                color: Style.backdropColor
+                opacity: Style.scrimAlpha * (window.historyMorphActive ? historyShell.t : (window.historyOpen ? 1 : 0))
+                visible: opacity > 0.001 || window.historyMorphActive
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: window.historyOpen
+                    onClicked: window.historyOpen = false
+                }
+            }
+
+            // Unified dual-face History surface (DDialog embedded: true) — zero competing entryScale/shadow/scrim.
+            Item {
+                id: historyShell
                 anchors.fill: parent
                 z: 60
-                active: window.historyOpen || window.historyKeepAlive
-                sourceComponent: HistoryView {
-                    anchors.fill: parent
-                    opened: window.historyOpen
-                    onActiveChanged: if (!active && !window.historyOpen) window.historyKeepAlive = false
-                    onCloseRequested: window.historyOpen = false
-                    onToastRequested: (msg, icon) => window.showToast(msg, icon)
+                visible: window.historyOpen || window.historyKeepAlive || window.historyMorphActive
+
+                // Floor at 0 so closing stops cleanly at src while open keeps the spring bounce (FluidGeometry.interpolate).
+                readonly property real p: window.historyMorphActive ? Math.max(0, historyMorphSpring.value) : (window.historyOpen ? 1 : 0)
+                readonly property real t: Math.max(0, Math.min(1, p))
+                readonly property bool useMorph: window.historyMorphActive && window.historyMorphMode
+                readonly property rect liveDst: window.computeHistoryDstRect(width, height)
+                readonly property rect dst: window.historyMorphActive ? window.historyMorphDst : liveDst
+                readonly property real shellX: useMorph ? (window.historyMorphSrc.x + (dst.x - window.historyMorphSrc.x) * p) : dst.x
+                readonly property real shellY: useMorph ? (window.historyMorphSrc.y + (dst.y - window.historyMorphSrc.y) * p) : dst.y
+                readonly property real shellW: useMorph ? Math.max(0, window.historyMorphSrc.width + (dst.width - window.historyMorphSrc.width) * p) : dst.width
+                readonly property real shellH: useMorph ? Math.max(0, window.historyMorphSrc.height + (dst.height - window.historyMorphSrc.height) * p) : dst.height
+                readonly property real fallbackScale: (!useMorph && window.historyMorphActive) ? (Style.popupEnterScale + (1 - Style.popupEnterScale) * t) : 1
+                readonly property real fallbackOpacity: (!useMorph && window.historyMorphActive) ? t : 1
+
+                // Fixed-size shadow scaled on the GPU avoids re-allocating the shadow blur texture every frame.
+                ElevationShadow {
+                    visible: historyShell.dst.width > 0 && historyShell.dst.height > 0
+                    x: historyShell.dst.x
+                    y: historyShell.dst.y
+                    width: historyShell.dst.width
+                    height: historyShell.dst.height
+                    opacity: historyShell.useMorph ? historyShell.t : historyShell.fallbackOpacity
+                    level: Style.elevationLevel3
+                    targetRadius: Style.cornerRadiusXL
+                    targetColor: "transparent"
+                    borderWidth: 0
+                    shadowEnabled: Style.elevationEnabled
+                    transform: [
+                        Scale {
+                            origin.x: historyShell.useMorph ? 0 : historyShell.dst.width / 2
+                            origin.y: historyShell.useMorph ? 0 : historyShell.dst.height / 2
+                            xScale: historyShell.useMorph ? (historyShell.dst.width > 0 ? historyShell.shellW / historyShell.dst.width : 1) : historyShell.fallbackScale
+                            yScale: historyShell.useMorph ? (historyShell.dst.height > 0 ? historyShell.shellH / historyShell.dst.height : 1) : historyShell.fallbackScale
+                        },
+                        Translate {
+                            x: historyShell.shellX - historyShell.dst.x
+                            y: historyShell.shellY - historyShell.dst.y
+                        }
+                    ]
+                }
+
+                Rectangle {
+                    id: morphSurface
+                    x: historyShell.shellX
+                    y: historyShell.shellY
+                    width: historyShell.shellW
+                    height: historyShell.shellH
+                    radius: Style.cornerRadiusXL
+                    opacity: historyShell.fallbackOpacity
+                    color: historyShell.useMorph ? window.lerpColor(Style.surfaceContainerLow, Style.surfaceContainer, historyShell.t) : Style.surfaceContainer
+                    // Keep border.width constant and multiply existing outlineMedium alpha (Style.withAlpha replaces alpha).
+                    border.width: Style.layerOutlineWidth
+                    border.color: Style.withAlpha(Style.outlineMedium, historyShell.useMorph ? Style.outlineMedium.a * Math.max(0, (historyShell.t - 0.12) / 0.88) : Style.outlineMedium.a)
+                    clip: true
+                    transform: Scale {
+                        origin.x: morphSurface.width / 2
+                        origin.y: morphSurface.height / 2
+                        xScale: historyShell.fallbackScale
+                        yScale: historyShell.fallbackScale
+                    }
+
+                    // Absorb clicks inside the dialog surface so they don't dismiss via historyScrim.
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                    }
+
+                    // Compact Recent header rendered inside the morph surface so "Recent"/"View all" appear immediately on close.
+                    Item {
+                        visible: historyShell.useMorph
+                        x: Style.spacingL
+                        y: Style.spacingL
+                        width: Math.max(0, parent.width - Style.spacingL * 2)
+                        height: Style.buttonHeightXS
+                        opacity: window.historyOpen ? window.historyCompactOpacity(historyShell.t) : (1 - Math.max(0, Math.min(1, (historyShell.t - 0.45) / 0.27)))
+
+                        StyledText {
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: I18n.tr("Recent")
+                            font.pixelSize: Style.fontSizeMedium
+                            font.weight: Style.fontWeightMedium
+                            color: Style.onSurfaceVariant
+                        }
+
+                        StyledText {
+                            anchors.right: parent.right
+                            anchors.rightMargin: Style.spacingM
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: I18n.tr("View all")
+                            font.pixelSize: Style.fontSizeMedium
+                            font.weight: Style.fontWeightMedium
+                            color: Style.primary
+                        }
+                    }
+
+                    Loader {
+                        id: historyLoader
+                        x: (parent.width - width) / 2
+                        y: 0
+                        width: historyShell.dst.width
+                        height: historyShell.dst.height
+                        // Pre-load while on the empty screen so DGridView & gridHeaderOffset are warm at t=0.
+                        active: emptyState.visible || window.historyOpen || window.historyKeepAlive
+                        visible: window.historyOpen || window.historyKeepAlive
+                        enabled: window.historyOpen
+                        focus: window.historyOpen
+                        asynchronous: true
+                        onStatusChanged: {
+                            if (status === Loader.Ready && window.historyOpen && item)
+                                item.forceActiveFocus();
+                        }
+                        opacity: {
+                            if (!window.historyMorphActive)
+                                return window.historyOpen ? 1 : 0;
+                            if (status !== Loader.Ready)
+                                return 0;
+                            if (!window.historyMorphMode)
+                                return 1;
+                            return window.historyExpandedOpacity(historyShell.t, window.historyOpen);
+                        }
+                        sourceComponent: HistoryView {
+                            opened: window.historyOpen
+                            contentActive: window.historyOpen || window.historyKeepAlive
+                            onCloseRequested: window.historyOpen = false
+                            onToastRequested: (msg, icon) => window.showToast(msg, icon)
+                            onUserScrolled: {
+                                if (window.historyMorphActive && window.historyOpen) {
+                                    window.historyMorphTiles = [];
+                                    historyMorphSpring.snapTo(1);
+                                }
+                            }
+                        }
+                    }
+
+                    // Placed above historyLoader so closing instantly replaces stationary dst tiles with moving ghosts.
+                    Repeater {
+                        model: historyShell.useMorph ? window.historyMorphTiles : []
+
+                        delegate: Item {
+                            id: ghostTile
+                            required property var modelData
+
+                            readonly property real gp: historyShell.p
+                            readonly property real curX: modelData.srcX + (modelData.dstX - modelData.srcX) * gp - historyShell.shellX
+                            readonly property real curY: modelData.srcY + (modelData.dstY - modelData.srcY) * gp - historyShell.shellY
+                            readonly property real curW: Math.max(0, modelData.srcW + (modelData.dstW - modelData.srcW) * gp)
+                            readonly property real curH: Math.max(0, modelData.srcH + (modelData.dstH - modelData.srcH) * gp)
+
+                            width: Math.max(1, modelData.dstW)
+                            height: Math.max(1, modelData.dstH)
+                            transform: [
+                                Scale {
+                                    origin.x: 0
+                                    origin.y: 0
+                                    xScale: ghostTile.curW / Math.max(1, ghostTile.modelData.dstW)
+                                    yScale: ghostTile.curH / Math.max(1, ghostTile.modelData.dstH)
+                                },
+                                Translate {
+                                    x: ghostTile.curX
+                                    y: ghostTile.curY
+                                }
+                            ]
+
+                            ClippingRectangle {
+                                anchors.fill: parent
+                                radius: Style.cornerRadiusL
+                                color: Style.surfaceContainerHighest
+
+                                Image {
+                                    anchors.fill: parent
+                                    source: FilesService.toFileUri(ghostTile.modelData.path)
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    cache: true
+                                    retainWhileLoading: true
+                                    sourceSize.width: ghostTile.modelData.decodeW
+                                    sourceSize.height: ghostTile.modelData.decodeH
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Style.cornerRadiusL
+                                color: "transparent"
+                                border.width: Style.outlineWidth
+                                border.color: Style.outlineVariant
+                            }
+                        }
+                    }
                 }
             }
 

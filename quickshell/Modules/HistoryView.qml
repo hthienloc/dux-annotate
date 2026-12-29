@@ -4,28 +4,32 @@ import QtQuick
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.Services
+import "HistoryGridMath.js" as HistoryGridMath
 
 DDialog {
     id: root
 
     signal closeRequested
     signal toastRequested(string message, string icon)
+    signal userScrolled
 
-    embedded: false
+    embedded: true
     title: I18n.tr("History")
-    readonly property real _hostHeight: root.parent ? root.parent.height : 0
-
-    maximumWidth: 880
-    maximumHeight: root._hostHeight > 0 ? Math.min(680, root._hostHeight - Style.spacingXL * 2) : 680
     surfaceColor: Style.surfaceContainer
     surfaceRadius: Style.cornerRadiusXL
     onRejected: root.closeRequested()
 
     property bool _lastOpened: false
     property bool _confirmClear: false
+    property bool contentActive: true
 
-    readonly property real effectiveHeight: root._hostHeight > 0 ? Math.min(root.maximumHeight, Math.max(0, root._hostHeight - root.padding * 2)) : root.maximumHeight
-    readonly property real galleryHeight: Math.max(0, root.effectiveHeight - root.bodyTop - root.padding - root.focusPadding * 2)
+    readonly property real galleryHeight: Math.max(0, root.height - root.bodyTop - root.padding - root.focusPadding * 2)
+    readonly property real gridContentY: historyGrid.contentY
+    readonly property real gridHeaderOffset: root.bodyTop
+
+    function resetScroll() {
+        historyGrid.contentY = 0;
+    }
 
     Component.onCompleted: {
         if (!_lastOpened) {
@@ -139,14 +143,19 @@ DDialog {
             clip: true
             currentIndex: -1
             reuseItems: true
-            model: root.active ? HistoryService.items : []
+            model: root.contentActive ? HistoryService.items : []
+            onContentYChanged: {
+                if (root.opened && contentY > 1)
+                    root.userScrolled();
+            }
 
-            readonly property int cols: width >= 620 ? 3 : 2
-            readonly property real gap: Style.spacingM
-            readonly property real cellTileW: Math.max(0, (width - gap * (cols - 1)) / cols)
-            readonly property real tileH: Math.round(Math.max(140, cellTileW) * 10 / 16)
+            readonly property var gridMetrics: HistoryGridMath.metrics(width, Style.spacingM)
+            readonly property int cols: gridMetrics.cols
+            readonly property real gap: gridMetrics.gap
+            readonly property real cellTileW: gridMetrics.cellTileW
+            readonly property real tileH: gridMetrics.tileH
 
-            cellWidth: cols > 0 ? Math.floor(width / cols) : 0
+            cellWidth: gridMetrics.cellW
             cellHeight: tileH + gap
 
             delegate: Item {
@@ -160,11 +169,11 @@ DDialog {
                 height: historyGrid.cellHeight
 
                 HistoryThumbTile {
-                    x: Math.max(0, cell.colIdx * (historyGrid.cellWidth - width) / Math.max(1, historyGrid.cols - 1))
+                    x: HistoryGridMath.tileInnerX(historyGrid.gridMetrics, cell.colIdx)
                     width: historyGrid.cellTileW
                     height: historyGrid.tileH
                     item: cell.modelData
-                    sourceActive: root.active
+                    sourceActive: root.contentActive
                     onOpenRequested: {
                         CaptureService.openFile(cell.modelData.path);
                         root.closeRequested();
