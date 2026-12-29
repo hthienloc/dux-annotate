@@ -50,7 +50,7 @@ SettingsPage {
             onResetRequested: ConfigService.resetPref("defaultStrokeWidth")
             value: ConfigService.pref("defaultStrokeWidth", 12)
             minimum: 1
-            maximum: 50
+            maximum: 16
             step: 1
             unit: "px"
             onSliderValueChanged: val => ConfigService.setPref("defaultStrokeWidth", Math.round(val))
