@@ -545,10 +545,15 @@ MouseArea {
                 else
                     window.currentStroke.points.push(absPt);
             } else {
+                const prevPt = window.currentStroke.points[window.currentStroke.points.length - 1];
                 const alpha = Math.min(1, Math.max(0, window.penSmoothingAlpha));
                 penSmoothX = alpha * absPt.x + (1 - alpha) * penSmoothX;
                 penSmoothY = alpha * absPt.y + (1 - alpha) * penSmoothY;
+                if (prevPt && Math.hypot(penSmoothX - prevPt.x, penSmoothY - prevPt.y) < 2.5)
+                    return;
                 window.currentStroke.points.push(Qt.point(penSmoothX, penSmoothY));
+                if (Helpers.smoothStrokeTailInPlace)
+                    Helpers.smoothStrokeTailInPlace(window.currentStroke.points, 12, 2, Qt);
             }
             requestLivePaint(window.currentStroke);
             return;

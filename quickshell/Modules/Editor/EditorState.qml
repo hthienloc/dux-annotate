@@ -600,8 +600,7 @@ Item {
             requestAnnotationPaintAll();
             return;
         }
-        if (t === "pen" && pts.length > 2 && Helpers.smoothStrokePoints)
-            currentStroke.points = Helpers.smoothStrokePoints(pts, 4, Qt);
+        // Pen strokes are smoothed live during drawing (min-distance + trailing-window Laplacian).
         // Finalize callout into 4 points [srcP0, srcP1, dstP0, dstP1] so hit-testing and dragging can select it;
         // stroke.width stores callout zoom in percent (100-400).
         if (t === "callout" && pts.length === 2 && Helpers.getCalloutPlacement) {

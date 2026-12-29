@@ -8,7 +8,7 @@
  * Sections:
  *   1. Color utilities     — hexToRgb, getLuminance, getContrastingColor, getContrastingColorFromRgb, rgbToHex, formatHexColor
  *   2. UI / formatting     — formatCounter, formatWatermarkText, expandDateTokens
- *   3. Geometry            — constrainSquarePoint, getCalloutPlacement, isInsideCropRect, sectorIndexAt, smoothStrokePoints
+ *   3. Geometry            — constrainSquarePoint, getCalloutPlacement, isInsideCropRect, sectorIndexAt, smoothStrokeTailInPlace
  *   4. Stroke geometry     — getRectBounds, getPointsBounds, isPointNearSegment, getTextBBox, rotatePoint, getTextTransformFrame, getStrokeBBox, findStrokeAt, getStrokeHandleAt
  *   5. Stroke data         — copyStrokeProperties, distance, clamp, popoverX, popoverY
  */
@@ -775,28 +775,31 @@ function getStrokeHandleAt(mx, my, stroke, measureTextBoundsFn, viewScale) {
 }
 
 /**
- * Smooths a polyline using a multi-pass weighted moving average.
- * Each pass replaces every interior point with:
- *   0.25 * prev + 0.5 * current + 0.25 * next
- * Endpoints are kept fixed. Running multiple passes compounds the effect.
+ * Smooths the trailing window of a live stroke in place in O(windowSize * passes) time.
+ * Endpoints of the window stay pinned so the active cursor tip adds no extra lag.
  *
- * @param {Array} points - Array of {x, y} points.
- * @param {number} passes - Number of smoothing passes (recommended: 4-8).
- * @returns {Array} New smoothed array of Qt.point objects.
+ * @param {Array} points - Mutable array of Qt.point objects.
+ * @param {number} windowSize - Trailing point count to smooth (e.g. 12).
+ * @param {number} passes - Number of Laplacian smoothing passes.
+ * @param {object} Qt - QML Qt global providing Qt.point.
  */
-function smoothStrokePoints(points, passes, Qt) {
-    if (!points || points.length < 3)
-        return points;
-    let pts = points;
+function smoothStrokeTailInPlace(points, windowSize, passes, Qt) {
+    const len = points ? points.length : 0;
+    if (len < 3)
+        return;
+    const start = Math.max(0, len - windowSize);
+    const end = len - 1;
     for (let p = 0; p < passes; p++) {
-        const next = [pts[0]]; // keep start fixed
-        for (let i = 1; i < pts.length - 1; i++) {
-            next.push(Qt.point(0.25 * pts[i - 1].x + 0.5 * pts[i].x + 0.25 * pts[i + 1].x, 0.25 * pts[i - 1].y + 0.5 * pts[i].y + 0.25 * pts[i + 1].y));
+        const updated = [];
+        for (let i = start + 1; i < end; i++) {
+            updated.push(Qt.point(
+                0.25 * points[i - 1].x + 0.5 * points[i].x + 0.25 * points[i + 1].x,
+                0.25 * points[i - 1].y + 0.5 * points[i].y + 0.25 * points[i + 1].y
+            ));
         }
-        next.push(pts[pts.length - 1]); // keep end fixed
-        pts = next;
+        for (let k = 0; k < updated.length; k++)
+            points[start + 1 + k] = updated[k];
     }
-    return pts;
 }
 
 /**
