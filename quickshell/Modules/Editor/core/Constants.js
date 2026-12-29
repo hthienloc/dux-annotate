@@ -146,7 +146,7 @@ const ToolMetadata = {
         max: 16,
         step: 2,
         unit: "px",
-        defaultValue: 16,
+        defaultValue: 8,
         sliderLabel: "Intensity",
         previewType: "none",
         previewMultiplier: 3,

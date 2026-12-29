@@ -28,7 +28,7 @@ Singleton {
         "defaultTool": "arrow",
         "rememberToolColor": false,
         "defaultStrokeWidth": 8,
-        "defaultPixelateIntensity": 16,
+        "defaultPixelateIntensity": 8,
         "defaultSpotlightIntensity": 50,
         "defaultCalloutZoom": 150,
         "defaultTextFontSize": 36,

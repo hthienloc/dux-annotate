@@ -22,7 +22,7 @@ The `eraser` tool was removed; use `Del`/`Backspace` or middle-click on a stroke
 | `rect` | `4` | `1–16 px` | `8` | Thickness |
 | `ellipse` | `Q` | `1–16 px` | `8` | Thickness |
 | `text` | `W` | `12–96 px` (step `2`) | `36` | Font size |
-| `pixelate` | `E` | `4–16 px` (step `2`) | `16` | Intensity (no color) |
+| `pixelate` | `E` | `4–16 px` (step `2`) | `8` | Intensity (no color) |
 | `redact` | `R` | `4–16 px` | `8` | No intensity slider |
 | `stamp` (`Step`) | `A` | `1–8 px` | `8` | Stamp size |
 | `highlighter` | `S` | `1–16 px` | `8` | Rendered with `4×` scale |
