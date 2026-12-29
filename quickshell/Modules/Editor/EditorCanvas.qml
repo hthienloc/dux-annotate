@@ -118,8 +118,10 @@ Item {
         return Boolean(copied && (copied.tool === "pixelate" || copied.tool === "callout"));
     }
 
-    function buildRenderConfig(targetCanvas) {
-        const hasCrop = !root.isCropping && root.editorState.hasSelection;
+    function buildRenderConfig(targetCanvas, cropOverride) {
+        const useOverride = Boolean(cropOverride && cropOverride.width > 0 && cropOverride.height > 0);
+        const hasCrop = useOverride || (!root.isCropping && root.editorState.hasSelection);
+        const effCrop = useOverride ? cropOverride : root.editorState.cropRect;
         return {
             "roundRect": Boolean(ConfigService.pref("roundRect", true)),
             "roundHighlighter": Boolean(root.editorState.roundHighlighter),
@@ -128,28 +130,30 @@ Item {
             "sourceHeight": root.editorState.screenshotHeight,
             "bgImageItem": sourceImage,
             "canvas": targetCanvas,
-            "canvasWidth": root.cropW,
-            "canvasHeight": root.cropH,
-            "canvasMinX": hasCrop ? root.editorState.cropRect.x : 0,
-            "canvasMinY": hasCrop ? root.editorState.cropRect.y : 0,
+            "canvasWidth": useOverride ? Math.max(1, Math.round(effCrop.width)) : root.cropW,
+            "canvasHeight": useOverride ? Math.max(1, Math.round(effCrop.height)) : root.cropH,
+            "canvasMinX": hasCrop ? effCrop.x : 0,
+            "canvasMinY": hasCrop ? effCrop.y : 0,
             "stampFontFamily": root.editorState.textFontFamily,
             "stampOuterRing": Boolean(root.editorState.stampOuterRing),
             "bgRotation": root.editorState.rotationAngle,
             "bgFlipH": root.editorState.flipH,
             "bgFlipV": root.editorState.flipV,
             "hasActiveCropSelection": hasCrop,
-            "cropRect": root.editorState.cropRect
+            "cropRect": effCrop
         };
     }
 
-    function buildSpotlightConfig() {
-        const hasCrop = !root.isCropping && root.editorState.hasSelection;
+    function buildSpotlightConfig(cropOverride) {
+        const useOverride = Boolean(cropOverride && cropOverride.width > 0 && cropOverride.height > 0);
+        const hasCrop = useOverride || (!root.isCropping && root.editorState.hasSelection);
+        const effCrop = useOverride ? cropOverride : root.editorState.cropRect;
         return {
-            "screenshotWidth": root.cropW,
-            "screenshotHeight": root.cropH,
+            "screenshotWidth": useOverride ? Math.max(1, Math.round(effCrop.width)) : root.cropW,
+            "screenshotHeight": useOverride ? Math.max(1, Math.round(effCrop.height)) : root.cropH,
             "spotlightIntensity": root.editorState.spotlightIntensity,
             "hasActiveCropSelection": hasCrop,
-            "cropRect": root.editorState.cropRect,
+            "cropRect": effCrop,
             "effectiveBackgroundMode": root.editorState.effectiveBackgroundMode,
             "backgroundCornerRadius": root.effectiveRadius,
             "roundRect": true,
@@ -157,17 +161,18 @@ Item {
         };
     }
 
-    function drawWatermarkOverlay(ctx) {
+    function drawWatermarkOverlay(ctx, cropOverride) {
         if (!root.editorState.watermarkEnabled)
             return;
+        const useOverride = Boolean(cropOverride && cropOverride.width > 0 && cropOverride.height > 0);
         DrawingRenderer.drawWatermark(ctx, {
             "enabled": true,
             "opacity": Math.max(Constants.watermarkMinOpacity / 100.0, Math.min(Constants.watermarkMaxOpacity / 100.0, (root.editorState.watermarkOpacity || ConfigService.prefDefaults.watermarkOpacity) / 100.0)),
             "position": root.editorState.watermarkPosition || ConfigService.prefDefaults.watermarkPosition,
             "text": root.editorState.watermarkText || ConfigService.prefDefaults.watermarkText,
             "textScale": Math.max(Constants.watermarkMinTextScale, Math.min(Constants.watermarkMaxTextScale, (root.editorState.watermarkScale || ConfigService.prefDefaults.watermarkScale) / 100.0)),
-            "canvasWidth": root.cropW,
-            "canvasHeight": root.cropH
+            "canvasWidth": useOverride ? Math.max(1, Math.round(cropOverride.width)) : root.cropW,
+            "canvasHeight": useOverride ? Math.max(1, Math.round(cropOverride.height)) : root.cropH
         }, {
             "formatWatermarkText": function(pattern) {
                 return Helpers.formatWatermarkText(pattern, Quickshell);
@@ -238,7 +243,7 @@ Item {
 
     onUseLiveSpotlightOverlayChanged: drawingCanvas.requestPaint()
 
-    function drawAnnotations(ctx, renderConfig, skipEditing) {
+    function drawAnnotations(ctx, renderConfig, skipEditing, cropOverride) {
         if (!root.editorState.showAnnotations)
             return;
 
@@ -291,7 +296,7 @@ Item {
                 rest.push(pastePreview);
         }
         if (spotlights.length > 0 && !(skipEditing && root.useLiveSpotlightOverlay))
-            DrawingRenderer.drawSpotlightOverlay(ctx, spotlights, root.buildSpotlightConfig());
+            DrawingRenderer.drawSpotlightOverlay(ctx, spotlights, root.buildSpotlightConfig(cropOverride));
 
         for (let i = 0; i < rest.length; i++)
             DrawingRenderer.drawStroke(ctx, rest[i], Helpers, Qt, Style, renderConfig);
@@ -312,7 +317,7 @@ Item {
         };
     }
 
-    function renderCompositeFile(callback, ext, prefix) {
+    function renderCompositeFile(callback, ext, prefix, cropOverride) {
         if (!root.imageUrl) {
             if (callback)
                 callback("");
@@ -321,7 +326,7 @@ Item {
         const suffix = ext || ".png";
         const filePrefix = prefix || ConfigService.tempPrefixExport;
         _exportCounter += 1;
-        exportCanvas.enqueueExport(ConfigService.tempDir + "/" + filePrefix + Date.now() + "-" + _exportCounter + suffix, callback);
+        exportCanvas.enqueueExport(ConfigService.tempDir + "/" + filePrefix + Date.now() + "-" + _exportCounter + suffix, callback, cropOverride || null);
     }
 
     readonly property int overlayBucketPx: 128
@@ -1133,13 +1138,17 @@ Item {
         renderStrategy: Canvas.Immediate
         property var pendingCallback: null
         property string pendingSavePath: ""
+        property var pendingCropOverride: null
         property var exportQueue: []
         property real exportDpr: 1.0
 
-        function enqueueExport(savePath, callback) {
+        function enqueueExport(savePath, callback, cropOverride) {
             exportQueue.push({
                 "savePath": savePath,
-                "callback": callback
+                "callback": callback,
+                "cropOverride": (cropOverride && cropOverride.width > 0 && cropOverride.height > 0)
+                    ? Qt.rect(cropOverride.x, cropOverride.y, cropOverride.width, cropOverride.height)
+                    : null
             });
             if (!pendingCallback)
                 _drainNext();
@@ -1151,14 +1160,18 @@ Item {
             const job = exportQueue.shift();
             pendingCallback = job.callback;
             pendingSavePath = job.savePath;
+            pendingCropOverride = job.cropOverride;
+            const useOverride = Boolean(pendingCropOverride && pendingCropOverride.width > 0 && pendingCropOverride.height > 0);
+            const outW = useOverride ? Math.max(1, Math.round(pendingCropOverride.width)) : root.cropW;
+            const outH = useOverride ? Math.max(1, Math.round(pendingCropOverride.height)) : root.cropH;
             // Match QQuickCanvasItem's backing store to exact pixel output:
             // Qt multiplies Canvas layout size by the window's effective devicePixelRatio.
             // Dividing width/height by exportDpr and scaling ctx by 1/exportDpr yields an exact 1:1 pixel output.
             exportDpr = Math.max(1.0, (root.Window.window && root.Window.window.devicePixelRatio > 0)
                 ? root.Window.window.devicePixelRatio
                 : (Screen.devicePixelRatio || 1.0));
-            width = Math.max(1, root.cropW / exportDpr);
-            height = Math.max(1, root.cropH / exportDpr);
+            width = Math.max(1, outW / exportDpr);
+            height = Math.max(1, outH / exportDpr);
             if (isImageLoaded(root.imageUrl))
                 requestPaint();
             else
@@ -1186,6 +1199,7 @@ Item {
                 const cb = pendingCallback;
                 pendingCallback = null;
                 pendingSavePath = "";
+                pendingCropOverride = null;
                 _finishExport(cb, "");
             }
         }
@@ -1196,8 +1210,10 @@ Item {
                 return;
             const cb = pendingCallback;
             const savePath = pendingSavePath;
+            const cropOverride = pendingCropOverride;
             pendingCallback = null;
             pendingSavePath = "";
+            pendingCropOverride = null;
 
             const ctx = getContext("2d");
             if (!ctx) {
@@ -1205,6 +1221,9 @@ Item {
                 _finishExport(cb, "");
                 return;
             }
+            const useOverride = Boolean(cropOverride && cropOverride.width > 0 && cropOverride.height > 0);
+            const originX = useOverride ? cropOverride.x : root.viewCropX;
+            const originY = useOverride ? cropOverride.y : root.viewCropY;
             let result = "";
             try {
                 ctx.reset();
@@ -1212,7 +1231,7 @@ Item {
                 ctx.scale(1.0 / exportDpr, 1.0 / exportDpr);
 
                 ctx.save();
-                ctx.translate(-root.viewCropX, -root.viewCropY);
+                ctx.translate(-originX, -originY);
                 const rawW = root.editorState.screenshotWidth;
                 const rawH = root.editorState.screenshotHeight;
                 ctx.save();
@@ -1226,11 +1245,11 @@ Item {
                 ctx.drawImage(root.imageUrl, -rawW / 2, -rawH / 2, rawW, rawH);
                 ctx.restore();
 
-                const renderConfig = root.buildRenderConfig(exportCanvas);
-                root.drawAnnotations(ctx, renderConfig, false);
+                const renderConfig = root.buildRenderConfig(exportCanvas, cropOverride);
+                root.drawAnnotations(ctx, renderConfig, false, cropOverride);
                 ctx.restore();
 
-                root.drawWatermarkOverlay(ctx);
+                root.drawWatermarkOverlay(ctx, cropOverride);
 
                 ctx.restore();
                 result = savePath ? (save(savePath) ? savePath : "") : toDataURL("image/png");

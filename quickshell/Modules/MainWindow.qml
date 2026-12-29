@@ -274,7 +274,7 @@ FloatingWindow {
             editorState.watermarkEnabled = true;
     }
 
-    function withCompositeFile(onReady, onError, ext, prefix) {
+    function withCompositeFile(onReady, onError, ext, prefix, cropOverride) {
         if (!CaptureService.hasImage) {
             if (onError)
                 onError();
@@ -288,7 +288,7 @@ FloatingWindow {
                 return;
             }
             onReady(srcPath);
-        }, ext, prefix);
+        }, ext, prefix, cropOverride);
     }
 
     function viewportCenterFocusPoint() {
@@ -354,14 +354,12 @@ FloatingWindow {
         }, null, ".bmp", ConfigService.tempPrefixPin);
     }
 
-    function runScan(startMsg, runBackend, onResult, restoreRegion) {
+    function runScan(startMsg, runBackend, onResult, cropRect) {
         if (!CaptureService.hasImage || window.scanBusy)
             return;
         window.scanBusy = true;
         showToast(startMsg);
         withCompositeFile(srcPath => {
-            if (restoreRegion)
-                restoreRegion();
             runBackend(srcPath, res => {
                 window.scanBusy = false;
                 if (res && res.error) {
@@ -371,10 +369,8 @@ FloatingWindow {
                 onResult(res);
             });
         }, () => {
-            if (restoreRegion)
-                restoreRegion();
             window.scanBusy = false;
-        });
+        }, null, null, cropRect);
     }
 
     function showOcrResult(text) {
@@ -392,9 +388,12 @@ FloatingWindow {
         scanDialogOpen = true;
     }
 
-    function executeScan() {
-        lastScanCropRect = editorState.cropRect;
-        lastScanHasSelection = editorState.hasSelection;
+    function executeScan(scanRect) {
+        const snapshot = (scanRect && scanRect.width > 0 && scanRect.height > 0)
+            ? Qt.rect(scanRect.x, scanRect.y, scanRect.width, scanRect.height)
+            : Qt.rect(0, 0, 0, 0);
+        lastScanCropRect = snapshot;
+        lastScanHasSelection = snapshot.width > 0 && snapshot.height > 0;
         runScan(
             I18n.tr("Scanning..."),
             (srcPath, cb) => CaptureService.scanRegion(srcPath, ConfigService.config.ocrLang, cb),
@@ -411,26 +410,18 @@ FloatingWindow {
                 }
                 showOcrResult(res ? res.text : "");
             },
-            () => editorState.finishRegionScanRestore()
+            snapshot
         );
     }
 
     function executeOcrOnLastScan() {
         if (!CaptureService.hasImage || window.scanBusy || !lastScanHasSelection)
             return;
-        const prevRect = editorState.cropRect;
-        const prevHasSel = editorState.hasSelection;
-        editorState.cropRect = lastScanCropRect;
-        editorState.hasSelection = lastScanHasSelection;
         runScan(
             I18n.tr("Running OCR..."),
             (srcPath, cb) => CaptureService.runOCR(srcPath, ConfigService.config.ocrLang, cb),
             res => showOcrResult(res ? res.text : ""),
-            () => {
-                editorState.cropRect = prevRect;
-                editorState.hasSelection = prevHasSel;
-                editorState.requestAnnotationPaintAll();
-            }
+            lastScanCropRect
         );
     }
 
@@ -450,9 +441,9 @@ FloatingWindow {
         id: editorState
         modalFocusScope: focusScope
         onToastRequested: (msg, color) => window.showToast(msg, color ? "colorize" : "info", color)
-        onRegionScanRequested: mode => {
+        onRegionScanRequested: (mode, scanRect) => {
             if (mode === "scan")
-                window.executeScan();
+                window.executeScan(scanRect);
         }
     }
 

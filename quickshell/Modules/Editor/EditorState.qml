@@ -200,7 +200,7 @@ Item {
 
     signal paintRequested
     signal toastRequested(string message, string color)
-    signal regionScanRequested(string mode)
+    signal regionScanRequested(string mode, rect scanRect)
 
     property bool _sampleInFlight: false
     property var _pendingSample: null
@@ -958,10 +958,15 @@ Item {
             return;
         if (scanMode !== "") {
             const mode = scanMode;
+            // Clone via Qt.rect() because a bare JS alias to a QML rect value type stays backed by cropRect in Qt6.
+            const scanRect = Qt.rect(cropRect.x, cropRect.y, cropRect.width, cropRect.height);
+            // Restore the viewport crop immediately before leaving crop mode so the visible canvas never flashes into the scan region.
             scanMode = "";
+            cropRect = _preScanCropRect;
+            hasSelection = _preScanHasSelection;
             currentTool = _preScanTool || "pen";
             requestAnnotationPaintAll();
-            regionScanRequested(mode);
+            regionScanRequested(mode, scanRect);
             return;
         }
         selectTool(lastActiveTool || "pen");
