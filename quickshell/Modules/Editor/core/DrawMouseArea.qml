@@ -870,7 +870,6 @@ MouseArea {
             color: window.currentColor.toString(),
             width: window.scaledWidth ? window.scaledWidth(window.activeIntensity, tool) : window.activeIntensity,
             points: [absPt],
-            calloutLinkLines: tool === "callout" ? window.calloutLinkLines : 1,
             calloutShape: tool === "callout" ? window.calloutShape : "rect",
             borderWidth: tool === "callout" ? window.calloutBorderWidth : undefined,
             randomize: tool === "pixelate",

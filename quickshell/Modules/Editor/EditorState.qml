@@ -162,7 +162,6 @@ Item {
 
     // Callout state required by DrawMouseArea
     property bool calloutDestDragging: false
-    property bool calloutLinkLines: Constants.calloutDefaultLinkLines === 2
     property string calloutShape: "rect"
     property int calloutBorderWidth: Constants.calloutDefaultBorderWidth
 
@@ -230,9 +229,6 @@ Item {
 
     onCalloutShapeChanged: updateToolStrokeState("callout", s => {
         s.calloutShape = state.calloutShape;
-    })
-    onCalloutLinkLinesChanged: updateToolStrokeState("callout", s => {
-        s.calloutLinkLines = state.calloutLinkLines;
     })
 
     onCurrentColorChanged: {

@@ -41,11 +41,6 @@ Item {
         { "icon": "circle", "value": "ellipse", "text": I18n.tr("Ellipse") }
     ]
 
-    readonly property var calloutLinkOptions: [
-        { "icon": "remove", "value": false, "text": I18n.tr("Single") },
-        { "icon": "density_medium", "value": true, "text": I18n.tr("Linked") }
-    ]
-
     readonly property var textToggles: [
         { "icon": "format_bold", "key": "textBold", "label": I18n.tr("Bold") },
         { "icon": "format_italic", "key": "textItalic", "label": I18n.tr("Italic") },
@@ -180,7 +175,7 @@ Item {
                 }
             }
 
-            // Callout shape & link lines
+            // Callout shape
             DButtonGroup {
                 visible: root.tool === "callout"
                 width: parent.width
@@ -191,19 +186,6 @@ Item {
                 onSelectionChanged: (index, selected) => {
                     if (selected && root.editorState)
                         root.editorState.calloutShape = root.calloutShapes[index].value;
-                }
-            }
-
-            DButtonGroup {
-                visible: root.tool === "callout"
-                width: parent.width
-                fillWidth: true
-                size: "small"
-                model: root.calloutLinkOptions
-                currentIndex: root.editorState ? root.indexForValue(root.calloutLinkOptions, root.editorState.calloutLinkLines) : 0
-                onSelectionChanged: (index, selected) => {
-                    if (selected && root.editorState)
-                        root.editorState.calloutLinkLines = root.calloutLinkOptions[index].value;
                 }
             }
 

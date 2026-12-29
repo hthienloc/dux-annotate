@@ -271,7 +271,6 @@ const textLineHeightMultiplier = 1.35;  // line-height relative to font size
 // Callout auto-placement & defaults
 const calloutAutoPlacementMargin = 50;  // px gap from source rect when auto-placing callout dest
 const calloutDefaultBorderWidth = 2;
-const calloutDefaultLinkLines = 2;      // 2 = linked pair, 1/false = single line
 
 // Selection & UI geometry
 const rotationKnobOffset = 24;

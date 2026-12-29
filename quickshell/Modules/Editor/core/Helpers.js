@@ -837,7 +837,7 @@ function formatHexColor(color) {
 const STROKE_COPY_FIELDS = [
     "text", "fontFamily", "isBold", "isItalic", "isUnderline", "lineSpacingRatio",
     "counter", "format", "hasBackground", "cornerRadius", "borderWidth",
-    "hasLeaderLine", "isSpeechBubble", "calloutLinkLines", "calloutShape",
+    "hasLeaderLine", "isSpeechBubble", "calloutShape",
     "id", "randomize", "randomSeed", "rotation", "source", "originalAspectRatio", "opacity"
 ];
 

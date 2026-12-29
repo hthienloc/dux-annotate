@@ -1000,59 +1000,47 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                     ctx.strokeRect(sx - bW/2 - 0.5, sy - bW/2 - 0.5, sw + bW + 1, sh + bW + 1);
                 }
 
-                // 2. Draw connecting lines using semi-transparent stroke color
-                // ToolOptionsPopover stores boolean (true = linked pair); legacy callers pass 2.
-                const linkLines = stroke.calloutLinkLines !== undefined ? stroke.calloutLinkLines : Constants.calloutDefaultLinkLines;
-                const isDoubleLink = linkLines === 2 || linkLines === true;
+                // 2. Draw a single shortest connecting line using semi-transparent stroke color.
                 const rgb = Helpers.hexToRgb(stroke.color, Qt);
                 ctx.strokeStyle = Qt.rgba(rgb.r, rgb.g, rgb.b, 0.6);
                 ctx.lineWidth = bW;
                 ctx.beginPath();
 
                 if (isEllipse) {
-                    const srcRx = sw / 2;
-                    const srcRy = sh / 2;
-                    const dstRx = dw / 2;
-                    const dstRy = dh / 2;
-                    if (isDoubleLink) {
-                        const e1 = ellipseEdgePoint(srcCx, srcCy, srcRx, srcRy, dstP0.x, dstP0.y);
-                        const e2 = ellipseEdgePoint(srcCx, srcCy, srcRx, srcRy, dstP1.x, dstP1.y);
-                        const d1 = ellipseEdgePoint(dstCx, dstCy, dstRx, dstRy, srcP0.x, srcP0.y);
-                        const d2 = ellipseEdgePoint(dstCx, dstCy, dstRx, dstRy, srcP1.x, srcP1.y);
-                        ctx.moveTo(e1.x, e1.y); ctx.lineTo(d1.x, d1.y);
-                        ctx.moveTo(e2.x, e2.y); ctx.lineTo(d2.x, d2.y);
-                    } else {
-                        const e1 = ellipseEdgePoint(srcCx, srcCy, srcRx, srcRy, dstCx, dstCy);
-                        const d1 = ellipseEdgePoint(dstCx, dstCy, dstRx, dstRy, srcCx, srcCy);
-                        ctx.moveTo(e1.x, e1.y); ctx.lineTo(d1.x, d1.y);
-                    }
-                } else if (isDoubleLink) {
-                    if (dx > sx + sw) {
-                        ctx.moveTo(srcP1.x, srcP0.y); ctx.lineTo(dstP0.x, dstP0.y);
-                        ctx.moveTo(srcP1.x, srcP1.y); ctx.lineTo(dstP0.x, dstP1.y);
-                    } else if (dx + dw < sx) {
-                        ctx.moveTo(srcP0.x, srcP0.y); ctx.lineTo(dstP1.x, dstP0.y);
-                        ctx.moveTo(srcP0.x, srcP1.y); ctx.lineTo(dstP1.x, dstP1.y);
-                    } else {
-                        ctx.moveTo(srcP0.x, srcP1.y); ctx.lineTo(dstP0.x, dstP0.y);
-                        ctx.moveTo(srcP1.x, srcP1.y); ctx.lineTo(dstP1.x, dstP0.y);
-                    }
+                    const e1 = ellipseEdgePoint(srcCx, srcCy, sw / 2, sh / 2, dstCx, dstCy);
+                    const d1 = ellipseEdgePoint(dstCx, dstCy, dw / 2, dh / 2, srcCx, srcCy);
+                    ctx.moveTo(e1.x, e1.y);
+                    ctx.lineTo(d1.x, d1.y);
                 } else {
-                    if (dx > sx + sw) {
-                        ctx.moveTo(sx + sw, sy + sh / 2);
-                        ctx.lineTo(dx, dy + dh / 2);
-                    } else if (dx + dw < sx) {
-                        ctx.moveTo(sx, sy + sh / 2);
-                        ctx.lineTo(dx + dw, dy + dh / 2);
-                    } else {
-                        if (dy > sy + sh) {
-                            ctx.moveTo(sx + sw / 2, sy + sh);
-                            ctx.lineTo(dx + dw / 2, dy);
-                        } else {
-                            ctx.moveTo(sx + sw / 2, sy);
-                            ctx.lineTo(dx + dw / 2, dy + dh);
+                    const srcAnchors = [
+                        { x: sx, y: sy }, { x: sx + sw / 2, y: sy }, { x: sx + sw, y: sy },
+                        { x: sx + sw, y: sy + sh / 2 }, { x: sx + sw, y: sy + sh },
+                        { x: sx + sw / 2, y: sy + sh }, { x: sx, y: sy + sh }, { x: sx, y: sy + sh / 2 }
+                    ];
+                    const dstAnchors = [
+                        { x: dx, y: dy }, { x: dx + dw / 2, y: dy }, { x: dx + dw, y: dy },
+                        { x: dx + dw, y: dy + dh / 2 }, { x: dx + dw, y: dy + dh },
+                        { x: dx + dw / 2, y: dy + dh }, { x: dx, y: dy + dh }, { x: dx, y: dy + dh / 2 }
+                    ];
+                    let bestA = srcAnchors[0];
+                    let bestB = dstAnchors[0];
+                    let bestDistSq = Infinity;
+                    for (let i = 0; i < srcAnchors.length; i++) {
+                        const a = srcAnchors[i];
+                        for (let j = 0; j < dstAnchors.length; j++) {
+                            const b = dstAnchors[j];
+                            const vx = b.x - a.x;
+                            const vy = b.y - a.y;
+                            const dSq = vx * vx + vy * vy;
+                            if (dSq < bestDistSq) {
+                                bestDistSq = dSq;
+                                bestA = a;
+                                bestB = b;
+                            }
                         }
                     }
+                    ctx.moveTo(bestA.x, bestA.y);
+                    ctx.lineTo(bestB.x, bestB.y);
                 }
                 ctx.stroke();
 
