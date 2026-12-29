@@ -926,6 +926,7 @@ PanelWindow {
                 || pinWindow.dndArmed
                 || pinWindow.isExternalDragging
                 || Boolean(dragArea.pressedButtons & Qt.LeftButton)
+            readonly property bool revealed: !pinWindow.isMinimized && !suppressed && (windowHover.hovered || controlsHover.hovered || pinCornerHover.hovered)
             anchors.top: parent.top
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.topMargin: Style.spacingS
@@ -935,7 +936,7 @@ PanelWindow {
             color: Style.surfaceContainerHigh
             border.width: 1
             border.color: Style.outlineVariant
-            opacity: (!pinWindow.isMinimized && !suppressed && (windowHover.hovered || controlsHover.hovered)) ? 0.96 : 0
+            opacity: revealed ? 0.96 : 0
             visible: !suppressed && opacity > 0
             enabled: !suppressed
 
@@ -954,30 +955,13 @@ PanelWindow {
             Row {
                 id: controlsRow
                 anchors.centerIn: parent
-                spacing: Style.spacingXXS
-
-                DIconButton {
-                    iconName: "push_pin"
-                    buttonSize: Style.buttonHeightXXS
-                    iconSize: Style.iconSizeSmall
-                    checkable: true
-                    checked: pinWindow.alwaysOnTop
-                    tooltipText: pinWindow.alwaysOnTop ? I18n.tr("Always on top") : I18n.tr("Normal layer")
-                    onClicked: pinWindow.alwaysOnTop = !pinWindow.alwaysOnTop
-                }
-
-                DIconButton {
-                    iconName: "edit"
-                    buttonSize: Style.buttonHeightXXS
-                    iconSize: Style.iconSizeSmall
-                    tooltipText: I18n.tr("Restore to Editor")
-                    onClicked: pinWindow.editRequested()
-                }
+                spacing: Style.spacingXS
 
                 DIconButton {
                     iconName: "content_copy"
                     buttonSize: Style.buttonHeightXXS
                     iconSize: Style.iconSizeSmall
+                    variant: "tonal"
                     tooltipText: I18n.tr("Copy")
                     onClicked: CaptureService.copyImage(pinWindow.localFilePath || pinWindow.imageSource, null, Boolean(ConfigService.pref("exportToast", true)), pinWindow.frameParams)
                 }
@@ -986,17 +970,50 @@ PanelWindow {
                     iconName: "save"
                     buttonSize: Style.buttonHeightXXS
                     iconSize: Style.iconSizeSmall
+                    variant: "filled"
                     tooltipText: I18n.tr("Save")
                     onClicked: CaptureService.saveImage(pinWindow.localFilePath || pinWindow.imageSource, "", ConfigService.config.defaultFormat, null, Boolean(ConfigService.pref("exportToast", true)), pinWindow.frameParams)
                 }
+            }
+        }
 
-                DIconButton {
-                    iconName: "close"
-                    buttonSize: Style.buttonHeightXXS
-                    iconSize: Style.iconSizeSmall
-                    tooltipText: I18n.tr("Close (Middle-click)")
-                    onClicked: pinWindow.closeAnimated()
+        StyledRect {
+            id: pinCornerControl
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: Style.spacingS
+            anchors.rightMargin: Style.spacingS
+            implicitWidth: 36
+            implicitHeight: 36
+            radius: Style.cornerRadiusFull
+            color: Style.surfaceContainerHigh
+            border.width: 1
+            border.color: Style.outlineVariant
+            opacity: floatingControls.revealed ? 0.96 : 0
+            visible: !floatingControls.suppressed && opacity > 0
+            enabled: !floatingControls.suppressed
+
+            Behavior on opacity {
+                enabled: !Style.reduceMotion && !floatingControls.suppressed
+                NumberAnimation {
+                    duration: Style.expressiveDurations.expressiveFastEffects
+                    easing.type: Easing.OutCubic
                 }
+            }
+
+            HoverHandler {
+                id: pinCornerHover
+            }
+
+            DIconButton {
+                anchors.centerIn: parent
+                iconName: "push_pin"
+                buttonSize: Style.buttonHeightXXS
+                iconSize: Style.iconSizeSmall
+                checkable: true
+                checked: pinWindow.alwaysOnTop
+                tooltipText: pinWindow.alwaysOnTop ? I18n.tr("Always on top") : I18n.tr("Normal layer")
+                onClicked: pinWindow.alwaysOnTop = !pinWindow.alwaysOnTop
             }
         }
     }
