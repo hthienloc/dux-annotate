@@ -11,11 +11,9 @@ Item {
 
     required property var editorState
     property bool frameOpen: false
-    property bool ocrBusy: false
-    property bool qrBusy: false
+    property bool scanBusy: false
 
-    signal ocrRequested
-    signal qrRequested
+    signal scanRequested
     signal frameToggled
     signal watermarkToggled
 
@@ -449,23 +447,13 @@ Item {
             }
 
             DIconButton {
-                enabled: !root.ocrBusy
+                enabled: !root.scanBusy
                 checkable: true
-                checked: root.editorState.scanMode === "ocr"
+                checked: root.editorState.scanMode === "scan"
                 variant: checked ? "filled" : "standard"
                 iconName: "document_scanner"
-                tooltipText: root.ocrBusy ? I18n.tr("Running OCR...") : I18n.tr("OCR Text (Select Region)")
-                onClicked: root.ocrRequested()
-            }
-
-            DIconButton {
-                enabled: !root.qrBusy
-                checkable: true
-                checked: root.editorState.scanMode === "qr"
-                variant: checked ? "filled" : "standard"
-                iconName: "qr_code_scanner"
-                tooltipText: root.qrBusy ? I18n.tr("Scanning QR...") : I18n.tr("Scan QR (Select Region)")
-                onClicked: root.qrRequested()
+                tooltipText: root.scanBusy ? I18n.tr("Scanning...") : I18n.tr("Scan QR / Text (Select Region)")
+                onClicked: root.scanRequested()
             }
         }
     }

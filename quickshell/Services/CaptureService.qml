@@ -105,6 +105,16 @@ Singleton {
         });
     }
 
+    function scanRegion(dataOrPath, lang, callback) {
+        const params = payloadParams(dataOrPath);
+        if (lang)
+            params.lang = lang;
+        Backend.call("tools.scan", params, res => {
+            if (callback)
+                callback(res);
+        });
+    }
+
     Component.onCompleted: {
         Backend.subscribe("editor", data => {
             if (!data)

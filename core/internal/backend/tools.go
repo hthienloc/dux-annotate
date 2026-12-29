@@ -41,6 +41,30 @@ func prepareToolImagePath(params map[string]any) (string, func(), error) {
 	return tmpPath, func() { _ = os.Remove(tmpPath) }, nil
 }
 
+func resolveOCRLang(params map[string]any, configured string) string {
+	if lang, _ := params["lang"].(string); lang != "" {
+		return lang
+	}
+	if configured != "" {
+		return configured
+	}
+	return defaultOCRLang
+}
+
+func runOCR(ctx context.Context, imgPath, lang string) (string, error) {
+	cmd := exec.CommandContext(ctx, "tesseract", imgPath, "stdout", "-l", lang)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return "", fmt.Errorf("tesseract: %w", err)
+		}
+		return "", fmt.Errorf("tesseract failed: %v (%s)", err, strings.TrimSpace(stderr.String()))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 func (b *Backend) handleToolsOCR(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
 	imgPath, cleanup, err := prepareToolImagePath(req.Params)
 	if err != nil {
@@ -49,29 +73,21 @@ func (b *Backend) handleToolsOCR(ctx context.Context, w *ipc.ConnWriter, req ipc
 	}
 	defer cleanup()
 
-	lang, _ := req.Params["lang"].(string)
-	if lang == "" {
-		lang = b.config.get().OcrLang
-	}
-	if lang == "" {
-		lang = defaultOCRLang
-	}
-
-	cmd := exec.CommandContext(ctx, "tesseract", imgPath, "stdout", "-l", lang)
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	text, err := runOCR(ctx, imgPath, resolveOCRLang(req.Params, b.config.get().OcrLang))
 	if err != nil {
-		w.RespondError(req.ID, fmt.Sprintf("tesseract failed: %v (%s)", err, strings.TrimSpace(stderr.String())))
+		w.RespondError(req.ID, err.Error())
 		return
 	}
-	w.Respond(req.ID, map[string]any{"text": strings.TrimSpace(string(out))})
+	w.Respond(req.ID, map[string]any{"text": text})
 }
 
 func runZbarimg(ctx context.Context, imgPath string) ([]string, error) {
 	cmd := exec.CommandContext(ctx, "zbarimg", "--raw", "-q", imgPath)
 	out, err := cmd.Output()
 	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return nil, fmt.Errorf("zbarimg: %w", err)
+		}
 		// zbarimg exits with status 4 when no barcode is found in the image.
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) && exitErr.ExitCode() == 4 {
@@ -90,18 +106,10 @@ func runZbarimg(ctx context.Context, imgPath string) ([]string, error) {
 	return codes, nil
 }
 
-func (b *Backend) handleToolsQR(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	imgPath, cleanup, err := prepareToolImagePath(req.Params)
-	if err != nil {
-		w.RespondError(req.ID, err.Error())
-		return
-	}
-	defer cleanup()
-
+func scanQR(ctx context.Context, imgPath string) ([]string, error) {
 	codes, err := runZbarimg(ctx, imgPath)
 	if err != nil {
-		w.RespondError(req.ID, err.Error())
-		return
+		return nil, err
 	}
 
 	// Retry with grayscale + negated threshold for dark-mode / light-on-dark QR codes.
@@ -120,6 +128,54 @@ func (b *Backend) handleToolsQR(ctx context.Context, w *ipc.ConnWriter, req ipc.
 			}
 		}
 	}
+	return codes, nil
+}
 
+func (b *Backend) handleToolsQR(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
+	imgPath, cleanup, err := prepareToolImagePath(req.Params)
+	if err != nil {
+		w.RespondError(req.ID, err.Error())
+		return
+	}
+	defer cleanup()
+
+	codes, err := scanQR(ctx, imgPath)
+	if err != nil {
+		w.RespondError(req.ID, err.Error())
+		return
+	}
 	w.Respond(req.ID, map[string]any{"codes": codes})
+}
+
+// handleToolsScan runs QR detection first and falls back to OCR when no QR code is found.
+// If one optional CLI tool is missing from PATH, the other is still attempted.
+func (b *Backend) handleToolsScan(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
+	imgPath, cleanup, err := prepareToolImagePath(req.Params)
+	if err != nil {
+		w.RespondError(req.ID, err.Error())
+		return
+	}
+	defer cleanup()
+
+	codes, qrErr := scanQR(ctx, imgPath)
+	if qrErr == nil && len(codes) > 0 {
+		w.Respond(req.ID, map[string]any{"kind": "qr", "codes": codes})
+		return
+	}
+
+	text, ocrErr := runOCR(ctx, imgPath, resolveOCRLang(req.Params, b.config.get().OcrLang))
+	if ocrErr == nil {
+		if text == "" && qrErr != nil && !errors.Is(qrErr, exec.ErrNotFound) {
+			w.RespondError(req.ID, qrErr.Error())
+			return
+		}
+		w.Respond(req.ID, map[string]any{"kind": "ocr", "text": text})
+		return
+	}
+
+	if qrErr != nil {
+		w.RespondError(req.ID, fmt.Sprintf("%v; %v", qrErr, ocrErr))
+		return
+	}
+	w.RespondError(req.ID, ocrErr.Error())
 }

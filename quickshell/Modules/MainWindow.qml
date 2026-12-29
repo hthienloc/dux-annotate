@@ -62,7 +62,10 @@ FloatingWindow {
     property bool toastActive: false
     property string scanTitle: ""
     property string scanResultText: ""
+    property string scanResultKind: ""
     property bool scanDialogOpen: false
+    property rect lastScanCropRect: Qt.rect(0, 0, 0, 0)
+    property bool lastScanHasSelection: false
     property bool filePickerOpen: false
     property bool historyOpen: false
     property bool settingsOpen: false
@@ -70,8 +73,7 @@ FloatingWindow {
     property bool watermarkPopoverOpen: false
     property bool menuOpen: false
     property bool shortcutsOpen: false
-    property bool ocrBusy: false
-    property bool qrBusy: false
+    property bool scanBusy: false
     readonly property bool hasBlockingModal: filePickerOpen || scanDialogOpen || shortcutsOpen || historyOpen || settingsOpen || menuOpen || framePopoverOpen || watermarkPopoverOpen
 
     // Keep dialog Loaders active through their close animation until onActiveChanged clears the flag.
@@ -352,15 +354,16 @@ FloatingWindow {
         }, null, ".bmp", ConfigService.tempPrefixPin);
     }
 
-    function runScan(busyKey, startMsg, runBackend, onResult) {
-        if (!CaptureService.hasImage || window[busyKey])
+    function runScan(startMsg, runBackend, onResult, restoreRegion) {
+        if (!CaptureService.hasImage || window.scanBusy)
             return;
-        window[busyKey] = true;
+        window.scanBusy = true;
         showToast(startMsg);
         withCompositeFile(srcPath => {
-            editorState.finishRegionScanRestore();
+            if (restoreRegion)
+                restoreRegion();
             runBackend(srcPath, res => {
-                window[busyKey] = false;
+                window.scanBusy = false;
                 if (res && res.error) {
                     showToast(res.error, "error");
                     return;
@@ -368,62 +371,73 @@ FloatingWindow {
                 onResult(res);
             });
         }, () => {
-            editorState.finishRegionScanRestore();
-            window[busyKey] = false;
+            if (restoreRegion)
+                restoreRegion();
+            window.scanBusy = false;
         });
     }
 
-    function executeOCR() {
+    function showOcrResult(text) {
+        if (!text) {
+            showToast(I18n.tr("No text detected"), "info");
+            return;
+        }
+        toastTimer.stop();
+        toastActive = false;
+        scanTitle = I18n.tr("OCR Result");
+        scanResultKind = "ocr";
+        scanResultText = text;
+        if (ConfigService.pref("autoCopyOcr", false))
+            CaptureService.copyText(text, null);
+        scanDialogOpen = true;
+    }
+
+    function executeScan() {
+        lastScanCropRect = editorState.cropRect;
+        lastScanHasSelection = editorState.hasSelection;
         runScan(
-            "ocrBusy",
+            I18n.tr("Scanning..."),
+            (srcPath, cb) => CaptureService.scanRegion(srcPath, ConfigService.config.ocrLang, cb),
+            res => {
+                if (res && res.kind === "qr") {
+                    const codes = res.codes || [];
+                    toastTimer.stop();
+                    toastActive = false;
+                    scanTitle = I18n.tr("QR Scan Result");
+                    scanResultKind = "qr";
+                    scanResultText = codes.join("\n");
+                    scanDialogOpen = true;
+                    return;
+                }
+                showOcrResult(res ? res.text : "");
+            },
+            () => editorState.finishRegionScanRestore()
+        );
+    }
+
+    function executeOcrOnLastScan() {
+        if (!CaptureService.hasImage || window.scanBusy || !lastScanHasSelection)
+            return;
+        const prevRect = editorState.cropRect;
+        const prevHasSel = editorState.hasSelection;
+        editorState.cropRect = lastScanCropRect;
+        editorState.hasSelection = lastScanHasSelection;
+        runScan(
             I18n.tr("Running OCR..."),
             (srcPath, cb) => CaptureService.runOCR(srcPath, ConfigService.config.ocrLang, cb),
-            res => {
-                if (!res || !res.text) {
-                    showToast(I18n.tr("No text detected"), "info");
-                    return;
-                }
-                toastTimer.stop();
-                toastActive = false;
-                scanTitle = I18n.tr("OCR Result");
-                scanResultText = res.text;
-                if (ConfigService.pref("autoCopyOcr", false))
-                    CaptureService.copyText(res.text, null);
-                scanDialogOpen = true;
+            res => showOcrResult(res ? res.text : ""),
+            () => {
+                editorState.cropRect = prevRect;
+                editorState.hasSelection = prevHasSel;
+                editorState.requestAnnotationPaintAll();
             }
         );
     }
 
-    function executeQR() {
-        runScan(
-            "qrBusy",
-            I18n.tr("Scanning QR..."),
-            (srcPath, cb) => CaptureService.scanQR(srcPath, cb),
-            res => {
-                const codes = (res && res.codes) ? res.codes : [];
-                if (codes.length === 0) {
-                    showToast(I18n.tr("No QR codes detected"), "info");
-                    return;
-                }
-                toastTimer.stop();
-                toastActive = false;
-                scanTitle = I18n.tr("QR Scan Result");
-                scanResultText = codes.join("\n");
-                scanDialogOpen = true;
-            }
-        );
-    }
-
-    function runOCR() {
-        if (!CaptureService.hasImage || window.ocrBusy)
+    function runScanMode() {
+        if (!CaptureService.hasImage || window.scanBusy)
             return;
-        editorState.startRegionScan("ocr");
-    }
-
-    function runQR() {
-        if (!CaptureService.hasImage || window.qrBusy)
-            return;
-        editorState.startRegionScan("qr");
+        editorState.startRegionScan("scan");
     }
 
     Timer {
@@ -437,16 +451,15 @@ FloatingWindow {
         modalFocusScope: focusScope
         onToastRequested: (msg, color) => window.showToast(msg, color ? "colorize" : "info", color)
         onRegionScanRequested: mode => {
-            if (mode === "ocr")
-                window.executeOCR();
-            else if (mode === "qr")
-                window.executeQR();
+            if (mode === "scan")
+                window.executeScan();
         }
     }
 
     Connections {
         target: CaptureService
         function onImageOpened(path, w, h) {
+            window.lastScanHasSelection = false;
             editorState.resetForImage(w, h);
             focusScope.forceActiveFocus();
         }
@@ -1214,10 +1227,8 @@ FloatingWindow {
                 anchors.bottomMargin: Style.spacingL
                 editorState: editorState
                 frameOpen: window.framePopoverOpen
-                ocrBusy: window.ocrBusy
-                qrBusy: window.qrBusy
-                onOcrRequested: window.runOCR()
-                onQrRequested: window.runQR()
+                scanBusy: window.scanBusy
+                onScanRequested: window.runScanMode()
                 onFrameToggled: window.toggleFramePopover()
                 onWatermarkToggled: window.toggleWatermarkPopover()
             }
@@ -1713,6 +1724,17 @@ FloatingWindow {
                             variant: "text"
                             text: I18n.tr("Close")
                             onClicked: window.scanDialogOpen = false
+                        },
+                        DButton {
+                            visible: window.scanResultKind === "qr" && window.lastScanHasSelection
+                            variant: "tonal"
+                            iconName: "text_fields"
+                            text: I18n.tr("Run OCR instead")
+                            enabled: !window.scanBusy
+                            onClicked: {
+                                window.scanDialogOpen = false;
+                                window.executeOcrOnLastScan();
+                            }
                         },
                         DButton {
                             visible: scanDialog.detectedUrl !== ""

@@ -204,6 +204,7 @@ func (b *Backend) routes() *ipc.Mux {
 
 	mux.Handle("tools.ocr", b.handleToolsOCR)
 	mux.Handle("tools.qr", b.handleToolsQR)
+	mux.Handle("tools.scan", b.handleToolsScan)
 
 	mux.Handle("config.get", b.handleConfigGet)
 	mux.Handle("config.set", b.handleConfigSet)

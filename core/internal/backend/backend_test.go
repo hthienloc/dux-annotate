@@ -852,3 +852,51 @@ func TestProbeImageSizeBytesInvalid(t *testing.T) {
 	assert.Equal(t, 42, w)
 	assert.Equal(t, 17, h)
 }
+
+func TestToolsScanQRFirstAndOCRFallback(t *testing.T) {
+	imgPath := filepath.Join(t.TempDir(), "sample.png")
+	require.NoError(t, os.WriteFile(imgPath, makeTestPNG(t, 8, 8), 0o600))
+
+	writeStub := func(dir, name, body string) {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		require.NoError(t, os.WriteFile(p, []byte("#!/bin/sh\n"+body+"\n"), 0o755))
+	}
+
+	b := startBackend(t)
+
+	// 1. QR hit returns kind="qr" without invoking tesseract.
+	binQRHit := t.TempDir()
+	marker := filepath.Join(t.TempDir(), "ocr-called")
+	writeStub(binQRHit, "zbarimg", "echo https://example.com")
+	writeStub(binQRHit, "tesseract", "touch "+marker+"\necho should-not-run")
+	t.Setenv("PATH", binQRHit)
+	res := call(t, b, "tools.scan", map[string]any{"srcPath": imgPath})
+	assert.Equal(t, "qr", res["kind"])
+	assert.Equal(t, []any{"https://example.com"}, res["codes"])
+	_, err := os.Stat(marker)
+	assert.True(t, os.IsNotExist(err))
+
+	// 2. QR miss (exit 4) falls back to OCR.
+	binMiss := t.TempDir()
+	writeStub(binMiss, "zbarimg", "exit 4")
+	writeStub(binMiss, "tesseract", "echo Hello OCR")
+	t.Setenv("PATH", binMiss)
+	res = call(t, b, "tools.scan", map[string]any{"srcPath": imgPath})
+	assert.Equal(t, "ocr", res["kind"])
+	assert.Equal(t, "Hello OCR", res["text"])
+
+	// 3. Missing zbarimg still runs OCR.
+	binOCROnly := t.TempDir()
+	writeStub(binOCROnly, "tesseract", "echo Only OCR")
+	t.Setenv("PATH", binOCROnly)
+	res = call(t, b, "tools.scan", map[string]any{"srcPath": imgPath})
+	assert.Equal(t, "ocr", res["kind"])
+	assert.Equal(t, "Only OCR", res["text"])
+
+	// 4. Both missing returns a combined error.
+	t.Setenv("PATH", t.TempDir())
+	errMsg := callError(t, b, "tools.scan", map[string]any{"srcPath": imgPath})
+	assert.Contains(t, errMsg, "zbarimg")
+	assert.Contains(t, errMsg, "tesseract")
+}

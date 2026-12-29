@@ -908,7 +908,7 @@ Item {
         return Qt.rect(r.x, r.y, r.width, r.height);
     }
 
-    property string scanMode: "" // "" | "ocr" | "qr"
+    property string scanMode: "" // "" | "scan"
     property rect _preScanCropRect: Qt.rect(0, 0, 0, 0)
     property bool _preScanHasSelection: false
     property string _preScanTool: "pen"
