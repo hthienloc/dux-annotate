@@ -84,6 +84,8 @@ PanelWindow {
     property string dockedEdge: "" // "" | "left" | "right" | "top" | "bottom"
     property real preDockX: 24
     property real preDockY: 24
+    property bool _minShiftRight: false
+    property bool _minShiftBottom: false
 
     readonly property int minimizedSize: 48
     readonly property int edgePushOffThreshold: 48
@@ -431,6 +433,35 @@ PanelWindow {
         dragTarget.y = clampedY;
     }
 
+    function setMinimized(min) {
+        if (isMinimized === min)
+            return;
+        if (dockedEdge !== "") {
+            if (!min)
+                expandFromEdgeDock();
+            return;
+        }
+        const sw = pinWindow.screenW;
+        const sh = pinWindow.screenH;
+        const dx = Math.max(0, Math.round(targetWidth) - minimizedSize);
+        const dy = Math.max(0, Math.round(targetHeight) - minimizedSize);
+        if (min) {
+            _minShiftRight = (xPos + targetWidth / 2) > (sw / 2);
+            _minShiftBottom = (yPos + targetHeight / 2) > (sh / 2);
+            xPos = Math.round(xPos + (_minShiftRight ? dx : 0));
+            yPos = Math.round(yPos + (_minShiftBottom ? dy : 0));
+            isMinimized = true;
+        } else {
+            const nextX = xPos - (_minShiftRight ? dx : 0);
+            const nextY = yPos - (_minShiftBottom ? dy : 0);
+            xPos = Math.max(0, Math.min(Math.max(0, sw - Math.round(targetWidth)), Math.round(nextX)));
+            yPos = Math.max(0, Math.min(Math.max(0, sh - Math.round(targetHeight)), Math.round(nextY)));
+            isMinimized = false;
+        }
+        dragTarget.x = xPos;
+        dragTarget.y = yPos;
+    }
+
     function expandFromEdgeDock() {
         dockedEdge = "";
         isMinimized = false;
@@ -525,7 +556,7 @@ PanelWindow {
         repeat: false
         // Use HoverHandlers so hovering the floating controls pill does not trigger auto-minimize.
         running: ConfigService.pref("pinAutoMinimize", false) && pinWindow.imageLoaded && !pinWindow.isMinimized && !windowHover.hovered && !controlsHover.hovered && !pinWindow.dndArmed && !pinWindow.isExternalDragging
-        onTriggered: pinWindow.isMinimized = true
+        onTriggered: pinWindow.setMinimized(true)
     }
 
     Item {
@@ -578,7 +609,7 @@ PanelWindow {
                 if (pinWindow.isEdgeDocked)
                     pinWindow.expandFromEdgeDock();
                 else
-                    pinWindow.isMinimized = false;
+                    pinWindow.setMinimized(false);
             }
         }
 
@@ -599,7 +630,7 @@ PanelWindow {
                 }
             } else if (mouse.button === Qt.RightButton) {
                 holdDndTimer.stop();
-                pinWindow.isMinimized = !pinWindow.isMinimized;
+                pinWindow.setMinimized(!pinWindow.isMinimized);
             } else if (mouse.button === Qt.MiddleButton) {
                 holdDndTimer.stop();
                 pinWindow.closeAnimated();
