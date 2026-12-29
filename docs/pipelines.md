@@ -106,9 +106,22 @@ flowchart LR
 |---|---|---|
 | Go `export.save` (1080p) | **Done** (`8a8e7f0`) | `9.08 → 6.31 ms` (NVMe `btrfs`). |
 | Raw cropped `.bmp` handoff | **Done** (`831a665`) | Removed `frameCacheCanvas` and `includeFrame` plumbing; `copy`, `save`, `OCR`, `QR` all export raw cropped images. |
+| `export.save` skip PNG round-trip (`jpg`/`pdf`/`webp`) | **Done** (unreleased) | Direct `image.Image → jpeg.Encode` for `jpg`/`pdf` (also drops `magick` on `jpg`) and direct `srcPath` (`.bmp`) → `magick` for frameless `webp`. Measured at 4K `3840×2160` (`n=5`, `p50`, see table below): `flat-ui-4k` `JPG` `643.7 → 233.3 ms` (**`2.76×`**), `PDF` `465.7 → 265.7 ms` (**`1.75×`**), `WebP` `1,401.0 → 954.5 ms` (**`1.47×`**); `complex-4k` `JPG` `1,698.7 → 478.0 ms` (**`3.55×`**), `PDF` `1,836.9 → 492.8 ms` (**`3.73×`**), `WebP` `3,187.1 → 2,066.6 ms` (**`1.54×`**). Trade-off: Go `jpeg.Encode` produces slightly larger flat-UI JPEGs (`234 → 318 KB`) vs `magick` (complex: `3,100 → 3,042 KB`). |
+| `computeRoundedRectShadow` downsample (`frame.go`) | **Done** (unreleased) | Downsamples blur mask `2×` when `fullSigma >= 4`, `4×` when `fullSigma >= 8` with bilinear `shadowBuffer.at(x, y)`. Measured at 4K `3840×2160` (`pad=160, r=40, n=5`, `p50`): `shadow=20` (`2×`) `108.8 → 23.6 ms` (**`4.6×`**), `shadow=35` (`4×`) `134.8 → 9.1 ms` (**`14.9×`**), `shadow=60` (`4×`) `188.5 → 9.2 ms` (**`20.6×`**), `shadow=100` (`4×`) `188.2 → 7.7 ms` (**`24.4×`**). Max alpha diff `< 0.59/255` (`0` pixels `> 1/255` out of `2,579,200` sampled per strength). |
 | `tools.ocr` / `tools.qr` direct file path (skip BMP→PNG) | **Done** (`9751514`) | `prepareToolImagePath()` passes existing `srcPath` (including `.bmp`) straight to `tesseract` / `zbarimg` (and `magick` dark-mode QR retry), deleting managed temp exports after exit. `tesseract 5.5.5`: `800×240` `−26.9 ms`, `1280×720` `−51.2 ms`, `1920×1080` `−98.4 ms`, `3840×2160` complex `BMP file` `1,987.7 ms` vs `PNG file` `2,804.9 ms` + Go transcode (`stdin` rejected). `zbarimg 0.23.95` (`BMP` vs `PNG + PIL L1`): `400×400` `−2.1 ms`, `800×800` `−6.8 ms`, `1920×1080` `−20.8 ms`, `3840×2160` `−74.8 ms` (larger vs Go transcode). |
 | Cold `exportCanvas.loadImage` (4K) | **Open** | `~136–165 ms` on first export/float per image (warm: `0 ms`). |
 | `exportCanvas.save(".bmp")` (4K) | **Open** | `~85–109 ms` to write ~31.5 MB uncompressed BMP to `/tmp`. |
+
+### Measured Comparison (4K `3840×2160`, `n=5`, `p50`, `pad=160 r=40 shadow=35 angle=45`)
+
+| Variant | `flat-ui-4k` (old → new) | Speedup | `complex-4k` (old → new) | Speedup |
+|---|---:|---:|---:|---:|
+| `JPG` frameless (`q=92`) | `643.7 → 233.3 ms` (`234 → 318 KB`) | **2.76×** | `1,698.7 → 478.0 ms` (`3,100 → 3,042 KB`) | **3.55×** |
+| `JPG` framed (`q=92`) | `990.7 → 836.7 ms` (`286 → 365 KB`) | **1.18×** | `2,170.4 → 1,144.4 ms` (`3,174 → 3,088 KB`) | **1.90×** |
+| `PDF` frameless (`q=92`) | `465.7 → 265.7 ms` (`318 → 318 KB`) | **1.75×** | `1,836.9 → 492.8 ms` (`3,043 → 3,043 KB`) | **3.73×** |
+| `WebP` frameless (`q=85`) | `1,401.0 → 954.5 ms` (`36 → 36 KB`) | **1.47×** | `3,187.1 → 2,066.6 ms` (`2,111 → 2,111 KB`) | **1.54×** |
+
+Baseline intermediates (`p50`): `flat-ui-4k` `bmp.Decode 41.4 ms`, `encodePNGFast 145.1 ms` (`0.15 MB`), `applyFrame 117.3 ms`, `framedPNG 281.6 ms` (`0.23 MB`); `complex-4k` `bmp.Decode 27.0 ms`, `encodePNGFast 935.6 ms` (`12.83 MB`), `applyFrame 101.5 ms`, `framedPNG 1,114.0 ms` (`13.11 MB`).
 
 ---
 

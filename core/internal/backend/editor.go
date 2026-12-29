@@ -334,3 +334,16 @@ func probeImageSizeBytes(data []byte) (int, int) {
 	}
 	return cfg.Width, cfg.Height
 }
+
+func probeImageSize(path string) (int, int) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, 0
+	}
+	defer f.Close()
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return 0, 0
+	}
+	return cfg.Width, cfg.Height
+}

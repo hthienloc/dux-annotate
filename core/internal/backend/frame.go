@@ -177,26 +177,68 @@ func parallelRows(h int, fn func(yStart, yEnd int)) {
 }
 
 type shadowBuffer struct {
-	data    []float32
-	x0, y0  int
-	w, h    int
-	opacity float64
+	data     []float32
+	x0, y0   int
+	w, h     int
+	scale    int
+	invScale float64
+	opacity  float64
 }
 
 func (s *shadowBuffer) at(x, y int) float32 {
 	if s == nil {
 		return 0
 	}
-	lx := x - s.x0
-	ly := y - s.y0
-	if lx < 0 || lx >= s.w || ly < 0 || ly >= s.h {
+	if s.scale <= 1 {
+		lx := x - s.x0
+		ly := y - s.y0
+		if lx < 0 || lx >= s.w || ly < 0 || ly >= s.h {
+			return 0
+		}
+		return s.data[ly*s.w+lx]
+	}
+	if x < s.x0 || y < s.y0 {
 		return 0
 	}
-	return s.data[ly*s.w+lx]
+	fx := (float64(x)+0.5-float64(s.x0))*s.invScale - 0.5
+	fy := (float64(y)+0.5-float64(s.y0))*s.invScale - 0.5
+	if fx < -1 || fy < -1 || fx >= float64(s.w) || fy >= float64(s.h) {
+		return 0
+	}
+	ix0 := int(math.Floor(fx))
+	iy0 := int(math.Floor(fy))
+	tx := float32(fx - float64(ix0))
+	ty := float32(fy - float64(iy0))
+	ix1 := ix0 + 1
+	iy1 := iy0 + 1
+
+	var v00, v10, v01, v11 float32
+	if iy0 >= 0 && iy0 < s.h {
+		row := iy0 * s.w
+		if ix0 >= 0 && ix0 < s.w {
+			v00 = s.data[row+ix0]
+		}
+		if ix1 >= 0 && ix1 < s.w {
+			v10 = s.data[row+ix1]
+		}
+	}
+	if iy1 >= 0 && iy1 < s.h {
+		row := iy1 * s.w
+		if ix0 >= 0 && ix0 < s.w {
+			v01 = s.data[row+ix0]
+		}
+		if ix1 >= 0 && ix1 < s.w {
+			v11 = s.data[row+ix1]
+		}
+	}
+	top := v00 + (v10-v00)*tx
+	bot := v01 + (v11-v01)*tx
+	return top + (bot-top)*ty
 }
 
-// computeRoundedRectShadow computes the exact separable Gaussian-blurred alpha
+// computeRoundedRectShadow computes the separable Gaussian-blurred alpha
 // mask of a rounded rectangle shadow matching EditorCanvas.drawFrameShadow.
+// Large sigmas are computed at 1/2 or 1/4 resolution and bilinearly sampled.
 func computeRoundedRectShadow(totalW, totalH int, pad int, cropW, cropH int, r, strength float64) *shadowBuffer {
 	if strength <= 0 {
 		return nil
@@ -208,7 +250,16 @@ func computeRoundedRectShadow(totalW, totalH int, pad int, cropW, cropH int, r, 
 	blur := (strength / 100.0) * maxBlur
 	offsetY := (strength / 100.0) * maxOffset
 
-	sigma := blur / 2.0
+	fullSigma := blur / 2.0
+	scale := 1
+	if fullSigma >= 8 {
+		scale = 4
+	} else if fullSigma >= 4 {
+		scale = 2
+	}
+	scaleF := float64(scale)
+	invScale := 1.0 / scaleF
+	sigma := fullSigma * invScale
 	kernel := gaussianKernel1D(sigma)
 	k := len(kernel) / 2
 
@@ -218,23 +269,25 @@ func computeRoundedRectShadow(totalW, totalH int, pad int, cropW, cropH int, r, 
 	hy := float64(cropH) / 2.0
 
 	// Only allocate and evaluate pixels where the shifted rounded rectangle or its Gaussian support is non-zero.
-	bx0 := max(0, int(math.Floor(cx-hx))-k-1)
-	bx1 := min(totalW, int(math.Ceil(cx+hx))+k+1)
-	by0 := max(0, int(math.Floor(cy-hy))-k-1)
-	by1 := min(totalH, int(math.Ceil(cy+hy))+k+1)
-	bw := bx1 - bx0
-	bh := by1 - by0
-	if bw <= 0 || bh <= 0 {
+	support := (k + 1) * scale
+	bx0 := max(0, int(math.Floor(cx-hx))-support)
+	bx1 := min(totalW, int(math.Ceil(cx+hx))+support)
+	by0 := max(0, int(math.Floor(cy-hy))-support)
+	by1 := min(totalH, int(math.Ceil(cy+hy))+support)
+	if bx1 <= bx0 || by1 <= by0 {
 		return nil
 	}
+	bw := (bx1 - bx0 + scale - 1) / scale
+	bh := (by1 - by0 + scale - 1) / scale
 
 	mask := make([]float32, bw*bh)
 	parallelRows(bh, func(ly0, ly1 int) {
 		for ly := ly0; ly < ly1; ly++ {
-			py := float64(by0+ly) + 0.5
+			py := float64(by0) + (float64(ly)+0.5)*scaleF
 			row := ly * bw
 			for lx := 0; lx < bw; lx++ {
-				cov := roundedRectCoverage(float64(bx0+lx)+0.5, py, cx, cy, hx, hy, r)
+				px := float64(bx0) + (float64(lx)+0.5)*scaleF
+				cov := roundedRectCoverage(px, py, cx, cy, hx, hy, r)
 				if cov > 0 {
 					mask[row+lx] = float32(cov)
 				}
@@ -243,16 +296,16 @@ func computeRoundedRectShadow(totalW, totalH int, pad int, cropW, cropH int, r, 
 	})
 
 	if k == 0 {
-		return &shadowBuffer{data: mask, x0: bx0, y0: by0, w: bw, h: bh, opacity: opacity}
+		return &shadowBuffer{data: mask, x0: bx0, y0: by0, w: bw, h: bh, scale: scale, invScale: invScale, opacity: opacity}
 	}
 
 	// Exact flat-region bounds: inside [midL, midR) the rounded-rect mask is constant across X
 	// over the full ±k horizontal kernel; inside [midT, midB) it is constant across Y over ±k.
 	// This yields bit-exact results identical to running the full separable convolution.
-	midL := int(math.Ceil((cx-hx+r)-float64(bx0))) + k + 1
-	midR := int(math.Floor((cx+hx-r)-float64(bx0))) - k - 1
-	midT := int(math.Ceil((cy-hy+r)-float64(by0))) + k + 1
-	midB := int(math.Floor((cy+hy-r)-float64(by0))) - k - 1
+	midL := int(math.Ceil((cx-hx+r-float64(bx0))*invScale)) + k + 1
+	midR := int(math.Floor((cx+hx-r-float64(bx0))*invScale)) - k - 1
+	midT := int(math.Ceil((cy-hy+r-float64(by0))*invScale)) + k + 1
+	midB := int(math.Floor((cy+hy-r-float64(by0))*invScale)) - k - 1
 	hasFlatX := midL < midR && midL >= k && midR <= bw-k
 	hasFlatY := midT < midB && midT >= k && midB <= bh-k
 
@@ -328,7 +381,7 @@ func computeRoundedRectShadow(totalW, totalH int, pad int, cropW, cropH int, r, 
 			}
 		}
 	})
-	return &shadowBuffer{data: mask, x0: bx0, y0: by0, w: bw, h: bh, opacity: opacity}
+	return &shadowBuffer{data: mask, x0: bx0, y0: by0, w: bw, h: bh, scale: scale, invScale: invScale, opacity: opacity}
 }
 
 // applyFrame composites background fill, separable Gaussian-blurred drop shadow,

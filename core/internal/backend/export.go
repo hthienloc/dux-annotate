@@ -92,19 +92,29 @@ func decodeRawImagePayload(params map[string]any) ([]byte, error) {
 	return raw, nil
 }
 
-func transcodePNGWithFrame(raw []byte, frameOpts *frameOptions) ([]byte, bool, error) {
-	if frameOpts == nil {
-		return maybeTranscodeBMPToPNG(raw)
-	}
-	var img image.Image
-	var err error
+func decodeImageBytes(raw []byte) (image.Image, error) {
+	var (
+		img image.Image
+		err error
+	)
 	if isBMP(raw) {
 		img, err = bmp.Decode(bytes.NewReader(raw))
 	} else {
 		img, _, err = image.Decode(bytes.NewReader(raw))
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("failed to decode image payload: %w", err)
+		return nil, fmt.Errorf("failed to decode image payload: %w", err)
+	}
+	return img, nil
+}
+
+func transcodePNGWithFrame(raw []byte, frameOpts *frameOptions) ([]byte, bool, error) {
+	if frameOpts == nil {
+		return maybeTranscodeBMPToPNG(raw)
+	}
+	img, err := decodeImageBytes(raw)
+	if err != nil {
+		return nil, false, err
 	}
 	framed := applyFrame(img, frameOpts)
 	encoded, err := encodePNGFast(framed)
@@ -201,12 +211,6 @@ func (b *Backend) handleExportCopyText(ctx context.Context, w *ipc.ConnWriter, r
 }
 
 func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	rawBytes, freshPNG, err := decodeImagePayloadWithFrame(req.Params)
-	if err != nil {
-		w.RespondError(req.ID, err.Error())
-		return
-	}
-
 	cfg := b.config.get()
 	rawFormat, _ := req.Params["format"].(string)
 	if rawFormat == "" {
@@ -217,13 +221,11 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 		w.RespondError(req.ID, fmt.Sprintf("unsupported format: %s", format))
 		return
 	}
-	// Freshly transcoded PNGs from BMP already contain no ancillary metadata chunks.
-	if cfg.StripExif && !freshPNG && format == "png" {
-		if stripped, err := stripImageMetadata(rawBytes); err == nil {
-			rawBytes = stripped
-		} else {
-			log.Warnf("stripImageMetadata failed: %v", err)
-		}
+
+	frameOpts, err := parseFrameOptions(req.Params["frame"])
+	if err != nil {
+		w.RespondError(req.ID, err.Error())
+		return
 	}
 
 	outPath, _ := req.Params["outputPath"].(string)
@@ -234,7 +236,6 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 		}
 		outPath = filepath.Join(dir, expandFilenameTemplate(cfg.FilenameTemplate, time.Now())+"."+format)
 	}
-
 	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 		w.RespondError(req.ID, err.Error())
 		return
@@ -244,12 +245,85 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 	if format == "webp" {
 		quality = cfg.WebpQuality
 	}
-	if err := writeFormattedImage(ctx, rawBytes, outPath, format, quality, cfg.StripExif); err != nil {
-		w.RespondError(req.ID, err.Error())
-		return
+	if quality < minImageQuality || quality > maxImageQuality {
+		quality = defaultJPEGQuality
 	}
 
-	width, height := probeImageSizeBytes(rawBytes)
+	var width, height int
+	switch format {
+	case "jpg", "pdf":
+		// Encode directly from image.Image to skip PNG encode + decode/magick round-trip.
+		raw, err := decodeRawImagePayload(req.Params)
+		if err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+		img, err := decodeImageBytes(raw)
+		if err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+		if frameOpts != nil {
+			img = applyFrame(img, frameOpts)
+		}
+		bounds := img.Bounds()
+		width, height = bounds.Dx(), bounds.Dy()
+		if format == "jpg" {
+			err = writeJPEGImage(img, outPath, quality)
+		} else {
+			err = writeSinglePagePDFImage(img, outPath, quality)
+		}
+		if err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+	case "webp":
+		if frameOpts == nil {
+			// Pass BMP/image directly to magick to skip Go decode and PNG encode.
+			imgPath, cleanup, err := prepareToolImagePath(req.Params)
+			if err != nil {
+				w.RespondError(req.ID, err.Error())
+				return
+			}
+			defer cleanup()
+			if err := runMagickConvertFile(ctx, imgPath, outPath, format, quality, cfg.StripExif); err != nil {
+				w.RespondError(req.ID, err.Error())
+				return
+			}
+			width, height = probeImageSize(outPath)
+		} else {
+			rawBytes, _, err := decodeImagePayloadWithFrame(req.Params)
+			if err != nil {
+				w.RespondError(req.ID, err.Error())
+				return
+			}
+			if err := runMagickConvert(ctx, rawBytes, outPath, format, quality, cfg.StripExif); err != nil {
+				w.RespondError(req.ID, err.Error())
+				return
+			}
+			width, height = probeImageSizeBytes(rawBytes)
+		}
+	default: // "png"
+		rawBytes, freshPNG, err := decodeImagePayloadWithFrame(req.Params)
+		if err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+		// Freshly transcoded PNGs from BMP already contain no ancillary metadata chunks.
+		if cfg.StripExif && !freshPNG {
+			if stripped, err := stripImageMetadata(rawBytes); err == nil {
+				rawBytes = stripped
+			} else {
+				log.Warnf("stripImageMetadata failed: %v", err)
+			}
+		}
+		if err := atomicfile.WriteFile(outPath, rawBytes, 0o644); err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+		width, height = probeImageSizeBytes(rawBytes)
+	}
+
 	if items, err := b.history.add(HistoryItem{
 		Kind:   "image",
 		Path:   outPath,
@@ -277,6 +351,14 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 	})
 }
 
+func writeJPEGImage(img image.Image, outPath string, quality int) error {
+	var jpgBuf bytes.Buffer
+	if err := jpeg.Encode(&jpgBuf, img, &jpeg.Options{Quality: quality}); err != nil {
+		return err
+	}
+	return atomicfile.WriteFile(outPath, jpgBuf.Bytes(), 0o644)
+}
+
 func writeFormattedImage(ctx context.Context, pngBytes []byte, outPath, format string, quality int, stripExif bool) error {
 	if quality < minImageQuality || quality > maxImageQuality {
 		quality = defaultJPEGQuality
@@ -292,11 +374,7 @@ func writeFormattedImage(ctx context.Context, pngBytes []byte, outPath, format s
 		if err != nil {
 			return err
 		}
-		var jpgBuf bytes.Buffer
-		if err := jpeg.Encode(&jpgBuf, img, &jpeg.Options{Quality: quality}); err != nil {
-			return err
-		}
-		return atomicfile.WriteFile(outPath, jpgBuf.Bytes(), 0o644)
+		return writeJPEGImage(img, outPath, quality)
 	case "webp":
 		return runMagickConvert(ctx, pngBytes, outPath, format, quality, stripExif)
 	case "pdf":
@@ -313,6 +391,10 @@ func writeSinglePagePDF(pngBytes []byte, outPath string, quality int) error {
 	if err != nil {
 		return err
 	}
+	return writeSinglePagePDFImage(img, outPath, quality)
+}
+
+func writeSinglePagePDFImage(img image.Image, outPath string, quality int) error {
 	var jpgBuf bytes.Buffer
 	if err := jpeg.Encode(&jpgBuf, img, &jpeg.Options{Quality: quality}); err != nil {
 		return err
@@ -364,7 +446,10 @@ func runMagickConvert(ctx context.Context, pngBytes []byte, outPath, format stri
 		return err
 	}
 	defer func() { _ = os.Remove(tmpPNG) }()
+	return runMagickConvertFile(ctx, tmpPNG, outPath, format, quality, stripExif)
+}
 
+func runMagickConvertFile(ctx context.Context, inPath, outPath, format string, quality int, stripExif bool) error {
 	coder := normalizeFormat(format)
 	if coder == "jpg" {
 		coder = "jpeg"
@@ -385,7 +470,7 @@ func runMagickConvert(ctx context.Context, pngBytes []byte, outPath, format stri
 		}
 	}()
 
-	args := []string{tmpPNG}
+	args := []string{inPath}
 	if stripExif {
 		args = append(args, "-strip")
 	}
