@@ -229,11 +229,13 @@ func (b *Backend) handleExportStartPortalTransfer(ctx context.Context, w *ipc.Co
 	b.portal.activePath = sourcePath
 	b.portal.tempPath = tempPNG
 	b.portal.stopCh = stopCh
+	b.wg.Add(1)
 	b.portal.mu.Unlock()
 
 	// Keep the private D-Bus connection open until TransferClosed, stopLocked, or 60s timeout
 	// because xdg-desktop-portal revokes the key when the sender disconnects.
 	go func(c *dbus.Conn, transferKey string, stop <-chan struct{}) {
+		defer b.wg.Done()
 		defer c.RemoveSignal(sigCh)
 		timer := time.NewTimer(portalTransferTTL)
 		defer timer.Stop()

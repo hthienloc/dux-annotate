@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"sync/atomic"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/shellapp"
 	"github.com/hthienloc/dux-annotate/core/internal/backend"
@@ -15,6 +17,8 @@ const (
 	desktopID = backend.DesktopID
 )
 
+var running atomic.Pointer[backend.Backend]
+
 var shellApp = shellapp.New(shellapp.Config{
 	ID:         appID,
 	EnvPrefix:  envPrefix,
@@ -24,10 +28,23 @@ var shellApp = shellapp.New(shellapp.Config{
 	QtRuntime:  qtruntimeembed.Extract,
 	Boot:       bootBackend,
 	ShowMethod: "ui.show",
+	OnUIExit:   closeBackend,
 })
 
 func bootBackend(ctx context.Context) (shellapp.Backend, error) {
-	return backend.Start(ctx, appID, Version)
+	b, err := backend.Start(ctx, appID, Version)
+	if err != nil {
+		return nil, err
+	}
+	running.Store(b)
+	return b, nil
+}
+
+// dux-go exits via os.Exit when the UI process stops, bypassing deferred Close.
+func closeBackend(int, time.Duration, string) {
+	if b := running.Load(); b != nil {
+		b.Close()
+	}
 }
 
 type embeddedShell struct{}

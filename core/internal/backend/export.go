@@ -79,10 +79,14 @@ func decodeRawImagePayload(params map[string]any) ([]byte, error) {
 	} else if b64, _ := params["dataBase64"].(string); b64 != "" {
 		raw, err = base64.StdEncoding.DecodeString(b64)
 	} else if srcPath, _ := params["srcPath"].(string); srcPath != "" {
-		raw, err = os.ReadFile(srcPath)
+		safePath, resolveErr := resolveExistingFile(srcPath)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		raw, err = os.ReadFile(safePath)
 		deleteTemp, _ := params["deleteTemp"].(bool)
-		if isTempExportFile(srcPath, deleteTemp) {
-			_ = os.Remove(srcPath)
+		if isTempExportFile(safePath, deleteTemp) {
+			_ = os.Remove(safePath)
 		}
 	} else {
 		return nil, fmt.Errorf("missing image payload (dataUrl, dataBase64, or srcPath)")

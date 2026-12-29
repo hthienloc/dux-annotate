@@ -71,7 +71,7 @@ func sendImageInput(method, target string, withSource bool) error {
 			return fmt.Errorf("resolve path: %w", err)
 		}
 		info, err := os.Stat(absPath)
-		if err != nil || info.IsDir() {
+		if err != nil || !info.Mode().IsRegular() {
 			return fmt.Errorf("image file not found: %s", absPath)
 		}
 		path, source = absPath, "file"

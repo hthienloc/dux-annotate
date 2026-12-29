@@ -156,7 +156,7 @@ func (b *Backend) openEditorSessionWithSize(path, source string, width, height i
 	}
 	b.editor.set(sess)
 	b.publishEditor(sess)
-	b.bus.Publish("ui", map[string]any{"action": "show"})
+	b.deliverUI(map[string]any{"action": "show"})
 
 	// Skip transient /tmp clipboard and stdin images so history.json never records files that disappear on reboot.
 	if source != "clipboard" && source != "stdin" {

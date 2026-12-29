@@ -41,7 +41,7 @@ qtruntime:
 	cmake --build $(QTRUNTIME_BUILD)
 	@mkdir -p $(QTRUNTIME_EMBED_DIR)
 	@strip --strip-unneeded -o $(QTRUNTIME_EMBED_DIR)/libdux-qt-runtime.so.0 $(QTRUNTIME_LIB)
-	@sha256sum $(QTRUNTIME_EMBED_DIR)/libdux-qt-runtime.so.0 | cut -c1-16 > $(QTRUNTIME_EMBED_DIR)/.duxrev
+	@sha256sum $(QTRUNTIME_EMBED_DIR)/libdux-qt-runtime.so.0 | cut -c1-16 > $(QTRUNTIME_EMBED_DIR)/.dankrev
 
 clean-qtruntime:
 	@rm -rf $(QTRUNTIME_BUILD)
@@ -62,7 +62,7 @@ sync-shell:
 		--exclude=DCommon/Widgets/Apache-2.0.txt \
 		--exclude=DCommon/Widgets/README.md \
 		-chf - . | tar -C $(EMBED_DIR) -xf -
-	@cd $(EMBED_DIR) && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16 > .duxrev
+	@cd $(EMBED_DIR) && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16 > .dankrev
 
 build: sync-shell $(QTRUNTIME_DEP)
 	@mkdir -p $(BUILD_DIR)

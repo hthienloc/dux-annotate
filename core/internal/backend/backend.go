@@ -10,39 +10,47 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/files"
 	"github.com/duxlabs-dev/dux-go/ipc"
+	"github.com/duxlabs-dev/dux-go/paths"
 	"github.com/duxlabs-dev/dux-go/wlclipboard"
 )
 
 // APIVersion is the IPC protocol version advertised by the backend.
 const APIVersion = 1
 
+// Large base64 image payloads travel in one request line; dux-go drops connections past MaxLineSize.
+const maxIPCLineSize = 64 << 20
+
 // Backend hosts the dux-annotate IPC server, state stores, and background watchers.
 type Backend struct {
-	version     string
-	bus         *ipc.EventBus
-	server      *ipc.Server
-	done        chan error
-	cancel      context.CancelFunc
-	wg          sync.WaitGroup
-	editor      editorState
-	portal      portalState
-	cacheDir    string
-	filesMu     sync.RWMutex
-	filesClosed bool
-	files       *files.Service
-	config      *configStore
-	history     *historyStore
-	theme       *themeStore
-	clipMu      sync.Mutex
-	clipOwner   *wlclipboard.Owner
+	version       string
+	bus           *ipc.EventBus
+	server        *ipc.Server
+	done          chan error
+	cancel        context.CancelFunc
+	closeOnce     sync.Once
+	wg            sync.WaitGroup
+	pendingUI     ipc.PendingOpen
+	pendingPinsMu sync.Mutex
+	pendingPins   []map[string]any
+	editor        editorState
+	portal        portalState
+	cacheDir      string
+	filesMu       sync.RWMutex
+	filesClosed   bool
+	files         *files.Service
+	config        *configStore
+	history       *historyStore
+	theme         *themeStore
+	clipMu        sync.Mutex
+	clipOwner     *wlclipboard.Owner
 }
 
 // Start initializes stores, starts the IPC server and theme watcher, and returns a running Backend.
 func Start(ctx context.Context, appID, version string) (*Backend, error) {
 	watchCtx, cancel := context.WithCancel(ctx)
-	cacheBase, err := os.UserCacheDir()
-	if err != nil || cacheBase == "" {
-		cacheBase = os.TempDir()
+	cacheDir, err := paths.New(AppID).CacheDir()
+	if err != nil || cacheDir == "" {
+		cacheDir = filepath.Join(os.TempDir(), AppID)
 	}
 	bus := ipc.NewEventBus()
 	b := &Backend{
@@ -50,7 +58,7 @@ func Start(ctx context.Context, appID, version string) (*Backend, error) {
 		bus:      bus,
 		done:     make(chan error, 1),
 		cancel:   cancel,
-		cacheDir: filepath.Join(cacheBase, AppID),
+		cacheDir: cacheDir,
 		config:   newConfigStore(),
 		history:  newHistoryStore(),
 		theme:    newThemeStore(),
@@ -59,7 +67,8 @@ func Start(ctx context.Context, appID, version string) (*Backend, error) {
 		AppName:                appID,
 		APIVersion:             APIVersion,
 		Capabilities:           []string{"subscribe", "ui", "editor", "export", "tools", "config", "history", "theme", "pin", "files"},
-		DefaultSubscribeTopics: []string{"ui", "editor", "config", "theme"},
+		MaxLineSize:            maxIPCLineSize,
+		DefaultSubscribeTopics: []string{"ui", "editor", "config", "theme", "pin"},
 		Bus:                    b.bus,
 		OnSubscribe:            b.replayState,
 	}, b.routes().ServeIPC)
@@ -84,24 +93,26 @@ func (b *Backend) SocketPath() string { return b.server.SocketPath() }
 // Done returns a channel that receives the IPC server's exit error when serving stops.
 func (b *Backend) Done() <-chan error { return b.done }
 
-// Close stops background watchers and closes the IPC server.
+// Close stops background watchers and closes the IPC server. Safe to call multiple times.
 func (b *Backend) Close() {
-	if b.cancel != nil {
-		b.cancel()
-	}
-	b.portal.mu.Lock()
-	b.portal.closed = true
-	b.portal.stopLocked()
-	b.portal.mu.Unlock()
-	b.clipMu.Lock()
-	if b.clipOwner != nil {
-		b.clipOwner.Close()
-		b.clipOwner = nil
-	}
-	b.clipMu.Unlock()
-	b.server.Close()
-	b.closeFiles()
-	b.wg.Wait()
+	b.closeOnce.Do(func() {
+		if b.cancel != nil {
+			b.cancel()
+		}
+		b.portal.mu.Lock()
+		b.portal.closed = true
+		b.portal.stopLocked()
+		b.portal.mu.Unlock()
+		b.clipMu.Lock()
+		if b.clipOwner != nil {
+			b.clipOwner.Close()
+			b.clipOwner = nil
+		}
+		b.clipMu.Unlock()
+		b.server.Close()
+		b.closeFiles()
+		b.wg.Wait()
+	})
 }
 
 func (b *Backend) setClipboard(offers []wlclipboard.Offer) error {
@@ -122,7 +133,37 @@ func (b *Backend) setClipboard(offers []wlclipboard.Offer) error {
 	return nil
 }
 
+func (b *Backend) deliverUI(payload map[string]any) {
+	b.pendingUI.Deliver(b.bus, payload)
+}
+
+func (b *Backend) deliverPin(payload map[string]any) {
+	b.pendingPinsMu.Lock()
+	defer b.pendingPinsMu.Unlock()
+	if len(b.pendingPins) == 0 && b.bus.HasSubscriber("pin") {
+		b.bus.Publish("pin", payload)
+		return
+	}
+	b.pendingPins = append(b.pendingPins, payload)
+}
+
+func (b *Backend) flushPins() {
+	b.pendingPinsMu.Lock()
+	queued := b.pendingPins
+	b.pendingPins = nil
+	b.pendingPinsMu.Unlock()
+	for _, payload := range queued {
+		b.bus.Publish("pin", payload)
+	}
+}
+
 func (b *Backend) replayState(topics []string, _ *ipc.Subscriber) {
+	if slices.Contains(topics, "ui") {
+		b.pendingUI.Flush(b.bus)
+	}
+	if slices.Contains(topics, "pin") {
+		b.flushPins()
+	}
 	if slices.Contains(topics, "editor") {
 		b.publishEditor(b.editor.get())
 	}
@@ -192,17 +233,17 @@ func (b *Backend) handleVersion(_ context.Context, w *ipc.ConnWriter, req ipc.Re
 }
 
 func (b *Backend) handleShow(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	b.bus.Publish("ui", map[string]any{"action": "show"})
+	b.deliverUI(map[string]any{"action": "show"})
 	w.Respond(req.ID, map[string]any{"ok": true})
 }
 
 func (b *Backend) handleHide(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	b.bus.Publish("ui", map[string]any{"action": "hide"})
+	b.deliverUI(map[string]any{"action": "hide"})
 	w.Respond(req.ID, map[string]any{"ok": true})
 }
 
 func (b *Backend) handleToggle(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	b.bus.Publish("ui", map[string]any{"action": "toggle"})
+	b.deliverUI(map[string]any{"action": "toggle"})
 	w.Respond(req.ID, map[string]any{"ok": true})
 }
 
@@ -252,7 +293,7 @@ func (b *Backend) handlePinOpen(_ context.Context, w *ipc.ConnWriter, req ipc.Re
 		}
 		payload["frame"] = frame
 	}
-	b.bus.Publish("pin", payload)
+	b.deliverPin(payload)
 	w.Respond(req.ID, map[string]any{"ok": true, "path": absPath})
 }
 
@@ -267,7 +308,7 @@ func (b *Backend) handlePinOpenClipboard(ctx context.Context, w *ipc.ConnWriter,
 		w.RespondError(req.ID, "write clipboard image: "+err.Error())
 		return
 	}
-	b.bus.Publish("pin", map[string]any{"action": "open", "path": tmpPath})
+	b.deliverPin(map[string]any{"action": "open", "path": tmpPath})
 	w.Respond(req.ID, map[string]any{"ok": true, "path": tmpPath})
 }
 
@@ -296,5 +337,5 @@ func (b *Backend) handlePinCleanup(_ context.Context, w *ipc.ConnWriter, req ipc
 
 func (b *Backend) handleQuit(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
 	w.Respond(req.ID, map[string]any{"ok": true})
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	go func() { _ = syscall.Kill(os.Getpid(), syscall.SIGTERM) }()
 }
