@@ -1031,43 +1031,50 @@ function getNextStampId(strokes, minId) {
  * @param {boolean} keepSquare - Lock aspect ratio on corners.
  * @param {number} [targetRatio=1] - Aspect ratio when keepSquare is true.
  * @param {object} qt - Qt global for Qt.point creation.
+ * @param {object} [bounds] - Optional { minX, minY, maxX, maxY } to clamp moving edges inside canvas.
  * @returns {{start: object, end: object}} Resized endpoints.
  */
-function resizeRectEndpoints(p0, p1, handle, dx, dy, keepSquare, targetRatio, qt) {
+function resizeRectEndpoints(p0, p1, handle, dx, dy, keepSquare, targetRatio, qt, bounds) {
     let x1 = Math.min(p0.x, p1.x);
     let y1 = Math.min(p0.y, p1.y);
     let x2 = Math.max(p0.x, p1.x);
     let y2 = Math.max(p0.y, p1.y);
     const minSize = 10;
 
+    // Preserve edges that already sit outside bounds so dragging doesn't snap violently.
+    const effMinX = bounds ? Math.min(bounds.minX, x1) : -Infinity;
+    const effMinY = bounds ? Math.min(bounds.minY, y1) : -Infinity;
+    const effMaxX = bounds ? Math.max(bounds.maxX, x2) : Infinity;
+    const effMaxY = bounds ? Math.max(bounds.maxY, y2) : Infinity;
+
     switch (handle) {
     case "tl":
-        x1 = Math.min(x1 + dx, x2 - minSize);
-        y1 = Math.min(y1 + dy, y2 - minSize);
+        x1 = Math.max(effMinX, Math.min(x1 + dx, x2 - minSize));
+        y1 = Math.max(effMinY, Math.min(y1 + dy, y2 - minSize));
         break;
     case "tr":
-        x2 = Math.max(x2 + dx, x1 + minSize);
-        y1 = Math.min(y1 + dy, y2 - minSize);
+        x2 = Math.min(effMaxX, Math.max(x2 + dx, x1 + minSize));
+        y1 = Math.max(effMinY, Math.min(y1 + dy, y2 - minSize));
         break;
     case "bl":
-        x1 = Math.min(x1 + dx, x2 - minSize);
-        y2 = Math.max(y2 + dy, y1 + minSize);
+        x1 = Math.max(effMinX, Math.min(x1 + dx, x2 - minSize));
+        y2 = Math.min(effMaxY, Math.max(y2 + dy, y1 + minSize));
         break;
     case "br":
-        x2 = Math.max(x2 + dx, x1 + minSize);
-        y2 = Math.max(y2 + dy, y1 + minSize);
+        x2 = Math.min(effMaxX, Math.max(x2 + dx, x1 + minSize));
+        y2 = Math.min(effMaxY, Math.max(y2 + dy, y1 + minSize));
         break;
     case "tc":
-        y1 = Math.min(y1 + dy, y2 - minSize);
+        y1 = Math.max(effMinY, Math.min(y1 + dy, y2 - minSize));
         break;
     case "bc":
-        y2 = Math.max(y2 + dy, y1 + minSize);
+        y2 = Math.min(effMaxY, Math.max(y2 + dy, y1 + minSize));
         break;
     case "lc":
-        x1 = Math.min(x1 + dx, x2 - minSize);
+        x1 = Math.max(effMinX, Math.min(x1 + dx, x2 - minSize));
         break;
     case "rc":
-        x2 = Math.max(x2 + dx, x1 + minSize);
+        x2 = Math.min(effMaxX, Math.max(x2 + dx, x1 + minSize));
         break;
     }
 
@@ -1075,19 +1082,21 @@ function resizeRectEndpoints(p0, p1, handle, dx, dy, keepSquare, targetRatio, qt
         const ratio = (targetRatio && targetRatio > 0) ? targetRatio : 1.0;
         const currentW = x2 - x1;
         const currentH = y2 - y1;
-        if (currentW / Math.max(1, currentH) > ratio) {
-            const newH = currentW / ratio;
-            if (handle === "tl" || handle === "tr")
-                y1 = y2 - newH;
-            else
-                y2 = y1 + newH;
-        } else {
-            const newW = currentH * ratio;
-            if (handle === "tl" || handle === "bl")
-                x1 = x2 - newW;
-            else
-                x2 = x1 + newW;
-        }
+        const targetW = (currentW / Math.max(1, currentH) > ratio) ? currentW : currentH * ratio;
+        const maxW = (handle === "tl" || handle === "bl") ? (x2 - effMinX) : (effMaxX - x1);
+        const maxH = (handle === "tl" || handle === "tr") ? (y2 - effMinY) : (effMaxY - y1);
+        const finalW = bounds
+            ? Math.max(Math.min(minSize, maxW), Math.min(targetW, maxW, maxH * ratio))
+            : targetW;
+        const finalH = finalW / ratio;
+        if (handle === "tl" || handle === "bl")
+            x1 = x2 - finalW;
+        else
+            x2 = x1 + finalW;
+        if (handle === "tl" || handle === "tr")
+            y1 = y2 - finalH;
+        else
+            y2 = y1 + finalH;
     }
 
     return {

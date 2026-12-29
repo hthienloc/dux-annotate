@@ -124,13 +124,50 @@ MouseArea {
         isAltGpuMove = false;
     }
 
+    function strokeCanvasPad(stroke) {
+        if (!stroke)
+            return 0;
+        const t = stroke.tool;
+        if (t === "stamp" || t === "text" || t === "pixelate" || t === "redact" || t === "spotlight" || t === "image")
+            return 0;
+        return Helpers.getStrokeVisualWidth(stroke) * 0.5;
+    }
+
+    function strokeCanvasBounds(stroke) {
+        if (!editorCanvas)
+            return null;
+        const pad = strokeCanvasPad(stroke);
+        const padX = Math.min(pad, editorCanvas.cropW * 0.5);
+        const padY = Math.min(pad, editorCanvas.cropH * 0.5);
+        const x0 = editorCanvas.viewCropX;
+        const y0 = editorCanvas.viewCropY;
+        return {
+            minX: x0 + padX,
+            minY: y0 + padY,
+            maxX: x0 + editorCanvas.cropW - padX,
+            maxY: y0 + editorCanvas.cropH - padY
+        };
+    }
+
+    function clampPointToBounds(pt, origPt, bounds) {
+        if (!bounds)
+            return pt;
+        const loX = Math.min(bounds.minX, origPt.x);
+        const hiX = Math.max(bounds.maxX, origPt.x);
+        const loY = Math.min(bounds.minY, origPt.y);
+        const hiY = Math.max(bounds.maxY, origPt.y);
+        return Qt.point(
+            Math.max(loX, Math.min(hiX, pt.x)),
+            Math.max(loY, Math.min(hiY, pt.y))
+        );
+    }
+
     function clampMoveDelta(stroke, origPoints, dx, dy) {
         if (!stroke || !origPoints || origPoints.length === 0 || !editorCanvas)
             return { dx: dx, dy: dy };
         const tmp = Object.assign({}, stroke, { points: origPoints });
         const b = Helpers.getStrokeBBox(tmp, window ? window.measureTextBounds : null);
-        const visualW = Helpers.getStrokeVisualWidth(stroke);
-        const pad = (stroke.tool === "stamp" || stroke.tool === "text") ? 0 : visualW * 0.5;
+        const pad = strokeCanvasPad(stroke);
         const minX = editorCanvas.viewCropX;
         const minY = editorCanvas.viewCropY;
         const maxX = minX + editorCanvas.cropW;
@@ -229,8 +266,8 @@ MouseArea {
         window.calloutDestDragging = pt.x >= dstBounds.x1 && pt.x <= dstBounds.x2 && pt.y >= dstBounds.y1 && pt.y <= dstBounds.y2;
     }
 
-    function resizeRectEndpoints(p0, p1, handle, dx, dy, keepSquare, targetRatio) {
-        return Helpers.resizeRectEndpoints(p0, p1, handle, dx, dy, keepSquare, targetRatio, Qt);
+    function resizeRectEndpoints(p0, p1, handle, dx, dy, keepSquare, targetRatio, bounds) {
+        return Helpers.resizeRectEndpoints(p0, p1, handle, dx, dy, keepSquare, targetRatio, Qt, bounds);
     }
 
     function snapPointToAngle(point, fixed) {
@@ -373,8 +410,10 @@ MouseArea {
             return;
         }
 
+        const bounds = strokeCanvasBounds(window.selectedStroke);
+
         if (tool === "rect" || tool === "ellipse" || tool === "redact" || tool === "pixelate" || tool === "spotlight" || tool === "image") {
-            const resized = resizeRectEndpoints(orig[0], orig[orig.length - 1], window.activeHandle, dx, dy, shiftHeld, getSelectedImageAspectRatio());
+            const resized = resizeRectEndpoints(orig[0], orig[orig.length - 1], window.activeHandle, dx, dy, shiftHeld, getSelectedImageAspectRatio(), bounds);
             const newPoints = [...window.selectedStroke.points];
             newPoints[0] = resized.start;
             newPoints[newPoints.length - 1] = resized.end;
@@ -394,14 +433,14 @@ MouseArea {
                 let newPt = Qt.point(orig[targetIdx].x + dx, orig[targetIdx].y + dy);
                 if (shiftHeld)
                     newPt = snapPointToAngle(newPt, orig[fixedIdx]);
-                newPoints[targetIdx] = newPt;
+                newPoints[targetIdx] = clampPointToBounds(newPt, orig[targetIdx], bounds);
             }
             window.selectedStroke.points = newPoints;
             return;
         }
 
         if (tool === "callout" && window.activeHandle && window.activeHandle.indexOf("src_") === 0 && orig.length === 4) {
-            const resized = resizeRectEndpoints(orig[0], orig[1], window.activeHandle.slice(4), dx, dy, shiftHeld);
+            const resized = resizeRectEndpoints(orig[0], orig[1], window.activeHandle.slice(4), dx, dy, shiftHeld, undefined, bounds);
             const newPoints = [...window.selectedStroke.points];
             newPoints[0] = resized.start;
             newPoints[1] = resized.end;
@@ -418,16 +457,17 @@ MouseArea {
                 let newPt = Qt.point(orig[0].x + dx, orig[0].y + dy);
                 if (shiftHeld)
                     newPt = snapPointToAngle(newPt, orig[1]);
-                newPoints[0] = newPt;
+                newPoints[0] = clampPointToBounds(newPt, orig[0], bounds);
             } else if (window.activeHandle === "stamp") {
                 const idx = hasLeader ? 1 : 0;
                 let newPt = Qt.point(orig[idx].x + dx, orig[idx].y + dy);
                 if (idx === 1 && shiftHeld)
                     newPt = snapPointToAngle(newPt, orig[0]);
-                newPoints[idx] = newPt;
+                newPoints[idx] = clampPointToBounds(newPt, orig[idx], bounds);
             } else if (window.activeHandle === "stampBody") {
+                const clamped = clampMoveDelta(window.selectedStroke, orig, dx, dy);
                 for (let i = 0; i < orig.length; i++) {
-                    newPoints[i] = Qt.point(orig[i].x + dx, orig[i].y + dy);
+                    newPoints[i] = Qt.point(orig[i].x + clamped.dx, orig[i].y + clamped.dy);
                 }
             }
             window.selectedStroke.points = newPoints;
