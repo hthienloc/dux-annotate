@@ -715,11 +715,21 @@ Item {
         stroke.format = stampCounterFormat;
     }
 
+    property var _pastePreviewCache: null
+
     function getPastePreviewStroke() {
-        if (!copiedStroke)
+        if (!copiedStroke) {
+            _pastePreviewCache = null;
             return null;
+        }
 
         const absPt = getCursorAbsolutePoint();
+        const colorStr = currentColor.toString();
+        const stampKey = copiedStroke.tool === "stamp" ? (stampCounterFormat + ":" + getStampCount()) : "";
+        const c = _pastePreviewCache;
+        if (c && c.src === copiedStroke && c.x === absPt.x && c.y === absPt.y && c.color === colorStr && c.stampKey === stampKey)
+            return c.stroke;
+
         const bbox = Helpers.getStrokeBBox(copiedStroke, measureTextBounds);
         const centerX = (bbox.minX + bbox.maxX) / 2;
         const centerY = (bbox.minY + bbox.maxY) / 2;
@@ -728,8 +738,9 @@ Item {
         const dy = absPt.y - (isFinite(centerY) ? centerY : 0);
         const newPoints = (copiedStroke.points || []).map(p => Qt.point(p.x + dx, p.y + dy));
 
-        const pasted = Helpers.cloneStroke(copiedStroke, currentColor.toString(), newPoints);
+        const pasted = Helpers.cloneStroke(copiedStroke, colorStr, newPoints);
         prepareStampCopyForPaste(pasted);
+        _pastePreviewCache = { src: copiedStroke, x: absPt.x, y: absPt.y, color: colorStr, stampKey: stampKey, stroke: pasted };
         return pasted;
     }
 
@@ -750,6 +761,7 @@ Item {
         if (!pastePreviewActive)
             return false;
         pastePreviewActive = false;
+        _pastePreviewCache = null;
         requestAnnotationPaintAll();
         return true;
     }
@@ -759,6 +771,7 @@ Item {
         if (!pasted)
             return;
 
+        _pastePreviewCache = null;
         pushUndoSnapshot();
         strokes = strokes.concat([pasted]);
         pastePreviewActive = false;
