@@ -52,6 +52,7 @@ Singleton {
         "watermarkPosition": "bottom_right",
         "watermarkScale": 4,
         "exportToast": true,
+        "showRecentHistory": true,
         "autoCopyOcr": false,
         "closeBehavior": "hide",
         "pinInitialWidth": 400,

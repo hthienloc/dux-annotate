@@ -749,89 +749,420 @@ FloatingWindow {
 
         // Workspace
         Item {
+            id: workspace
             anchors.top: header.bottom
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
 
-            // Empty state
-            DCard {
+            // Empty state (two tonal surfaces with image-first recent gallery, zero divider lines)
+            Item {
+                id: emptyState
+                anchors.fill: parent
                 visible: !CaptureService.hasImage
-                anchors.centerIn: parent
-                width: 460
-                implicitHeight: emptyCol.implicitHeight + Style.spacingXL * 2
-                radius: Style.cornerRadiusXL
-                color: Style.surfaceContainer
-                border.width: Style.layerOutlineWidth
-                border.color: Style.outlineMedium
 
-                Column {
-                    id: emptyCol
-                    anchors.centerIn: parent
-                    width: parent.width - Style.spacingXL * 2
-                    spacing: Style.spacingL
+                readonly property var recentItems: {
+                    if (!ConfigService.pref("showRecentHistory", true))
+                        return [];
+                    const list = HistoryService.items || [];
+                    const out = [];
+                    for (let i = 0; i < list.length && out.length < 6; i++) {
+                        const it = list[i];
+                        if (it && it.path && !/\.pdf$/i.test(it.path))
+                            out.push(it);
+                    }
+                    return out;
+                }
+                readonly property bool hasRecent: recentItems.length > 0
+                readonly property bool isWide: hasRecent && workspace.width >= 900
+                readonly property int galleryCols: isWide ? 3 : (workspace.width >= 560 ? 3 : 2)
+                readonly property var imageFilePattern: /\.(png|jpe?g|webp|bmp|gif|tiff?)$/i
+
+                function formatHoverLabel(item) {
+                    const name = (item && item.path ? item.path : "").split("/").pop();
+                    if (item && item.width > 0 && item.height > 0)
+                        return item.width + "×" + item.height + " · " + name;
+                    return name;
+                }
+
+                function pinPath(path) {
+                    Backend.call("pin.open", { "path": path }, res => {
+                        if (res && res.error)
+                            window.showToast(res.error, "error");
+                        else
+                            window.showToast(I18n.tr("Pinned image"), "push_pin");
+                    });
+                }
+
+                function firstDroppedImage(drop) {
+                    if (!drop || !drop.urls)
+                        return "";
+                    for (let i = 0; i < drop.urls.length; i++) {
+                        const p = FilesService.fromFileUri(drop.urls[i].toString());
+                        if (p && imageFilePattern.test(p))
+                            return p;
+                    }
+                    return "";
+                }
+
+                DFlickable {
+                    id: emptyScroll
+                    anchors.fill: parent
+                    clip: true
+                    contentWidth: width
+                    contentHeight: Math.max(height, emptyLayout.implicitHeight + Style.spacingXL * 2)
 
                     Item {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 76
-                        height: 76
+                        width: emptyScroll.width
+                        height: Math.max(emptyScroll.height, emptyLayout.implicitHeight + Style.spacingXL * 2)
 
-                        DMaterialShape {
-                            anchors.fill: parent
-                            shape: "cookie12"
-                            color: Style.primaryContainer
-                            respectThemeShape: false
-                        }
-
-                        DIcon {
+                        GridLayout {
+                            id: emptyLayout
                             anchors.centerIn: parent
-                            name: "screenshot_region"
-                            size: Style.iconSizeLarge
-                            color: Style.onPrimaryContainer
+                            width: emptyState.hasRecent
+                                ? Math.min(workspace.width - Style.spacingXL * 2, emptyState.isWide ? 1120 : 760)
+                                : Math.min(workspace.width - Style.spacingXL * 2, 400)
+                            columns: emptyState.isWide ? 2 : 1
+                            columnSpacing: Style.spacingL
+                            rowSpacing: Style.spacingL
+
+                            // Action card (tonal surface, intentionally minimal)
+                            DCard {
+                                Layout.preferredWidth: emptyState.isWide ? 276 : -1
+                                Layout.fillWidth: !emptyState.isWide
+                                Layout.fillHeight: emptyState.isWide
+                                implicitHeight: heroCol.implicitHeight + Style.spacingXL * 2
+                                radius: Style.cornerRadiusXL
+                                color: emptyDrop.containsDrag ? Style.surfaceContainerHighest : Style.surfaceContainerHigh
+                                border.width: emptyDrop.containsDrag ? 2 : 0
+                                border.color: Style.primary
+
+                                Behavior on border.color {
+                                    enabled: !Style.reduceMotion
+                                    ColorAnimation { duration: Style.expressiveDurations.expressiveFastEffects }
+                                }
+
+                                ColumnLayout {
+                                    id: heroCol
+                                    anchors.centerIn: parent
+                                    width: parent.width - Style.spacingXL * 2
+                                    spacing: Style.spacingL
+
+                                    Column {
+                                        Layout.fillWidth: true
+                                        spacing: Style.spacingM
+
+                                        Item {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            width: 60
+                                            height: 60
+
+                                            DMaterialShape {
+                                                anchors.fill: parent
+                                                shape: "cookie12"
+                                                color: Style.primaryContainer
+                                                respectThemeShape: false
+                                            }
+
+                                            DIcon {
+                                                anchors.centerIn: parent
+                                                name: "screenshot_region"
+                                                size: Style.iconSizeLarge
+                                                color: Style.onPrimaryContainer
+                                            }
+                                        }
+
+                                        StyledText {
+                                            width: parent.width
+                                            horizontalAlignment: Text.AlignHCenter
+                                            text: I18n.tr("Ready to annotate")
+                                            font.pixelSize: Style.fontSizeLarge
+                                            font.weight: Style.fontWeightMedium
+                                            color: Style.onSurface
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        visible: emptyState.isWide || !emptyState.hasRecent
+                                        Layout.fillWidth: true
+                                        spacing: Style.spacingS
+
+                                        DButton {
+                                            Layout.fillWidth: true
+                                            variant: "filled"
+                                            iconName: "folder_open"
+                                            text: I18n.tr("Open Image")
+                                            tooltipText: I18n.tr("Open Image (Ctrl+O)")
+                                            onClicked: window.filePickerOpen = true
+                                        }
+
+                                        DButton {
+                                            Layout.fillWidth: true
+                                            variant: "tonal"
+                                            iconName: "content_paste"
+                                            text: I18n.tr("From Clipboard")
+                                            tooltipText: I18n.tr("Paste image from clipboard (Ctrl+V)")
+                                            onClicked: CaptureService.openClipboard()
+                                        }
+                                    }
+
+                                    Row {
+                                        visible: !emptyState.isWide && emptyState.hasRecent
+                                        Layout.alignment: Qt.AlignHCenter
+                                        spacing: Style.spacingM
+
+                                        DButton {
+                                            variant: "filled"
+                                            iconName: "folder_open"
+                                            text: I18n.tr("Open Image")
+                                            tooltipText: I18n.tr("Open Image (Ctrl+O)")
+                                            onClicked: window.filePickerOpen = true
+                                        }
+
+                                        DButton {
+                                            variant: "tonal"
+                                            iconName: "content_paste"
+                                            text: I18n.tr("From Clipboard")
+                                            tooltipText: I18n.tr("Paste image from clipboard (Ctrl+V)")
+                                            onClicked: CaptureService.openClipboard()
+                                        }
+                                    }
+
+                                    StyledText {
+                                        Layout.fillWidth: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: I18n.tr("or drop an image here")
+                                        font.pixelSize: Style.fontSizeXSmall
+                                        color: Style.onSurfaceVariant
+                                    }
+                                }
+                            }
+
+                            // Recent gallery container (distinct darker tonal surface, image-first)
+                            DCard {
+                                visible: emptyState.hasRecent
+                                Layout.fillWidth: true
+                                implicitHeight: galleryCol.implicitHeight + Style.spacingL * 2
+                                radius: Style.cornerRadiusXL
+                                color: emptyDrop.containsDrag ? Style.surfaceContainerHigh : Style.surfaceContainerLow
+                                border.width: emptyDrop.containsDrag ? 2 : 0
+                                border.color: Style.primary
+
+                                Behavior on border.color {
+                                    enabled: !Style.reduceMotion
+                                    ColorAnimation { duration: Style.expressiveDurations.expressiveFastEffects }
+                                }
+
+                                ColumnLayout {
+                                    id: galleryCol
+                                    anchors.fill: parent
+                                    anchors.margins: Style.spacingL
+                                    spacing: Style.spacingM
+
+                                    Item {
+                                        Layout.fillWidth: true
+                                        implicitHeight: Math.max(recentLabel.implicitHeight, viewAllBtn.implicitHeight)
+
+                                        StyledText {
+                                            id: recentLabel
+                                            anchors.left: parent.left
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: I18n.tr("Recent")
+                                            font.pixelSize: Style.fontSizeMedium
+                                            font.weight: Style.fontWeightMedium
+                                            color: Style.onSurfaceVariant
+                                        }
+
+                                        DButton {
+                                            id: viewAllBtn
+                                            anchors.right: parent.right
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            variant: "text"
+                                            buttonHeight: Style.buttonHeightXS
+                                            text: I18n.tr("View all")
+                                            tooltipText: I18n.tr("History (Ctrl+H)")
+                                            onClicked: {
+                                                window.settingsOpen = false;
+                                                window.historyOpen = true;
+                                            }
+                                        }
+                                    }
+
+                                    Grid {
+                                        id: recentGrid
+                                        Layout.fillWidth: true
+                                        columns: emptyState.galleryCols
+                                        spacing: Style.spacingM
+
+                                        readonly property real tileW: Math.max(120, Math.floor((width - spacing * (columns - 1)) / columns))
+                                        readonly property real thumbH: Math.round(tileW * 10 / 16)
+
+                                        Repeater {
+                                            model: emptyState.visible ? emptyState.recentItems : []
+
+                                            delegate: StyledRect {
+                                                id: recentTile
+                                                required property var modelData
+                                                readonly property bool hovered: tileHover.containsMouse || actionCopyHover.containsMouse || actionPinHover.containsMouse || actionDelHover.containsMouse
+
+                                                width: recentGrid.tileW
+                                                height: recentGrid.thumbH
+                                                radius: Style.cornerRadiusL
+                                                color: Style.surfaceContainerHighest
+                                                border.width: recentTile.hovered ? 2 : Style.outlineWidth
+                                                border.color: recentTile.hovered ? Style.primary : Style.outlineVariant
+                                                clip: true
+
+                                                Behavior on border.color {
+                                                    enabled: !Style.reduceMotion
+                                                    ColorAnimation { duration: Style.expressiveDurations.expressiveFastEffects }
+                                                }
+
+                                                Image {
+                                                    id: recentThumb
+                                                    anchors.fill: parent
+                                                    source: emptyState.visible ? FilesService.toFileUri(recentTile.modelData.path) : ""
+                                                    fillMode: Image.PreserveAspectCrop
+                                                    asynchronous: true
+                                                    cache: false
+                                                    sourceSize.width: Math.max(256, Math.round(recentGrid.tileW * 1.5))
+                                                    sourceSize.height: Math.max(160, Math.round(recentGrid.thumbH * 1.5))
+                                                }
+
+                                                DIcon {
+                                                    anchors.centerIn: parent
+                                                    visible: recentThumb.status !== Image.Ready
+                                                    name: recentThumb.status === Image.Error ? "broken_image" : "image"
+                                                    size: Style.iconSizeMedium
+                                                    color: Style.onSurfaceVariant
+                                                }
+
+                                                MouseArea {
+                                                    id: tileHover
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: CaptureService.openFile(recentTile.modelData.path)
+                                                }
+
+                                                // Quick actions pill (hover only)
+                                                Rectangle {
+                                                    visible: recentTile.hovered
+                                                    anchors.top: parent.top
+                                                    anchors.right: parent.right
+                                                    anchors.margins: Style.spacingXS
+                                                    radius: Style.cornerRadiusFull
+                                                    width: quickActionRow.implicitWidth + Style.spacingXS * 2
+                                                    height: quickActionRow.implicitHeight + Style.spacingXXS * 2
+                                                    color: Style.withAlpha(Style.scrimColor, 0.72)
+
+                                                    Row {
+                                                        id: quickActionRow
+                                                        anchors.centerIn: parent
+                                                        spacing: 2
+
+                                                        Item {
+                                                            width: 24
+                                                            height: 24
+                                                            DIcon {
+                                                                anchors.centerIn: parent
+                                                                name: "content_copy"
+                                                                size: 14
+                                                                color: "#FFFFFF"
+                                                            }
+                                                            MouseArea {
+                                                                id: actionCopyHover
+                                                                anchors.fill: parent
+                                                                hoverEnabled: true
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: CaptureService.copyImage(recentTile.modelData.path, null, false)
+                                                            }
+                                                        }
+
+                                                        Item {
+                                                            width: 24
+                                                            height: 24
+                                                            DIcon {
+                                                                anchors.centerIn: parent
+                                                                name: "push_pin"
+                                                                size: 14
+                                                                color: "#FFFFFF"
+                                                            }
+                                                            MouseArea {
+                                                                id: actionPinHover
+                                                                anchors.fill: parent
+                                                                hoverEnabled: true
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: emptyState.pinPath(recentTile.modelData.path)
+                                                            }
+                                                        }
+
+                                                        Item {
+                                                            width: 24
+                                                            height: 24
+                                                            DIcon {
+                                                                anchors.centerIn: parent
+                                                                name: "close"
+                                                                size: 14
+                                                                color: "#FFFFFF"
+                                                            }
+                                                            MouseArea {
+                                                                id: actionDelHover
+                                                                anchors.fill: parent
+                                                                hoverEnabled: true
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: HistoryService.deleteItem(recentTile.modelData.id)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                // Compact info strip (hover only, keeps thumbnails clean by default)
+                                                Rectangle {
+                                                    visible: recentTile.hovered
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    anchors.bottom: parent.bottom
+                                                    height: recentHoverText.implicitHeight + Style.spacingXS * 2
+                                                    color: Style.withAlpha(Style.scrimColor, 0.68)
+
+                                                    StyledText {
+                                                        id: recentHoverText
+                                                        anchors.left: parent.left
+                                                        anchors.right: parent.right
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        anchors.leftMargin: Style.spacingS
+                                                        anchors.rightMargin: Style.spacingS
+                                                        elide: Text.ElideMiddle
+                                                        text: emptyState.formatHoverLabel(recentTile.modelData)
+                                                        font.pixelSize: Style.fontSizeXSmall
+                                                        font.features: ({ "tnum": 1 })
+                                                        color: "#FFFFFF"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
+                }
 
-                    Column {
-                        width: parent.width
-                        spacing: Style.spacingXS
-
-                        StyledText {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: I18n.tr("Ready to annotate")
-                            font.pixelSize: Style.fontSizeXLarge
-                            font.weight: Style.fontWeightMedium
-                            color: Style.onSurface
-                        }
-
-                        StyledText {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: parent.width
-                            wrapMode: Text.WordWrap
-                            horizontalAlignment: Text.AlignHCenter
-                            text: I18n.tr("Open an image file or paste from clipboard to start annotating.")
-                            font.pixelSize: Style.fontSizeMedium
-                            color: Style.onSurfaceVariant
-                        }
+                DropArea {
+                    id: emptyDrop
+                    anchors.fill: parent
+                    onEntered: drag => {
+                        if (emptyState.firstDroppedImage(drag))
+                            drag.acceptProposedAction();
+                        else
+                            drag.accepted = false;
                     }
-
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: Style.spacingM
-
-                        DButton {
-                            variant: "filled"
-                            iconName: "folder_open"
-                            text: I18n.tr("Open Image")
-                            tooltipText: I18n.tr("Open Image (Ctrl+O)")
-                            onClicked: window.filePickerOpen = true
-                        }
-
-                        DButton {
-                            variant: "tonal"
-                            iconName: "content_paste"
-                            text: I18n.tr("From Clipboard")
-                            tooltipText: I18n.tr("Paste image from clipboard (Ctrl+V)")
-                            onClicked: CaptureService.openClipboard()
+                    onDropped: drop => {
+                        const path = emptyState.firstDroppedImage(drop);
+                        if (path) {
+                            drop.acceptProposedAction();
+                            CaptureService.openFile(path);
                         }
                     }
                 }

@@ -175,6 +175,16 @@ SettingsPage {
             checked: ConfigService.pref("exportToast", true)
             onToggled: val => ConfigService.setPref("exportToast", val)
         }
+
+        SettingsToggleRow {
+            title: I18n.tr("Show Recent History on Start")
+            keywords: "recent history start empty screen thumbnails"
+            searchQuery: root.searchQuery
+            modified: ConfigService.isPrefModified("showRecentHistory", true)
+            onResetRequested: ConfigService.resetPref("showRecentHistory")
+            checked: ConfigService.pref("showRecentHistory", true)
+            onToggled: val => ConfigService.setPref("showRecentHistory", val)
+        }
     }
 
     SettingsCard {
