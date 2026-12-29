@@ -1142,10 +1142,7 @@ MouseArea {
             }
 
             window.replaceStroke(window.selectedStroke);
-            if (isDraggingSelectedStroke)
-                requestOverlayOnlyPaint();
-            else
-                drawingCanvas.requestPaint();
+            requestOverlayOnlyPaint();
             window.previewX = wheel.x - hitPad;
             window.previewY = wheel.y - hitPad;
             window.showSizePreview = true;
