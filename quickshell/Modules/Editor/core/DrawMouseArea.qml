@@ -50,14 +50,10 @@ MouseArea {
         if (commitStroke && wasAltGpu && didMove && releasedTarget)
             window.replaceStroke(releasedTarget);
         if (wasDragging) {
-            if (wasAltGpu) {
+            if (wasAltGpu || !wasGpuMove)
                 drawingCanvas.requestPaint();
+            if (wasAltGpu || wasGpuMove)
                 requestHandles();
-            } else if (wasGpuMove) {
-                requestHandles();
-            } else {
-                drawingCanvas.requestPaint();
-            }
         }
     }
 
@@ -133,29 +129,24 @@ MouseArea {
             return { dx: dx, dy: dy };
         const tmp = Object.assign({}, stroke, { points: origPoints });
         const b = Helpers.getStrokeBBox(tmp, window ? window.measureTextBounds : null);
-        const visualW = stroke.tool === "callout"
-            ? (stroke.borderWidth !== undefined ? stroke.borderWidth : 2)
-            : (stroke.tool === "highlighter" ? (stroke.width || 0) * Constants.highlighterScale : (stroke.width || 0));
+        const visualW = Helpers.getStrokeVisualWidth(stroke);
         const pad = (stroke.tool === "stamp" || stroke.tool === "text") ? 0 : visualW * 0.5;
         const minX = editorCanvas.viewCropX;
         const minY = editorCanvas.viewCropY;
         const maxX = minX + editorCanvas.cropW;
         const maxY = minY + editorCanvas.cropH;
-        const x1 = b.minX - pad;
-        const y1 = b.minY - pad;
-        const x2 = b.maxX + pad;
-        const y2 = b.maxY + pad;
-        let cdx = dx;
-        let cdy = dy;
-        if ((x2 - x1) <= (maxX - minX))
-            cdx = Math.max(minX - x1, Math.min(maxX - x2, dx));
-        else
-            cdx = Math.max(maxX - x2, Math.min(minX - x1, dx));
-        if ((y2 - y1) <= (maxY - minY))
-            cdy = Math.max(minY - y1, Math.min(maxY - y2, dy));
-        else
-            cdy = Math.max(maxY - y2, Math.min(minY - y1, dy));
-        return { dx: cdx, dy: cdy };
+        const clampAxis = (lo, hi, boundLo, boundHi, delta) => {
+            // Preserve current position when already outside bounds so drag does not snap violently on delta=0.
+            const effLo = Math.min(boundLo, lo);
+            const effHi = Math.max(boundHi, hi);
+            return (hi - lo) <= (effHi - effLo)
+                ? Math.max(effLo - lo, Math.min(effHi - hi, delta))
+                : Math.max(effHi - hi, Math.min(effLo - lo, delta));
+        };
+        return {
+            dx: clampAxis(b.minX - pad, b.maxX + pad, minX, maxX, dx),
+            dy: clampAxis(b.minY - pad, b.maxY + pad, minY, maxY, dy)
+        };
     }
 
     function requestLivePaint(stroke) {
@@ -331,10 +322,7 @@ MouseArea {
         shiftStrokePoints(window.selectedStroke, dx, dy);
     }
 
-    function applyShiftLockedMove(mouse, absPt) {
-        let dx = absPt.x - window.pressCoords.x;
-        let dy = absPt.y - window.pressCoords.y;
-
+    function resolveShiftLockedDelta(mouse, dx, dy) {
         if (mouse.modifiers & Qt.ShiftModifier) {
             if (shiftLockAxis === "none") {
                 const threshold = 4;
@@ -342,14 +330,18 @@ MouseArea {
                     shiftLockAxis = Math.abs(dx) > Math.abs(dy) ? "horizontal" : "vertical";
             }
             if (shiftLockAxis === "horizontal")
-                dy = 0;
-            else if (shiftLockAxis === "vertical")
-                dx = 0;
+                return { dx: dx, dy: 0 };
+            if (shiftLockAxis === "vertical")
+                return { dx: 0, dy: dy };
         } else {
             shiftLockAxis = "none";
         }
+        return { dx: dx, dy: dy };
+    }
 
-        moveSelectedStroke(dx, dy, true);
+    function applyShiftLockedMove(mouse, absPt) {
+        const d = resolveShiftLockedDelta(mouse, absPt.x - window.pressCoords.x, absPt.y - window.pressCoords.y);
+        moveSelectedStroke(d.dx, d.dy, true);
     }
 
     function getSelectedImageAspectRatio() {
@@ -465,31 +457,14 @@ MouseArea {
                 && (window.activeHandle === "move" || (window.activeHandle === "none" && !window.calloutDestDragging));
             let movedDx = dx;
             let movedDy = dy;
-            if (window.activeHandle === "move") {
-                const clamped = clampMoveDelta(window.selectedStroke, window.originalPoints, dx, dy);
+            if (window.activeHandle === "move" || (window.activeHandle === "none" && !window.calloutDestDragging)) {
+                const delta = window.activeHandle === "none" ? resolveShiftLockedDelta(mouse, dx, dy) : { dx: dx, dy: dy };
+                const clamped = clampMoveDelta(window.selectedStroke, window.originalPoints, delta.dx, delta.dy);
                 movedDx = clamped.dx;
                 movedDy = clamped.dy;
                 moveSelectedStroke(movedDx, movedDy, false);
             } else if (window.activeHandle === "none") {
-                if (!window.calloutDestDragging) {
-                    const isShift = Boolean(mouse.modifiers & Qt.ShiftModifier);
-                    let sdx = dx;
-                    let sdy = dy;
-                    if (isShift) {
-                        if (shiftLockAxis === "none" && (Math.abs(dx) > 3 || Math.abs(dy) > 3))
-                            shiftLockAxis = Math.abs(dx) >= Math.abs(dy) ? "horizontal" : "vertical";
-                        if (shiftLockAxis === "horizontal") sdy = 0;
-                        else if (shiftLockAxis === "vertical") sdx = 0;
-                    } else {
-                        shiftLockAxis = "none";
-                    }
-                    const clamped = clampMoveDelta(window.selectedStroke, window.originalPoints, sdx, sdy);
-                    movedDx = clamped.dx;
-                    movedDy = clamped.dy;
-                    moveSelectedStroke(movedDx, movedDy, false);
-                } else {
-                    applyShiftLockedMove(mouse, absPt);
-                }
+                applyShiftLockedMove(mouse, absPt);
             } else {
                 resizeSelectedStroke(mouse, absPt);
             }
@@ -1145,7 +1120,7 @@ MouseArea {
         window.updateActiveIntensity(window.activeIntensity + (step * multiplier));
 
         const hasSelection = Boolean(window.selectedStroke);
-        const isBusy = Boolean(window.currentStroke) || drawMouseArea.pressed || Boolean(window.pastePreviewActive) || isAltGpuMove || isDraggingSelectedStroke;
+        const isBusy = Boolean(window.currentStroke) || drawMouseArea.pressed || Boolean(window.pastePreviewActive) || isDraggingSelectedStroke;
         window.previewX = wheel.x - hitPad;
         window.previewY = wheel.y - hitPad;
         window.showSizePreview = tool !== "crop" && tool !== "colorpicker" && tool !== "pan";

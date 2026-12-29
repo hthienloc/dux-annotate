@@ -1,10 +1,8 @@
 package backend
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"image"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +12,6 @@ import (
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/godbus/dbus/v5"
-	"golang.org/x/image/bmp"
 )
 
 const (
@@ -35,6 +32,14 @@ type portalState struct {
 	stopCh     chan struct{}
 }
 
+func (p *portalState) clearFilesLocked() {
+	p.activePath = ""
+	if p.tempPath != "" {
+		_ = os.Remove(p.tempPath)
+		p.tempPath = ""
+	}
+}
+
 func (p *portalState) stopLocked() {
 	p.stopGen++
 	if p.stopTmr != nil {
@@ -49,11 +54,7 @@ func (p *portalState) stopLocked() {
 		_ = p.conn.Close()
 		p.conn = nil
 	}
-	p.activePath = ""
-	if p.tempPath != "" {
-		_ = os.Remove(p.tempPath)
-		p.tempPath = ""
-	}
+	p.clearFilesLocked()
 }
 
 func (p *portalState) clearIfCurrent(c *dbus.Conn) {
@@ -64,11 +65,7 @@ func (p *portalState) clearIfCurrent(c *dbus.Conn) {
 			p.stopTmr.Stop()
 			p.stopTmr = nil
 		}
-		p.activePath = ""
-		if p.tempPath != "" {
-			_ = os.Remove(p.tempPath)
-			p.tempPath = ""
-		}
+		p.clearFilesLocked()
 		p.conn = nil
 		p.stopCh = nil
 	}
@@ -133,109 +130,97 @@ func startPortalTransferSession(parentCtx context.Context, absPath string) (*dbu
 	return conn, key, sigCh, nil
 }
 
+func preparePortalTransferFile(absPath string, rawFrame any) (transferPath, tempPNG string, err error) {
+	frameOpts, err := parseFrameOptions(rawFrame)
+	if err != nil {
+		return "", "", err
+	}
+	if frameOpts == nil && !strings.EqualFold(filepath.Ext(absPath), ".bmp") {
+		return absPath, "", nil
+	}
+	raw, err := os.ReadFile(absPath)
+	if err != nil {
+		return "", "", err
+	}
+	pngBytes, writePNG, err := transcodePNGWithFrame(raw, frameOpts)
+	if err != nil {
+		return "", "", err
+	}
+	if !writePNG {
+		return absPath, "", nil
+	}
+	tmpPath, err := writeTempFile("dux-annotate-dnd-*.png", pngBytes)
+	if err != nil {
+		return "", "", err
+	}
+	return tmpPath, tmpPath, nil
+}
+
 func (b *Backend) handleExportStartPortalTransfer(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
+	fail := func(tempPNG string) {
+		if tempPNG != "" {
+			_ = os.Remove(tempPNG)
+		}
+		w.Respond(req.ID, map[string]any{"key": ""})
+	}
+
 	rawPath, _ := req.Params["path"].(string)
 	absPath, err := resolveExistingFile(rawPath)
 	if err != nil {
-		w.Respond(req.ID, map[string]any{"key": ""})
+		fail("")
 		return
 	}
 
 	b.portal.mu.Lock()
 	if b.portal.closed {
 		b.portal.mu.Unlock()
-		w.Respond(req.ID, map[string]any{"key": ""})
+		fail("")
 		return
 	}
 	b.portal.stopLocked()
+	// Mark activePath immediately so pin.cleanup cannot remove sourcePath while preparing/starting the session.
+	gen := b.portal.stopGen
+	sourcePath := absPath
+	b.portal.activePath = sourcePath
 	b.portal.mu.Unlock()
 
-	sourcePath := absPath
-	// Composite frame and/or transcode BMP lazily on drag-out so float stays fast while drop targets receive PNG.
-	frameOpts, frameErr := parseFrameOptions(req.Params["frame"])
-	if frameErr != nil {
-		log.Warnf("portal transfer invalid frame options: %v", frameErr)
-		w.Respond(req.ID, map[string]any{"key": ""})
-		return
-	}
-	var tempPNG string
-	if frameOpts != nil || strings.EqualFold(filepath.Ext(absPath), ".bmp") {
-		raw, readErr := os.ReadFile(absPath)
-		if readErr != nil {
-			log.Warnf("portal transfer read failed (%s): %v", absPath, readErr)
-			w.Respond(req.ID, map[string]any{"key": ""})
-			return
+	clearPending := func() {
+		b.portal.mu.Lock()
+		if b.portal.stopGen == gen {
+			b.portal.activePath = ""
 		}
-		var pngBytes []byte
-		var writePNG bool
-		if frameOpts != nil {
-			var img image.Image
-			var decErr error
-			if isBMP(raw) {
-				img, decErr = bmp.Decode(bytes.NewReader(raw))
-			} else {
-				img, _, decErr = image.Decode(bytes.NewReader(raw))
-			}
-			if decErr != nil {
-				log.Warnf("portal transfer decode failed (%s): %v", absPath, decErr)
-				w.Respond(req.ID, map[string]any{"key": ""})
-				return
-			}
-			var encErr error
-			pngBytes, encErr = encodePNGFast(applyFrame(img, frameOpts))
-			if encErr != nil {
-				log.Warnf("portal transfer encode framed PNG failed: %v", encErr)
-				w.Respond(req.ID, map[string]any{"key": ""})
-				return
-			}
-			writePNG = true
-		} else {
-			var transcodeErr error
-			pngBytes, writePNG, transcodeErr = maybeTranscodeBMPToPNG(raw)
-			if transcodeErr != nil {
-				log.Warnf("portal transfer transcode BMP failed (%s): %v", absPath, transcodeErr)
-				w.Respond(req.ID, map[string]any{"key": ""})
-				return
-			}
-		}
-		if writePNG {
-			tmpPath, writeErr := writeTempFile("dux-annotate-dnd-*.png", pngBytes)
-			if writeErr != nil {
-				log.Warnf("portal transfer write PNG failed: %v", writeErr)
-				w.Respond(req.ID, map[string]any{"key": ""})
-				return
-			}
-			tempPNG = tmpPath
-			absPath = tmpPath
-		}
+		b.portal.mu.Unlock()
 	}
 
+	// Composite frame and/or transcode BMP lazily on drag-out so float stays fast while drop targets receive PNG.
+	transferPath, tempPNG, err := preparePortalTransferFile(sourcePath, req.Params["frame"])
+	if err != nil {
+		log.Warnf("portal transfer prepare failed (%s): %v", sourcePath, err)
+		clearPending()
+		fail("")
+		return
+	}
+	absPath = transferPath
+
 	if ctx.Err() != nil {
-		if tempPNG != "" {
-			_ = os.Remove(tempPNG)
-		}
-		w.Respond(req.ID, map[string]any{"key": ""})
+		clearPending()
+		fail(tempPNG)
 		return
 	}
 
 	conn, key, sigCh, err := startPortalTransferSession(ctx, absPath)
 	if err != nil {
-		if tempPNG != "" {
-			_ = os.Remove(tempPNG)
-		}
-		w.Respond(req.ID, map[string]any{"key": ""})
+		clearPending()
+		fail(tempPNG)
 		return
 	}
 
 	stopCh := make(chan struct{})
 	b.portal.mu.Lock()
-	if b.portal.closed {
+	if b.portal.closed || b.portal.stopGen != gen {
 		b.portal.mu.Unlock()
 		_ = conn.Close()
-		if tempPNG != "" {
-			_ = os.Remove(tempPNG)
-		}
-		w.Respond(req.ID, map[string]any{"key": ""})
+		fail(tempPNG)
 		return
 	}
 	b.portal.stopLocked()

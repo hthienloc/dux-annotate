@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"syscall"
 
@@ -245,11 +244,17 @@ func (b *Backend) handlePinOpen(_ context.Context, w *ipc.ConnWriter, req ipc.Re
 	restoreEditor, _ := req.Params["restoreEditor"].(bool)
 	payload := map[string]any{"action": "open", "path": absPath, "restoreEditor": restoreEditor}
 	if frame, ok := req.Params["frame"]; ok && frame != nil {
+		if _, err := parseFrameOptions(frame); err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
 		payload["frame"] = frame
 	}
 	b.bus.Publish("pin", payload)
 	w.Respond(req.ID, map[string]any{"ok": true, "path": absPath})
 }
+
+const managedPinTempPrefix = "dux-annotate-pin-"
 
 func (b *Backend) handlePinOpenClipboard(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
 	data, ext := readClipboardImage(ctx)
@@ -257,7 +262,7 @@ func (b *Backend) handlePinOpenClipboard(ctx context.Context, w *ipc.ConnWriter,
 		w.RespondError(req.ID, "no image found in clipboard")
 		return
 	}
-	tmpPath, err := writeTempFile("dux-annotate-pin-*"+ext, data)
+	tmpPath, err := writeTempFile(managedPinTempPrefix+"*"+ext, data)
 	if err != nil {
 		w.RespondError(req.ID, "write clipboard image: "+err.Error())
 		return
@@ -266,38 +271,27 @@ func (b *Backend) handlePinOpenClipboard(ctx context.Context, w *ipc.ConnWriter,
 	w.Respond(req.ID, map[string]any{"ok": true, "path": tmpPath})
 }
 
-func isManagedPinTempFile(path string) bool {
-	if path == "" {
+func (b *Backend) removeManagedPinFile(rawPath string) bool {
+	if !isManagedTempFile(rawPath, managedPinTempPrefix) {
 		return false
 	}
-	clean := filepath.Clean(path)
-	if filepath.Dir(clean) != filepath.Clean(os.TempDir()) {
-		return false
-	}
-	return strings.HasPrefix(filepath.Base(clean), "dux-annotate-pin-")
-}
-
-func (b *Backend) handlePinCleanup(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	rawPath, _ := req.Params["path"].(string)
 	clean := filepath.Clean(rawPath)
-	if !isManagedPinTempFile(clean) {
-		w.Respond(req.ID, map[string]any{"ok": true, "removed": false})
-		return
-	}
 	b.portal.mu.Lock()
 	inUse := b.portal.activePath == clean || b.portal.tempPath == clean
 	b.portal.mu.Unlock()
 	if inUse {
-		w.Respond(req.ID, map[string]any{"ok": true, "removed": false})
-		return
+		return false
 	}
 	info, err := os.Lstat(clean)
 	if err != nil || !info.Mode().IsRegular() {
-		w.Respond(req.ID, map[string]any{"ok": true, "removed": false})
-		return
+		return false
 	}
-	removed := os.Remove(clean) == nil
-	w.Respond(req.ID, map[string]any{"ok": true, "removed": removed})
+	return os.Remove(clean) == nil
+}
+
+func (b *Backend) handlePinCleanup(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
+	rawPath, _ := req.Params["path"].(string)
+	w.Respond(req.ID, map[string]any{"ok": true, "removed": b.removeManagedPinFile(rawPath)})
 }
 
 func (b *Backend) handleQuit(_ context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {

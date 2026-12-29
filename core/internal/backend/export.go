@@ -50,15 +50,20 @@ func maybeTranscodeBMPToPNG(raw []byte) ([]byte, bool, error) {
 	return encoded, true, nil
 }
 
-func isTempExportFile(srcPath string, allowPNG bool) bool {
+func isManagedTempFile(srcPath, prefix string) bool {
 	if srcPath == "" {
 		return false
 	}
-	base := filepath.Base(srcPath)
-	if filepath.Dir(filepath.Clean(srcPath)) != filepath.Clean(os.TempDir()) ||
-		!strings.HasPrefix(base, "dux-annotate-export-") {
+	clean := filepath.Clean(srcPath)
+	return filepath.Dir(clean) == filepath.Clean(os.TempDir()) &&
+		strings.HasPrefix(filepath.Base(clean), prefix)
+}
+
+func isTempExportFile(srcPath string, allowPNG bool) bool {
+	if !isManagedTempFile(srcPath, "dux-annotate-export-") {
 		return false
 	}
+	base := filepath.Base(srcPath)
 	return strings.HasSuffix(base, ".bmp") || (allowPNG && strings.HasSuffix(base, ".png"))
 }
 
@@ -87,19 +92,12 @@ func decodeRawImagePayload(params map[string]any) ([]byte, error) {
 	return raw, nil
 }
 
-func decodeImagePayloadWithFrame(params map[string]any) ([]byte, bool, error) {
-	raw, err := decodeRawImagePayload(params)
-	if err != nil {
-		return nil, false, err
-	}
-	frameOpts, err := parseFrameOptions(params["frame"])
-	if err != nil {
-		return nil, false, err
-	}
+func transcodePNGWithFrame(raw []byte, frameOpts *frameOptions) ([]byte, bool, error) {
 	if frameOpts == nil {
 		return maybeTranscodeBMPToPNG(raw)
 	}
 	var img image.Image
+	var err error
 	if isBMP(raw) {
 		img, err = bmp.Decode(bytes.NewReader(raw))
 	} else {
@@ -114,6 +112,18 @@ func decodeImagePayloadWithFrame(params map[string]any) ([]byte, bool, error) {
 		return nil, false, fmt.Errorf("failed to encode framed PNG: %w", err)
 	}
 	return encoded, true, nil
+}
+
+func decodeImagePayloadWithFrame(params map[string]any) ([]byte, bool, error) {
+	raw, err := decodeRawImagePayload(params)
+	if err != nil {
+		return nil, false, err
+	}
+	frameOpts, err := parseFrameOptions(params["frame"])
+	if err != nil {
+		return nil, false, err
+	}
+	return transcodePNGWithFrame(raw, frameOpts)
 }
 
 func decodeImagePayload(params map[string]any) ([]byte, bool, error) {
@@ -139,7 +149,7 @@ func (b *Backend) handleExportComposite(_ context.Context, w *ipc.ConnWriter, re
 		w.RespondError(req.ID, err.Error())
 		return
 	}
-	outPath, err := writeTempFile("dux-annotate-pin-*.png", pngBytes)
+	outPath, err := writeTempFile(managedPinTempPrefix+"*.png", pngBytes)
 	if err != nil {
 		w.RespondError(req.ID, err.Error())
 		return

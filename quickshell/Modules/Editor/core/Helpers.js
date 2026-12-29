@@ -884,6 +884,14 @@ function isOverlaySafe(stroke) {
     return Boolean(stroke) && stroke.tool !== "pixelate" && stroke.tool !== "spotlight";
 }
 
+function getStrokeVisualWidth(stroke) {
+    if (!stroke)
+        return 0;
+    if (stroke.tool === "callout")
+        return stroke.borderWidth !== undefined ? stroke.borderWidth : 2;
+    return stroke.tool === "highlighter" ? (stroke.width || 0) * Constants.highlighterScale : (stroke.width || 0);
+}
+
 /**
  * Positions a popover horizontally around an anchor while keeping it in bounds.
  * @param {number} containerWidth - Available parent width.

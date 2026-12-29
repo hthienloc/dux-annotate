@@ -325,6 +325,18 @@ Item {
     }
 
     readonly property int overlayBucketPx: 128
+    readonly property real _overlayBasePad: 16
+    readonly property real _overlayStrokePadMin: 24
+    readonly property real _overlayStrokePadScale: 4
+    readonly property real _overlayLogicalPad: 8
+    readonly property real _hoverLogicalPad: 12
+
+    function _canvasLogicalSize() {
+        return {
+            w: Math.max(1, Math.round(root.cropW * root.canvasScale)),
+            h: Math.max(1, Math.round(root.cropH * root.canvasScale))
+        };
+    }
 
     function _strokeCanvasBox(stroke, extraLogicalPad) {
         if (!stroke || !stroke.points || stroke.points.length === 0)
@@ -335,14 +347,13 @@ Item {
         if (stroke.tool === "callout" && stroke.points.length !== 4)
             return { x1: -extraLogicalPad, y1: -extraLogicalPad, x2: fullW + extraLogicalPad, y2: fullH + extraLogicalPad };
         const b = Helpers.getStrokeBBox(stroke, root.editorState.measureTextBounds);
-        const visualW = stroke.tool === "callout"
-            ? (stroke.borderWidth !== undefined ? stroke.borderWidth : 2)
-            : (stroke.tool === "highlighter" ? (stroke.width || 0) * Constants.highlighterScale : (stroke.width || 0));
-        const imgPad = (stroke.tool === "rect" || stroke.tool === "ellipse" || stroke.tool === "redact"
+        const visualW = Helpers.getStrokeVisualWidth(stroke);
+        const tightPad = stroke.tool === "rect" || stroke.tool === "ellipse" || stroke.tool === "redact"
             || stroke.tool === "image" || stroke.tool === "pixelate" || stroke.tool === "spotlight"
-            || stroke.tool === "text" || stroke.tool === "callout")
-            ? (visualW * 0.5 + 16)
-            : Math.max(24, visualW * 4);
+            || stroke.tool === "text" || stroke.tool === "callout";
+        const imgPad = tightPad
+            ? (visualW * 0.5 + root._overlayBasePad)
+            : Math.max(root._overlayStrokePadMin, visualW * root._overlayStrokePadScale);
         return {
             x1: (b.minX - imgPad - root.viewCropX) * s - extraLogicalPad,
             y1: (b.minY - imgPad - root.viewCropY) * s - extraLogicalPad,
@@ -363,66 +374,95 @@ Item {
     }
 
     function _applyCanvasBox(target, box, minX, minY, maxW, maxH) {
-        if (!box) {
-            target._boxX = minX;
-            target._boxY = minY;
-            if (target.width !== 1) target.width = 1;
-            if (target.height !== 1) target.height = 1;
-            return;
+        let qx = minX;
+        let qy = minY;
+        let qw = 1;
+        let qh = 1;
+        if (box) {
+            const bucket = root.overlayBucketPx;
+            const maxX = minX + maxW;
+            const maxY = minY + maxH;
+            qx = Math.max(minX, Math.floor((box.x1 - minX) / bucket) * bucket + minX);
+            qy = Math.max(minY, Math.floor((box.y1 - minY) / bucket) * bucket + minY);
+            const qx2 = Math.min(maxX, Math.ceil((box.x2 - minX) / bucket) * bucket + minX);
+            const qy2 = Math.min(maxY, Math.ceil((box.y2 - minY) / bucket) * bucket + minY);
+            qw = Math.max(1, Math.round(qx2 - qx));
+            qh = Math.max(1, Math.round(qy2 - qy));
         }
-        const bucket = root.overlayBucketPx;
-        const maxX = minX + maxW;
-        const maxY = minY + maxH;
-        const qx1 = Math.max(minX, Math.floor((box.x1 - minX) / bucket) * bucket + minX);
-        const qy1 = Math.max(minY, Math.floor((box.y1 - minY) / bucket) * bucket + minY);
-        const qx2 = Math.min(maxX, Math.ceil((box.x2 - minX) / bucket) * bucket + minX);
-        const qy2 = Math.min(maxY, Math.ceil((box.y2 - minY) / bucket) * bucket + minY);
-        const qw = Math.max(1, Math.round(qx2 - qx1));
-        const qh = Math.max(1, Math.round(qy2 - qy1));
-        if (target._boxX !== qx1) target._boxX = qx1;
-        if (target._boxY !== qy1) target._boxY = qy1;
+        if (target._boxX !== qx) target._boxX = qx;
+        if (target._boxY !== qy) target._boxY = qy;
         if (target.width !== qw) target.width = qw;
         if (target.height !== qh) target.height = qh;
+    }
+
+    function _resolveHandlesState() {
+        const altGpu = drawMouseArea.isAltGpuMove;
+        const inSelectMode = root.editorState.currentTool === "select";
+        const active = root.editorState.showAnnotations && (inSelectMode || altGpu);
+        if (!active)
+            return { active: false, inSelectMode: false, sel: null, liveStroke: null, hovered: null, handleStroke: null };
+        const sel = altGpu
+            ? drawMouseArea._altTargetStroke
+            : (inSelectMode ? root.editorState.selectedStroke : null);
+        const pastePreview = (inSelectMode && !altGpu && root.editorState.pastePreviewActive)
+            ? root.editorState.getPastePreviewStroke()
+            : null;
+        const candidate = Helpers.isOverlaySafe(pastePreview)
+            ? pastePreview
+            : (Helpers.isOverlaySafe(sel) ? sel : null);
+        const liveStroke = (candidate && !(root.editorState.isTyping && candidate === root.editorState.editingStroke))
+            ? candidate
+            : null;
+        let hovered = null;
+        if (inSelectMode && !drawMouseArea.isDraggingSelectedStroke && drawMouseArea.hoveredStrokeIdx >= 0 && drawMouseArea.hoveredStrokeIdx < root.editorState.strokes.length) {
+            const h = root.editorState.strokes[drawMouseArea.hoveredStrokeIdx];
+            if (h && h !== sel)
+                hovered = h;
+        }
+        const handleStroke = inSelectMode ? (pastePreview || sel) : null;
+        return {
+            active: true,
+            inSelectMode: inSelectMode,
+            sel: sel,
+            liveStroke: liveStroke,
+            hovered: hovered,
+            handleStroke: handleStroke
+        };
     }
 
     function requestOverlayPaint() {
         const cur = root.editorState.currentStroke;
         const active = root.editorState.showAnnotations && Helpers.isOverlaySafe(cur);
-        const fullW = Math.max(1, Math.round(root.cropW * root.canvasScale));
-        const fullH = Math.max(1, Math.round(root.cropH * root.canvasScale));
-        const box = active ? _strokeCanvasBox(cur, 8) : null;
-        _applyCanvasBox(overlayCanvas, box, 0, 0, fullW, fullH);
+        const sz = _canvasLogicalSize();
+        const box = active ? _strokeCanvasBox(cur, root._overlayLogicalPad) : null;
+        _applyCanvasBox(overlayCanvas, box, 0, 0, sz.w, sz.h);
         overlayCanvas.requestPaint();
     }
 
     function requestHandlesPaint() {
         const pad = handlesCanvas.pad;
-        const fullW = Math.max(1, Math.round(root.cropW * root.canvasScale));
-        const fullH = Math.max(1, Math.round(root.cropH * root.canvasScale));
+        const sz = _canvasLogicalSize();
+        const hs = _resolveHandlesState();
         let box = null;
-        if (root.editorState.showAnnotations && (root.editorState.currentTool === "select" || drawMouseArea.isAltGpuMove)) {
-            const inSelectMode = root.editorState.currentTool === "select";
-            const sel = drawMouseArea.isAltGpuMove
-                ? drawMouseArea._altTargetStroke
-                : (inSelectMode ? root.editorState.selectedStroke : null);
-            const pastePreview = (inSelectMode && !drawMouseArea.isAltGpuMove && root.editorState.pastePreviewActive) ? root.editorState.getPastePreviewStroke() : null;
-            const handleStroke = inSelectMode ? (pastePreview || sel) : null;
-            const liveStroke = Helpers.isOverlaySafe(handleStroke) ? handleStroke : sel;
-            if (liveStroke)
-                box = _unionBox(box, _strokeCanvasBox(liveStroke, inSelectMode ? pad : 8));
-            if (inSelectMode && !drawMouseArea.isDraggingSelectedStroke && drawMouseArea.hoveredStrokeIdx >= 0 && drawMouseArea.hoveredStrokeIdx < root.editorState.strokes.length) {
-                const hovered = root.editorState.strokes[drawMouseArea.hoveredStrokeIdx];
-                if (hovered && hovered !== sel)
-                    box = _unionBox(box, _strokeCanvasBox(hovered, 12));
-            }
+        if (hs.active) {
+            const primary = hs.inSelectMode ? (hs.handleStroke || hs.liveStroke) : hs.liveStroke;
+            if (primary)
+                box = _unionBox(box, _strokeCanvasBox(primary, hs.inSelectMode ? pad : root._overlayLogicalPad));
+            if (hs.hovered)
+                box = _unionBox(box, _strokeCanvasBox(hs.hovered, root._hoverLogicalPad));
             if (box && drawMouseArea.isGpuTranslatingMove) {
                 const ox = drawMouseArea.dragOffsetX * root.canvasScale;
                 const oy = drawMouseArea.dragOffsetY * root.canvasScale;
                 box = { x1: box.x1 - ox, y1: box.y1 - oy, x2: box.x2 - ox, y2: box.y2 - oy };
             }
         }
-        _applyCanvasBox(handlesCanvas, box, -pad, -pad, fullW + pad * 2, fullH + pad * 2);
+        _applyCanvasBox(handlesCanvas, box, -pad, -pad, sz.w + pad * 2, sz.h + pad * 2);
         handlesCanvas.requestPaint();
+    }
+
+    onCanvasScaleChanged: {
+        if (overlayCanvas._hasContent)
+            root.requestOverlayPaint();
     }
 
     Connections {
@@ -693,8 +733,8 @@ Item {
                     }
                 }
 
-                // Live overlay layer: draws active non-pixelate/spotlight stroke, dragged stroke,
-                // paste preview, hover outline, and selection handles without repainting baked strokes.
+                // Live overlay layer: draws the active non-pixelate/spotlight stroke while creating it
+                // without repainting baked strokes (selection/hover/handles live on handlesCanvas).
                 Canvas {
                     id: overlayCanvas
                     property bool _hasContent: false
@@ -757,24 +797,14 @@ Item {
                 ctx.reset();
                 ctx.save();
 
-                if (root.editorState.showAnnotations && (root.editorState.currentTool === "select" || drawMouseArea.isAltGpuMove)) {
+                const hs = root._resolveHandlesState();
+                if (hs.active) {
                     ctx.scale(root.canvasScale, root.canvasScale);
                     ctx.translate(-root.viewCropX - _boxX / root.canvasScale, -root.viewCropY - _boxY / root.canvasScale);
                     if (drawMouseArea.isGpuTranslatingMove)
                         ctx.translate(-drawMouseArea.dragOffsetX, -drawMouseArea.dragOffsetY);
 
-                    const inSelectMode = root.editorState.currentTool === "select";
-                    const sel = drawMouseArea.isAltGpuMove
-                        ? drawMouseArea._altTargetStroke
-                        : (inSelectMode ? root.editorState.selectedStroke : null);
-                    const pastePreview = (inSelectMode && !drawMouseArea.isAltGpuMove && root.editorState.pastePreviewActive) ? root.editorState.getPastePreviewStroke() : null;
-                    const candidate = Helpers.isOverlaySafe(pastePreview)
-                        ? pastePreview
-                        : (Helpers.isOverlaySafe(sel) ? sel : null);
-                    const liveStroke = (candidate && !(root.editorState.isTyping && candidate === root.editorState.editingStroke))
-                        ? candidate
-                        : null;
-                    if (liveStroke) {
+                    if (hs.liveStroke) {
                         ctx.save();
                         ctx.beginPath();
                         if (root.effectiveRadius > 0)
@@ -783,17 +813,13 @@ Item {
                             ctx.rect(root.viewCropX, root.viewCropY, root.cropW, root.cropH);
                         ctx.clip();
                         const renderConfig = root.buildRenderConfig(handlesCanvas);
-                        DrawingRenderer.drawStroke(ctx, liveStroke, Helpers, Qt, Style, renderConfig);
+                        DrawingRenderer.drawStroke(ctx, hs.liveStroke, Helpers, Qt, Style, renderConfig);
                         ctx.restore();
                     }
-                    if (inSelectMode && !drawMouseArea.isDraggingSelectedStroke && drawMouseArea.hoveredStrokeIdx >= 0 && drawMouseArea.hoveredStrokeIdx < root.editorState.strokes.length) {
-                        const hovered = root.editorState.strokes[drawMouseArea.hoveredStrokeIdx];
-                        if (hovered && hovered !== sel)
-                            DrawingRenderer.drawHoverOutline(ctx, hovered, Style, Helpers, root.displayScale);
-                    }
-                    const handleStroke = inSelectMode ? (pastePreview || sel) : null;
-                    if (handleStroke)
-                        DrawingRenderer.drawSelectionHandles(ctx, handleStroke, Style, Helpers, root.displayScale);
+                    if (hs.hovered)
+                        DrawingRenderer.drawHoverOutline(ctx, hs.hovered, Style, Helpers, root.displayScale);
+                    if (hs.handleStroke)
+                        DrawingRenderer.drawSelectionHandles(ctx, hs.handleStroke, Style, Helpers, root.displayScale);
                 }
 
                 ctx.restore();

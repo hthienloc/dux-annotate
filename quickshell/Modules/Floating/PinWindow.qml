@@ -27,6 +27,10 @@ PanelWindow {
     readonly property real frameScale: (hasFrame && frameTotalW > 0)
         ? (Math.max(1, container.width - borderSize * 2) / frameTotalW)
         : 1.0
+    readonly property bool showFrame: hasFrame && !isMinimized
+    readonly property bool frameActive: showFrame && imageLoaded
+    readonly property real effectiveFrameRadius: frameRadius * frameScale
+    readonly property real innerCornerRadius: Math.max(0, container.radius - borderSize)
     property real imageOpacity: ConfigService.pref("pinOpacity", 100) / 100.0
     property bool alwaysOnTop: ConfigService.pref("pinAlwaysOnTop", true)
     property int pinIndex: 0
@@ -295,6 +299,12 @@ PanelWindow {
     }
 
     Component.onCompleted: {
+        if (visible && !_sourceReady) {
+            if (width > 0)
+                _sourceReady = true;
+            else
+                _awaitingWindowMap = true;
+        }
         Backend.call("pin.insets", null, res => {
             if (!pinWindow || pinWindow._destroyed || !res || res.error)
                 return;
@@ -687,8 +697,8 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             anchors.margins: pinWindow.borderSize
-            visible: pinWindow.hasFrame && !pinWindow.isMinimized && pinWindow.imageLoaded && pinWindow.frameParams.mode === "solid"
-            radius: Math.max(0, container.radius - pinWindow.borderSize)
+            visible: pinWindow.frameActive && pinWindow.frameParams.mode === "solid"
+            radius: pinWindow.innerCornerRadius
             color: pinWindow.hasFrame ? (pinWindow.frameParams.solidColor || "#1e1e2e") : "transparent"
         }
 
@@ -696,7 +706,7 @@ PanelWindow {
             id: pinFrameGradient
             anchors.fill: parent
             anchors.margins: pinWindow.borderSize
-            visible: pinWindow.hasFrame && !pinWindow.isMinimized && pinWindow.imageLoaded && pinWindow.frameParams.mode === "gradient"
+            visible: pinWindow.frameActive && pinWindow.frameParams.mode === "gradient"
             readonly property real angleRad: (pinWindow.hasFrame ? (Number(pinWindow.frameParams.gradientAngle) || 0) : 0) * Math.PI / 180
             layer.enabled: visible
             layer.effect: MultiEffect {
@@ -727,7 +737,7 @@ PanelWindow {
         Rectangle {
             id: pinFrameGradMask
             anchors.fill: pinFrameGradient
-            radius: Math.max(0, container.radius - pinWindow.borderSize)
+            radius: pinWindow.innerCornerRadius
             visible: false
             antialiasing: true
             layer.enabled: pinFrameGradient.visible
@@ -736,8 +746,8 @@ PanelWindow {
         RectangularShadow {
             readonly property var shadowParams: Helpers.getFrameShadowParams(pinWindow.frameShadow, img.width, img.height, 1.0)
             anchors.fill: img
-            visible: pinWindow.hasFrame && !pinWindow.isMinimized && pinWindow.imageLoaded && pinWindow.frameShadow > 0
-            radius: pinWindow.frameRadius * pinWindow.frameScale
+            visible: pinWindow.frameActive && pinWindow.frameShadow > 0
+            radius: pinWindow.effectiveFrameRadius
             blur: shadowParams.blur
             spread: 0
             offset.x: 0
@@ -748,7 +758,7 @@ PanelWindow {
         Image {
             id: img
             anchors.fill: parent
-            anchors.margins: pinWindow.borderSize + ((pinWindow.hasFrame && !pinWindow.isMinimized) ? Math.round(pinWindow.framePad * pinWindow.frameScale) : 0)
+            anchors.margins: pinWindow.borderSize + (pinWindow.showFrame ? Math.round(pinWindow.framePad * pinWindow.frameScale) : 0)
             source: pinWindow._sourceReady ? pinWindow.imageSource : ""
             asynchronous: true
             fillMode: Image.PreserveAspectFit
@@ -779,9 +789,9 @@ PanelWindow {
         Rectangle {
             id: imgMask
             anchors.fill: img
-            radius: (pinWindow.hasFrame && !pinWindow.isMinimized)
-                ? (pinWindow.frameRadius * pinWindow.frameScale)
-                : Math.max(0, container.radius - pinWindow.borderSize)
+            radius: pinWindow.showFrame
+                ? pinWindow.effectiveFrameRadius
+                : pinWindow.innerCornerRadius
             visible: false
             antialiasing: true
             layer.enabled: true
