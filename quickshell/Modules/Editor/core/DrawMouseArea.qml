@@ -52,9 +52,9 @@ MouseArea {
         if (wasDragging) {
             if (wasAltGpu) {
                 drawingCanvas.requestPaint();
-                handlesCanvas.requestPaint();
+                requestHandles();
             } else if (wasGpuMove) {
-                handlesCanvas.requestPaint();
+                requestHandles();
             } else {
                 drawingCanvas.requestPaint();
             }
@@ -70,18 +70,18 @@ MouseArea {
             _altTargetStroke = target;
             if (window.currentTool === "select" && window.selectedStroke !== target) {
                 window.selectedStroke = target;
-                handlesCanvas.requestPaint();
+                requestHandles();
             }
             window.activeHandle = "move";
             window.pressCoords = absPt;
             window.originalPoints = window.copyStrokePoints(target.points);
             _selectUndoPending = true;
-            if (window.currentTool !== "select" && Helpers.isOverlaySafe(target) && handlesCanvas) {
+            if (window.currentTool !== "select" && Helpers.isOverlaySafe(target) && target.tool !== "callout" && handlesCanvas) {
                 isAltGpuMove = true;
                 isDraggingSelectedStroke = true;
                 isGpuTranslatingMove = true;
                 drawingCanvas.requestPaint();
-                handlesCanvas.requestPaint();
+                requestHandles();
             }
         } else if (!_altMoveActive && window && (_altTargetStroke || isDraggingSelectedStroke || window.activeHandle === "move")) {
             finishAltMove(true);
@@ -94,11 +94,25 @@ MouseArea {
             requestOverlayOnlyPaint();
     }
 
-    function requestOverlayOnlyPaint() {
-        if (handlesCanvas)
-            handlesCanvas.requestPaint();
+    function requestOverlay() {
+        if (editorCanvas && editorCanvas.requestOverlayPaint)
+            editorCanvas.requestOverlayPaint();
         else if (overlayCanvas)
             overlayCanvas.requestPaint();
+    }
+
+    function requestHandles() {
+        if (editorCanvas && editorCanvas.requestHandlesPaint)
+            editorCanvas.requestHandlesPaint();
+        else if (handlesCanvas)
+            handlesCanvas.requestPaint();
+    }
+
+    function requestOverlayOnlyPaint() {
+        if (handlesCanvas)
+            requestHandles();
+        else if (overlayCanvas)
+            requestOverlay();
         else if (drawingCanvas)
             drawingCanvas.requestPaint();
     }
@@ -114,21 +128,52 @@ MouseArea {
         isAltGpuMove = false;
     }
 
+    function clampMoveDelta(stroke, origPoints, dx, dy) {
+        if (!stroke || !origPoints || origPoints.length === 0 || !editorCanvas)
+            return { dx: dx, dy: dy };
+        const tmp = Object.assign({}, stroke, { points: origPoints });
+        const b = Helpers.getStrokeBBox(tmp, window ? window.measureTextBounds : null);
+        const visualW = stroke.tool === "callout"
+            ? (stroke.borderWidth !== undefined ? stroke.borderWidth : 2)
+            : (stroke.tool === "highlighter" ? (stroke.width || 0) * Constants.highlighterScale : (stroke.width || 0));
+        const pad = (stroke.tool === "stamp" || stroke.tool === "text") ? 0 : visualW * 0.5;
+        const minX = editorCanvas.viewCropX;
+        const minY = editorCanvas.viewCropY;
+        const maxX = minX + editorCanvas.cropW;
+        const maxY = minY + editorCanvas.cropH;
+        const x1 = b.minX - pad;
+        const y1 = b.minY - pad;
+        const x2 = b.maxX + pad;
+        const y2 = b.maxY + pad;
+        let cdx = dx;
+        let cdy = dy;
+        if ((x2 - x1) <= (maxX - minX))
+            cdx = Math.max(minX - x1, Math.min(maxX - x2, dx));
+        else
+            cdx = Math.max(maxX - x2, Math.min(minX - x1, dx));
+        if ((y2 - y1) <= (maxY - minY))
+            cdy = Math.max(minY - y1, Math.min(maxY - y2, dy));
+        else
+            cdy = Math.max(maxY - y2, Math.min(minY - y1, dy));
+        return { dx: cdx, dy: cdy };
+    }
+
     function requestLivePaint(stroke) {
         if (stroke && stroke.tool === "spotlight" && editorCanvas) {
             editorCanvas._liveSpotlightRev += 1;
             if (editorCanvas.useLiveSpotlightOverlay) {
                 if ((isDraggingSelectedStroke || window.pastePreviewActive) && handlesCanvas)
-                    handlesCanvas.requestPaint();
+                    requestHandles();
                 return;
             }
         }
-        if ((isDraggingSelectedStroke || window.pastePreviewActive) && Helpers.isOverlaySafe(stroke) && handlesCanvas) {
-            handlesCanvas.requestPaint();
-            return;
+        if ((isDraggingSelectedStroke || window.pastePreviewActive || (window.currentTool === "select" && stroke === window.selectedStroke)) && handlesCanvas) {
+            requestHandles();
+            if (Helpers.isOverlaySafe(stroke))
+                return;
         }
-        if (overlayCanvas)
-            overlayCanvas.requestPaint();
+        if (overlayCanvas && (Helpers.isOverlaySafe(stroke) || overlayCanvas._hasContent))
+            requestOverlay();
         if ((!Helpers.isOverlaySafe(stroke) || !overlayCanvas) && drawingCanvas)
             drawingCanvas.requestPaint();
     }
@@ -416,17 +461,35 @@ MouseArea {
             const dx = absPt.x - window.pressCoords.x;
             const dy = absPt.y - window.pressCoords.y;
             const canGpuMove = Helpers.isOverlaySafe(window.selectedStroke)
+                && window.selectedStroke.tool !== "callout"
                 && (window.activeHandle === "move" || (window.activeHandle === "none" && !window.calloutDestDragging));
             let movedDx = dx;
             let movedDy = dy;
             if (window.activeHandle === "move") {
-                moveSelectedStroke(dx, dy, false);
+                const clamped = clampMoveDelta(window.selectedStroke, window.originalPoints, dx, dy);
+                movedDx = clamped.dx;
+                movedDy = clamped.dy;
+                moveSelectedStroke(movedDx, movedDy, false);
             } else if (window.activeHandle === "none") {
-                applyShiftLockedMove(mouse, absPt);
-                if (shiftLockAxis === "horizontal")
-                    movedDy = 0;
-                else if (shiftLockAxis === "vertical")
-                    movedDx = 0;
+                if (!window.calloutDestDragging) {
+                    const isShift = Boolean(mouse.modifiers & Qt.ShiftModifier);
+                    let sdx = dx;
+                    let sdy = dy;
+                    if (isShift) {
+                        if (shiftLockAxis === "none" && (Math.abs(dx) > 3 || Math.abs(dy) > 3))
+                            shiftLockAxis = Math.abs(dx) >= Math.abs(dy) ? "horizontal" : "vertical";
+                        if (shiftLockAxis === "horizontal") sdy = 0;
+                        else if (shiftLockAxis === "vertical") sdx = 0;
+                    } else {
+                        shiftLockAxis = "none";
+                    }
+                    const clamped = clampMoveDelta(window.selectedStroke, window.originalPoints, sdx, sdy);
+                    movedDx = clamped.dx;
+                    movedDy = clamped.dy;
+                    moveSelectedStroke(movedDx, movedDy, false);
+                } else {
+                    applyShiftLockedMove(mouse, absPt);
+                }
             } else {
                 resizeSelectedStroke(mouse, absPt);
             }
@@ -865,10 +928,11 @@ MouseArea {
             }
             const dx = absPt.x - window.pressCoords.x;
             const dy = absPt.y - window.pressCoords.y;
-            shiftStrokePoints(_altTargetStroke, dx, dy);
+            const clamped = clampMoveDelta(_altTargetStroke, window.originalPoints, dx, dy);
+            shiftStrokePoints(_altTargetStroke, clamped.dx, clamped.dy);
             if (isAltGpuMove) {
-                dragOffsetX = dx;
-                dragOffsetY = dy;
+                dragOffsetX = clamped.dx;
+                dragOffsetY = clamped.dy;
                 return;
             }
             window.replaceStroke(_altTargetStroke);
@@ -1001,7 +1065,7 @@ MouseArea {
             window.originalRotation = 0;
             if (wasDragging) {
                 if (wasGpuMove)
-                    handlesCanvas.requestPaint();
+                    requestHandles();
                 else if (!Helpers.isOverlaySafe(window.selectedStroke))
                     drawingCanvas.requestPaint();
             }
