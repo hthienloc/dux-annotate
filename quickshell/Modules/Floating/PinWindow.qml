@@ -886,7 +886,7 @@ PanelWindow {
             id: dndBadge
             visible: !pinWindow.isMinimized && (pinWindow.dndArmed || pinWindow.isExternalDragging)
             anchors.centerIn: parent
-            implicitWidth: dndBadgeRow.implicitWidth + Style.spacingM * 2
+            implicitWidth: dndBadgeIcon.width + dndBadgeRow.spacing + dndBadgeText.implicitWidth + Style.spacingM * 2
             width: Math.min(implicitWidth, Math.max(40, parent.width - Style.spacingS * 2))
             implicitHeight: dndBadgeRow.implicitHeight + Style.spacingS
             radius: Style.cornerRadiusFull
@@ -908,6 +908,7 @@ PanelWindow {
                 }
 
                 StyledText {
+                    id: dndBadgeText
                     width: Math.min(implicitWidth, Math.max(0, dndBadge.width - Style.spacingM * 2 - dndBadgeIcon.width - dndBadgeRow.spacing))
                     text: pinWindow.isExternalDragging ? I18n.tr("Dragging…") : I18n.tr("Drag to drop")
                     elide: Text.ElideRight

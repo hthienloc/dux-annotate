@@ -117,7 +117,7 @@ Item {
     DCard {
         id: panel
 
-        width: Math.max(260, contentCol.implicitWidth + Style.spacingL * 2)
+        width: 340
         implicitHeight: contentCol.implicitHeight + Style.spacingL * 2
         pad: Style.spacingL
         radius: Style.cornerRadiusXL

@@ -13,8 +13,10 @@ DDialog {
 
     embedded: false
     title: I18n.tr("History")
+    readonly property real _hostHeight: root.parent ? root.parent.height : 0
+
     maximumWidth: 880
-    maximumHeight: root.height > 0 ? Math.min(680, root.height - Style.spacingXL * 2) : 680
+    maximumHeight: root._hostHeight > 0 ? Math.min(680, root._hostHeight - Style.spacingXL * 2) : 680
     surfaceColor: Style.surfaceContainer
     surfaceRadius: Style.cornerRadiusXL
     onRejected: root.closeRequested()
@@ -22,7 +24,7 @@ DDialog {
     property bool _lastOpened: false
     property bool _confirmClear: false
 
-    readonly property real effectiveHeight: root.height > 0 ? Math.min(root.maximumHeight, Math.max(0, root.height - root.padding * 2)) : root.maximumHeight
+    readonly property real effectiveHeight: root._hostHeight > 0 ? Math.min(root.maximumHeight, Math.max(0, root._hostHeight - root.padding * 2)) : root.maximumHeight
     readonly property real galleryHeight: Math.max(0, root.effectiveHeight - root.bodyTop - root.padding - root.focusPadding * 2)
 
     Component.onCompleted: {
