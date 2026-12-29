@@ -4,12 +4,13 @@ import QtQuick
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 
-// Shared hover-action pill for recent/history thumbnail tiles using standard DActionButton feedback.
+// Shared hover/focus action pill for recent and history thumbnail tiles.
 Rectangle {
     id: root
 
     property bool showImageActions: true
     readonly property bool containsPointer: pillHover.hovered || copyBtn.hovered || pinBtn.hovered || removeBtn.hovered
+    readonly property bool hasFocus: copyBtn.visualFocus || pinBtn.visualFocus || removeBtn.visualFocus
 
     signal copyClicked
     signal pinClicked
@@ -29,16 +30,16 @@ Rectangle {
     Row {
         id: actionRow
         anchors.centerIn: parent
-        spacing: 2
+        spacing: Style.spacingXXS
 
         DActionButton {
             id: copyBtn
             visible: root.showImageActions
-            buttonSize: 26
-            iconSize: 15
+            buttonSize: Style.buttonHeightXS - Style.spacingXS
+            iconSize: Style.iconSizeSmall
             iconName: "content_copy"
-            iconColor: "#FFFFFF"
-            stateColor: "#FFFFFF"
+            iconColor: Style.contrastLight
+            stateColor: Style.contrastLight
             tooltipText: I18n.tr("Copy Image")
             onClicked: root.copyClicked()
         }
@@ -46,21 +47,21 @@ Rectangle {
         DActionButton {
             id: pinBtn
             visible: root.showImageActions
-            buttonSize: 26
-            iconSize: 15
+            buttonSize: Style.buttonHeightXS - Style.spacingXS
+            iconSize: Style.iconSizeSmall
             iconName: "push_pin"
-            iconColor: "#FFFFFF"
-            stateColor: "#FFFFFF"
+            iconColor: Style.contrastLight
+            stateColor: Style.contrastLight
             tooltipText: I18n.tr("Pin Floating Window")
             onClicked: root.pinClicked()
         }
 
         DActionButton {
             id: removeBtn
-            buttonSize: 26
-            iconSize: 15
+            buttonSize: Style.buttonHeightXS - Style.spacingXS
+            iconSize: Style.iconSizeSmall
             iconName: "close"
-            iconColor: (removeBtn.hovered || removeBtn.visualFocus) ? Style.onErrorContainer : "#FFFFFF"
+            iconColor: (removeBtn.hovered || removeBtn.visualFocus) ? Style.onErrorContainer : Style.contrastLight
             backgroundColor: (removeBtn.hovered || removeBtn.visualFocus) ? Style.errorContainer : "transparent"
             stateColor: Style.error
             tooltipText: I18n.tr("Remove")

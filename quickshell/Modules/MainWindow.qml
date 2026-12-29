@@ -325,6 +325,16 @@ FloatingWindow {
         targetWindow: window
     }
 
+    // Hide DWindowHeader's maximize button declaratively instead of walking internal children.
+    QtObject {
+        id: headerControls
+        readonly property bool canMinimize: windowControls.canMinimize
+        readonly property bool canMaximize: false
+        readonly property var targetWindow: windowControls.targetWindow
+        function tryMinimize() { windowControls.tryMinimize(); }
+        function tryToggleMaximize() {}
+    }
+
     FocusScope {
         id: focusScope
         readonly property bool isFloatingWindowSurface: true
@@ -591,7 +601,7 @@ FloatingWindow {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            controls: windowControls
+            controls: headerControls
             title: window.title
             titleFontSize: Style.fontSizeMedium
             titleAlignment: Text.AlignHCenter
@@ -599,19 +609,6 @@ FloatingWindow {
             verticalPadding: Style.spacingS
             closeVisible: false
             onCloseRequested: window.closeOrHide()
-            Component.onCompleted: {
-                // Hide DWindowHeader's built-in maximize button (closeVisible handles close declaratively).
-                for (let i = 0; i < header.children.length; i++) {
-                    const c = header.children[i];
-                    if (c && c.children) {
-                        for (let j = 0; j < c.children.length; j++) {
-                            const b = c.children[j];
-                            if (b && b.objectName === "maximizeWindow")
-                                b.visible = false;
-                        }
-                    }
-                }
-            }
 
             Row {
                 anchors.verticalCenter: parent.verticalCenter
@@ -778,13 +775,6 @@ FloatingWindow {
                 readonly property int galleryCols: isWide ? 3 : (workspace.width >= 560 ? 3 : 2)
                 readonly property var imageFilePattern: /\.(png|jpe?g|webp|bmp|gif|tiff?)$/i
 
-                function formatHoverLabel(item) {
-                    const name = (item && item.path ? item.path : "").split("/").pop();
-                    if (item && item.width > 0 && item.height > 0)
-                        return item.width + "×" + item.height + " · " + name;
-                    return name;
-                }
-
                 function pinPath(path) {
                     Backend.call("pin.open", { "path": path }, res => {
                         if (res && res.error)
@@ -835,7 +825,7 @@ FloatingWindow {
                                 implicitHeight: heroCol.implicitHeight + pad * 2
                                 radius: Style.cornerRadiusXL
                                 color: emptyDrop.containsDrag ? Style.surfaceContainerHighest : Style.surfaceContainerHigh
-                                border.width: emptyDrop.containsDrag ? 2 : 0
+                                border.width: emptyDrop.containsDrag ? Style.outlineWidthFocused : 0
                                 border.color: Style.primary
 
                                 Behavior on border.color {
@@ -947,7 +937,7 @@ FloatingWindow {
                                 implicitHeight: galleryCol.implicitHeight + pad * 2
                                 radius: Style.cornerRadiusXL
                                 color: emptyDrop.containsDrag ? Style.surfaceContainerHigh : Style.surfaceContainerLow
-                                border.width: emptyDrop.containsDrag ? 2 : 0
+                                border.width: emptyDrop.containsDrag ? Style.outlineWidthFocused : 0
                                 border.color: Style.primary
 
                                 Behavior on border.color {
@@ -995,95 +985,27 @@ FloatingWindow {
                                         columns: emptyState.galleryCols
                                         spacing: Style.spacingM
 
-                                        readonly property real tileW: Math.max(120, Math.floor((width - spacing * (columns - 1)) / columns))
+                                        readonly property real tileW: Math.max(0, Math.floor((width - spacing * (columns - 1)) / columns))
                                         readonly property real thumbH: Math.round(tileW * 10 / 16)
 
                                         Repeater {
                                             model: emptyState.visible ? emptyState.recentItems : []
 
-                                            delegate: StyledRect {
-                                                id: recentTile
+                                            delegate: HistoryThumbTile {
                                                 required property var modelData
-                                                readonly property bool hovered: tileHover.containsMouse || actionPill.containsPointer
 
                                                 width: recentGrid.tileW
                                                 height: recentGrid.thumbH
-                                                radius: Style.cornerRadiusL
-                                                color: Style.surfaceContainerHighest
-                                                border.width: recentTile.hovered ? 2 : Style.outlineWidth
-                                                border.color: recentTile.hovered ? Style.primary : Style.outlineVariant
-                                                clip: true
-
-                                                Behavior on border.color {
-                                                    enabled: !Style.reduceMotion
-                                                    ColorAnimation { duration: Style.expressiveDurations.expressiveFastEffects }
-                                                }
-
-                                                Image {
-                                                    id: recentThumb
-                                                    anchors.fill: parent
-                                                    source: emptyState.visible ? FilesService.toFileUri(recentTile.modelData.path) : ""
-                                                    fillMode: Image.PreserveAspectCrop
-                                                    asynchronous: true
-                                                    cache: false
-                                                    sourceSize.width: Math.max(256, Math.round(recentGrid.tileW * 1.5))
-                                                    sourceSize.height: Math.max(160, Math.round(recentGrid.thumbH * 1.5))
-                                                }
-
-                                                DIcon {
-                                                    anchors.centerIn: parent
-                                                    visible: recentThumb.status !== Image.Ready
-                                                    name: recentThumb.status === Image.Error ? "broken_image" : "image"
-                                                    size: Style.iconSizeMedium
-                                                    color: Style.onSurfaceVariant
-                                                }
-
-                                                MouseArea {
-                                                    id: tileHover
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: CaptureService.openFile(recentTile.modelData.path)
-                                                }
-
-                                                // Quick actions pill (hover only)
-                                                HistoryActionPill {
-                                                    id: actionPill
-                                                    visible: recentTile.hovered
-                                                    anchors.top: parent.top
-                                                    anchors.right: parent.right
-                                                    anchors.margins: Style.spacingXS
-                                                    onCopyClicked: CaptureService.copyImage(recentTile.modelData.path, res => {
-                                                        if (res && !res.error)
-                                                            window.showToast(I18n.tr("Copied to clipboard"), "check_circle");
-                                                    }, false)
-                                                    onPinClicked: emptyState.pinPath(recentTile.modelData.path)
-                                                    onRemoveClicked: HistoryService.deleteItem(recentTile.modelData.id)
-                                                }
-
-                                                // Compact info strip (hover only, keeps thumbnails clean by default)
-                                                Rectangle {
-                                                    visible: recentTile.hovered
-                                                    anchors.left: parent.left
-                                                    anchors.right: parent.right
-                                                    anchors.bottom: parent.bottom
-                                                    height: recentHoverText.implicitHeight + Style.spacingXS * 2
-                                                    color: Style.withAlpha(Style.scrimColor, 0.68)
-
-                                                    StyledText {
-                                                        id: recentHoverText
-                                                        anchors.left: parent.left
-                                                        anchors.right: parent.right
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        anchors.leftMargin: Style.spacingS
-                                                        anchors.rightMargin: Style.spacingS
-                                                        elide: Text.ElideMiddle
-                                                        text: emptyState.formatHoverLabel(recentTile.modelData)
-                                                        font.pixelSize: Style.fontSizeXSmall
-                                                        font.features: ({ "tnum": 1 })
-                                                        color: "#FFFFFF"
-                                                    }
-                                                }
+                                                item: modelData
+                                                sourceActive: emptyState.visible
+                                                includeFilenameInHover: true
+                                                onOpenRequested: CaptureService.openFile(modelData.path)
+                                                onCopyRequested: CaptureService.copyImage(modelData.path, res => {
+                                                    if (res && !res.error)
+                                                        window.showToast(I18n.tr("Copied to clipboard"), "check_circle");
+                                                }, false)
+                                                onPinRequested: emptyState.pinPath(modelData.path)
+                                                onRemoveRequested: HistoryService.deleteItem(modelData.id)
                                             }
                                         }
                                     }
@@ -1097,6 +1019,7 @@ FloatingWindow {
                     id: emptyDrop
                     anchors.fill: parent
                     enabled: !window.hasBlockingModal
+                    keys: ["text/uri-list"]
                     onEntered: drag => {
                         if (emptyState.firstDroppedImage(drag))
                             drag.acceptProposedAction();
@@ -1323,7 +1246,7 @@ FloatingWindow {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: parent.top
                 anchors.topMargin: Style.spacingM
-                z: 50
+                z: 1000
                 readonly property bool hasCustomColor: window.toastColor !== ""
                 readonly property color bgColor: hasCustomColor ? window.toastColor : Style.inverseSurface
                 readonly property color fgColor: {
@@ -1334,7 +1257,7 @@ FloatingWindow {
                 }
                 implicitWidth: toastRow.implicitWidth + Style.spacingL * 2
                 implicitHeight: Style.buttonHeightXS
-                radius: height / 2
+                radius: Style.cornerRadiusFull
                 color: bgColor
                 border.width: Style.outlineWidth
                 border.color: Style.withAlpha(fgColor, hasCustomColor ? 0.25 : 0.14)

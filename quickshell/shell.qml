@@ -22,8 +22,6 @@ ShellRoot {
     property var pinComponent: null
     property var pinnedWindows: []
 
-    readonly property var ownToplevel: ToplevelManager.toplevels.values.find(toplevel => toplevel.appId === appId) ?? null
-
     function hideWindow() {
         windowLoader.active = false;
     }
@@ -95,6 +93,8 @@ ShellRoot {
         const win = windowLoader.item as MainWindow;
         if (win && !win.visible)
             win.visible = true;
+        // Looked up on demand so window changes on the desktop never wake this UI.
+        const ownToplevel = ToplevelManager.toplevels.values.find(toplevel => toplevel.appId === root.appId) ?? null;
         if (!ownToplevel)
             return;
         if (ownToplevel.minimized)
