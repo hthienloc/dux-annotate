@@ -126,7 +126,7 @@ jobs:
           esac
 
           gh release create "$VERSION" \
-            --title "Release $VERSION" \
+            --title "$VERSION" \
             --notes-file /tmp/CHANGELOG.md \
             $PRERELEASE_FLAG
 
