@@ -204,7 +204,8 @@ FloatingWindow {
     // Driven by the same SpringMotion + defaultSpatial spring preset used by dux-shell.
     SpringMotion {
         id: historyMorphSpring
-        readonly property var preset: ThemeService.springPreset("defaultSpatial")
+        // Use fastSpatial for the non-morph modal fallback so opening/closing from the editor feels as snappy as DDialog.
+        readonly property var preset: ThemeService.springPreset(window.historyMorphMode ? "defaultSpatial" : "fastSpatial")
         enabled: true
         reducedMotion: Style.reduceMotion
         stiffness: preset.stiffness
@@ -744,7 +745,6 @@ FloatingWindow {
 
         DWindowHeader {
             id: header
-            enabled: !window.historyOpen
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
@@ -902,7 +902,7 @@ FloatingWindow {
             anchors.leftMargin: Style.spacingS
             anchors.rightMargin: header.buttonsReserve
             z: header.z + 1
-            enabled: !header.compositorDecorated && !window.historyOpen
+            enabled: !header.compositorDecorated
             cursorShape: Qt.OpenHandCursor
             onPressed: headerControls.tryStartMove()
         }
@@ -1369,7 +1369,7 @@ FloatingWindow {
                 anchors.fill: parent
                 z: 59
                 color: Style.backdropColor
-                opacity: Style.scrimAlpha * (window.historyMorphActive ? historyShell.t : (window.historyOpen ? 1 : 0))
+                opacity: Style.scrimAlpha * (window.historyMorphActive ? (historyShell.useMorph ? historyShell.t : historyShell.fallbackOpacity) : (window.historyOpen ? 1 : 0))
                 visible: opacity > 0.001 || window.historyMorphActive
 
                 MouseArea {
@@ -1398,7 +1398,7 @@ FloatingWindow {
                 readonly property real shellW: useMorph ? Math.max(0, window.historyMorphSrc.width + (dst.width - window.historyMorphSrc.width) * p) : dst.width
                 readonly property real shellH: useMorph ? Math.max(0, window.historyMorphSrc.height + (dst.height - window.historyMorphSrc.height) * p) : dst.height
                 readonly property real fallbackScale: (!useMorph && window.historyMorphActive) ? (Style.popupEnterScale + (1 - Style.popupEnterScale) * t) : 1
-                readonly property real fallbackOpacity: (!useMorph && window.historyMorphActive) ? t : 1
+                readonly property real fallbackOpacity: (!useMorph && window.historyMorphActive) ? Math.min(1, t * 2.5) : 1
 
                 // Fixed-size shadow scaled on the GPU avoids re-allocating the shadow blur texture every frame.
                 ElevationShadow {
@@ -1493,7 +1493,8 @@ FloatingWindow {
                         visible: window.historyOpen || window.historyKeepAlive
                         enabled: window.historyOpen
                         focus: window.historyOpen
-                        asynchronous: true
+                        // Async only for idle empty-screen preload; load immediately when explicitly opened inside the editor.
+                        asynchronous: !window.historyOpen
                         onStatusChanged: {
                             if (status === Loader.Ready && window.historyOpen && item)
                                 item.forceActiveFocus();
