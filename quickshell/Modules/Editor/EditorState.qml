@@ -1078,9 +1078,17 @@ Item {
         if (target) {
             target.width = scaledWidth(strokeArg, t);
             if (t === "callout" && target.points && target.points.length === 4) {
+                const visX = hasSelection ? cropRect.x : 0;
+                const visY = hasSelection ? cropRect.y : 0;
+                const visW = hasSelection && cropRect.width > 0 ? cropRect.width : screenshotWidth;
+                const visH = hasSelection && cropRect.height > 0 ? cropRect.height : screenshotHeight;
+                const pad = Math.min(Helpers.getStrokeVisualWidth(target) * 0.5, visW * 0.5, visH * 0.5);
+                const bounds = { minX: visX + pad, minY: visY + pad, maxX: visX + visW - pad, maxY: visY + visH - pad };
                 const dstEnd = Helpers.computeCalloutDestEnd(target.points[0], target.points[1], target.points[2], clamped / 100.0);
+                const clampedDst = Helpers.clampCalloutDestRect(target.points[2], dstEnd, bounds);
                 const pts = target.points.slice();
-                pts[3] = Qt.point(dstEnd.x, dstEnd.y);
+                pts[2] = Qt.point(clampedDst.start.x, clampedDst.start.y);
+                pts[3] = Qt.point(clampedDst.end.x, clampedDst.end.y);
                 target.points = pts;
             }
             needsPaint = true;

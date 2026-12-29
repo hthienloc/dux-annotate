@@ -182,22 +182,20 @@ function getCalloutPlacement(p0, p1, zoom, visibleX, visibleY, visibleWidth, vis
 
     let destinationX = directionX > 0 ? sourceEnd.x + margin : sourceStart.x - destinationWidth - margin;
     let destinationY = directionY > 0 ? sourceEnd.y + margin : sourceStart.y - destinationHeight - margin;
-    const rightBound = visibleX + visibleWidth - destinationWidth - margin;
-    const bottomBound = visibleY + visibleHeight - destinationHeight - margin;
-    destinationX = Math.max(visibleX + margin, Math.min(destinationX, rightBound));
-    destinationY = Math.max(visibleY + margin, Math.min(destinationY, bottomBound));
+    const innerBounds = (destinationWidth <= visibleWidth - margin * 2 && destinationHeight <= visibleHeight - margin * 2)
+        ? { minX: visibleX + margin, minY: visibleY + margin, maxX: visibleX + visibleWidth - margin, maxY: visibleY + visibleHeight - margin }
+        : { minX: visibleX, minY: visibleY, maxX: visibleX + visibleWidth, maxY: visibleY + visibleHeight };
+    const clampedDest = clampCalloutDestRect(
+        { x: destinationX, y: destinationY },
+        { x: destinationX + destinationWidth, y: destinationY + destinationHeight },
+        innerBounds
+    );
 
     return {
         sourceStart: sourceStart,
         sourceEnd: sourceEnd,
-        destinationStart: {
-            x: destinationX,
-            y: destinationY
-        },
-        destinationEnd: {
-            x: destinationX + destinationWidth,
-            y: destinationY + destinationHeight
-        }
+        destinationStart: clampedDest.start,
+        destinationEnd: clampedDest.end
     };
 }
 
@@ -965,6 +963,31 @@ function computeCalloutDestEnd(srcP0, srcP1, dstP0, zoom) {
     return {
         x: dstP0.x + Math.abs(srcP1.x - srcP0.x) * zoom,
         y: dstP0.y + Math.abs(srcP1.y - srcP0.y) * zoom
+    };
+}
+
+/**
+ * Fits and shifts a callout destination rectangle inside canvas bounds while preserving aspect ratio.
+ * @param {object} dstP0 - Destination rect start point.
+ * @param {object} dstEnd - Destination rect end point.
+ * @param {object} bounds - Canvas bounds { minX, minY, maxX, maxY }.
+ * @returns {{start: {x: number, y: number}, end: {x: number, y: number}}} Clamped rect endpoints.
+ */
+function clampCalloutDestRect(dstP0, dstEnd, bounds) {
+    if (!bounds)
+        return { start: { x: dstP0.x, y: dstP0.y }, end: { x: dstEnd.x, y: dstEnd.y } };
+    const rawW = Math.abs(dstEnd.x - dstP0.x);
+    const rawH = Math.abs(dstEnd.y - dstP0.y);
+    const availW = Math.max(0, bounds.maxX - bounds.minX);
+    const availH = Math.max(0, bounds.maxY - bounds.minY);
+    const fit = Math.min(1, rawW > 0 ? availW / rawW : 1, rawH > 0 ? availH / rawH : 1);
+    const w = rawW * fit;
+    const h = rawH * fit;
+    const x = Math.max(bounds.minX, Math.min(dstP0.x, bounds.maxX - w));
+    const y = Math.max(bounds.minY, Math.min(dstP0.y, bounds.maxY - h));
+    return {
+        start: { x: x, y: y },
+        end: { x: x + w, y: y + h }
     };
 }
 

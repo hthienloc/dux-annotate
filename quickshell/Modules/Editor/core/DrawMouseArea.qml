@@ -361,8 +361,14 @@ MouseArea {
             for (let i = 0; i < window.originalPoints.length; i++) {
                 newPoints.push(Qt.point(window.originalPoints[i].x, window.originalPoints[i].y));
             }
-            newPoints[2] = Qt.point(window.originalPoints[2].x + dx, window.originalPoints[2].y + dy);
-            newPoints[3] = Qt.point(window.originalPoints[3].x + dx, window.originalPoints[3].y + dy);
+            const bounds = strokeCanvasBounds(window.selectedStroke);
+            const clampedDst = Helpers.clampCalloutDestRect(
+                { x: window.originalPoints[2].x + dx, y: window.originalPoints[2].y + dy },
+                { x: window.originalPoints[3].x + dx, y: window.originalPoints[3].y + dy },
+                bounds
+            );
+            newPoints[2] = Qt.point(clampedDst.start.x, clampedDst.start.y);
+            newPoints[3] = Qt.point(clampedDst.end.x, clampedDst.end.y);
             window.selectedStroke.points = newPoints;
             return;
         }
@@ -455,7 +461,9 @@ MouseArea {
             newPoints[0] = resized.start;
             newPoints[1] = resized.end;
             const dstEnd = Helpers.computeCalloutDestEnd(resized.start, resized.end, newPoints[2], window.selectedStroke.width / 100.0);
-            newPoints[3] = Qt.point(dstEnd.x, dstEnd.y);
+            const clampedDst = Helpers.clampCalloutDestRect(newPoints[2], dstEnd, bounds);
+            newPoints[2] = Qt.point(clampedDst.start.x, clampedDst.start.y);
+            newPoints[3] = Qt.point(clampedDst.end.x, clampedDst.end.y);
             window.selectedStroke.points = newPoints;
             return;
         }
@@ -1136,14 +1144,19 @@ MouseArea {
 
             if (window.selectedStroke.points.length === 4) {
                 const zoom = nextZoom / 100.0;
+                const bounds = strokeCanvasBounds(window.selectedStroke);
                 const newPoints = [...window.selectedStroke.points];
                 const dstEnd = Helpers.computeCalloutDestEnd(newPoints[0], newPoints[1], newPoints[2], zoom);
-                newPoints[3] = Qt.point(dstEnd.x, dstEnd.y);
+                const clampedDst = Helpers.clampCalloutDestRect(newPoints[2], dstEnd, bounds);
+                newPoints[2] = Qt.point(clampedDst.start.x, clampedDst.start.y);
+                newPoints[3] = Qt.point(clampedDst.end.x, clampedDst.end.y);
                 window.selectedStroke.points = newPoints;
 
                 if (window.originalPoints.length === 4) {
                     const origDstEnd = Helpers.computeCalloutDestEnd(newPoints[0], newPoints[1], window.originalPoints[2], zoom);
-                    window.originalPoints[3] = Qt.point(origDstEnd.x, origDstEnd.y);
+                    const clampedOrigDst = Helpers.clampCalloutDestRect(window.originalPoints[2], origDstEnd, bounds);
+                    window.originalPoints[2] = Qt.point(clampedOrigDst.start.x, clampedOrigDst.start.y);
+                    window.originalPoints[3] = Qt.point(clampedOrigDst.end.x, clampedOrigDst.end.y);
                 }
             }
 
