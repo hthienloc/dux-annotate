@@ -515,6 +515,64 @@ func TestExportSaveStripExifAndInvalidFormat(t *testing.T) {
 	assert.True(t, os.IsNotExist(err))
 }
 
+func injectPNGChunk(t *testing.T, src []byte, chunkType string, payload []byte) []byte {
+	t.Helper()
+	var chunk bytes.Buffer
+	require.NoError(t, binary.Write(&chunk, binary.BigEndian, uint32(len(payload))))
+	chunk.WriteString(chunkType)
+	chunk.Write(payload)
+	crc := crc32.ChecksumIEEE(chunk.Bytes()[4:])
+	require.NoError(t, binary.Write(&chunk, binary.BigEndian, crc))
+	split := bytes.Index(src, []byte("IDAT")) - 4
+	require.Greater(t, split, 8)
+	var out bytes.Buffer
+	out.Write(src[:split])
+	out.Write(chunk.Bytes())
+	out.Write(src[split:])
+	return out.Bytes()
+}
+
+func TestStripImageMetadataChunks(t *testing.T) {
+	base := makeTestPNG(t, 8, 6)
+
+	// Clean PNG passes through without re-encoding.
+	clean, err := stripImageMetadata(base)
+	require.NoError(t, err)
+	assert.Equal(t, base, clean)
+
+	// Drops tEXt/eXIf/trailing bytes while keeping tRNS and valid pixels.
+	withMeta := injectPNGChunk(t, base, "tEXt", []byte("Author\x00secret"))
+	withMeta = injectPNGChunk(t, withMeta, "eXIf", []byte("exif-blob"))
+	withMeta = injectPNGChunk(t, withMeta, "tRNS", []byte{0x00, 0x01})
+	withMeta = append(withMeta, []byte("trailing-junk")...)
+
+	stripped, err := stripImageMetadata(withMeta)
+	require.NoError(t, err)
+	assert.NotContains(t, string(stripped), "secret")
+	assert.NotContains(t, string(stripped), "exif-blob")
+	assert.NotContains(t, string(stripped), "trailing-junk")
+	assert.Contains(t, string(stripped), "tRNS")
+
+	origImg, err := png.Decode(bytes.NewReader(base))
+	require.NoError(t, err)
+	// Verify clean stripped copy (without artificial tRNS payload) decodes pixel-identical.
+	onlyMeta := injectPNGChunk(t, base, "tEXt", []byte("Software\x00demo"))
+	onlyMetaStripped, err := stripImageMetadata(onlyMeta)
+	require.NoError(t, err)
+	strippedImg, err := png.Decode(bytes.NewReader(onlyMetaStripped))
+	require.NoError(t, err)
+	assert.Equal(t, origImg.Bounds(), strippedImg.Bounds())
+	assert.Equal(t, origImg.At(0, 0), strippedImg.At(0, 0))
+
+	// Invalid inputs fail loudly.
+	_, err = stripImageMetadata([]byte("not-a-png"))
+	assert.Error(t, err)
+	_, err = stripImageMetadata(base[:20])
+	assert.Error(t, err)
+	_, err = stripImageMetadata(base[:len(base)-12])
+	assert.Error(t, err)
+}
+
 func TestToolsQRInvertedFallback(t *testing.T) {
 	b := startBackend(t)
 	binDir := t.TempDir()

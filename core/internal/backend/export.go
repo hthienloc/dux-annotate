@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -359,41 +360,8 @@ func writeJPEGImage(img image.Image, outPath string, quality int) error {
 	return atomicfile.WriteFile(outPath, jpgBuf.Bytes(), 0o644)
 }
 
-func writeFormattedImage(ctx context.Context, pngBytes []byte, outPath, format string, quality int, stripExif bool) error {
-	if quality < minImageQuality || quality > maxImageQuality {
-		quality = defaultJPEGQuality
-	}
-	switch format {
-	case "png":
-		return atomicfile.WriteFile(outPath, pngBytes, 0o644)
-	case "jpg":
-		if _, err := exec.LookPath("magick"); err == nil {
-			return runMagickConvert(ctx, pngBytes, outPath, format, quality, stripExif)
-		}
-		img, _, err := image.Decode(bytes.NewReader(pngBytes))
-		if err != nil {
-			return err
-		}
-		return writeJPEGImage(img, outPath, quality)
-	case "webp":
-		return runMagickConvert(ctx, pngBytes, outPath, format, quality, stripExif)
-	case "pdf":
-		return writeSinglePagePDF(pngBytes, outPath, quality)
-	default:
-		return fmt.Errorf("unsupported format: %s", format)
-	}
-}
-
-// writeSinglePagePDF encodes pngBytes as a self-contained single-page PDF
+// writeSinglePagePDFImage encodes img as a self-contained single-page PDF
 // using a JPEG DCTDecode image stream (pure Go, no external img2pdf needed).
-func writeSinglePagePDF(pngBytes []byte, outPath string, quality int) error {
-	img, _, err := image.Decode(bytes.NewReader(pngBytes))
-	if err != nil {
-		return err
-	}
-	return writeSinglePagePDFImage(img, outPath, quality)
-}
-
 func writeSinglePagePDFImage(img image.Image, outPath string, quality int) error {
 	var jpgBuf bytes.Buffer
 	if err := jpeg.Encode(&jpgBuf, img, &jpeg.Options{Quality: quality}); err != nil {
@@ -522,15 +490,55 @@ func expandFilenameTemplate(tmpl string, now time.Time) string {
 	return name
 }
 
-// stripImageMetadata re-encodes a PNG, dropping all ancillary metadata chunks.
+var pngSignature = []byte("\x89PNG\r\n\x1a\n")
+
+// stripImageMetadata drops ancillary PNG chunks (keeping critical chunks and tRNS
+// for transparency) without decoding or re-encoding image pixels.
 func stripImageMetadata(pngBytes []byte) ([]byte, error) {
-	img, err := png.Decode(bytes.NewReader(pngBytes))
-	if err != nil {
-		return nil, err
+	if len(pngBytes) < len(pngSignature) || !bytes.Equal(pngBytes[:len(pngSignature)], pngSignature) {
+		return nil, fmt.Errorf("invalid PNG signature")
 	}
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return nil, err
+	var (
+		out      bytes.Buffer
+		dropped  bool
+		seenIHDR bool
+		seenIEND bool
+	)
+	pos := len(pngSignature)
+	for pos < len(pngBytes) {
+		if len(pngBytes)-pos < 12 {
+			return nil, fmt.Errorf("truncated PNG chunk header at offset %d", pos)
+		}
+		length := binary.BigEndian.Uint32(pngBytes[pos : pos+4])
+		if uint64(length) > uint64(len(pngBytes)-pos-12) {
+			return nil, fmt.Errorf("truncated PNG chunk payload at offset %d", pos)
+		}
+		chunkType := string(pngBytes[pos+4 : pos+8])
+		end := pos + 12 + int(length)
+		if chunkType == "IHDR" {
+			seenIHDR = true
+		}
+		keep := chunkType[0]&0x20 == 0 || chunkType == "tRNS"
+		if keep {
+			if dropped {
+				out.Write(pngBytes[pos:end])
+			}
+		} else if !dropped {
+			out.Grow(len(pngBytes) - (end - pos))
+			out.Write(pngBytes[:pos])
+			dropped = true
+		}
+		pos = end
+		if chunkType == "IEND" {
+			seenIEND = true
+			break
+		}
 	}
-	return buf.Bytes(), nil
+	if !seenIHDR || !seenIEND {
+		return nil, fmt.Errorf("incomplete PNG stream (ihdr=%v iend=%v)", seenIHDR, seenIEND)
+	}
+	if !dropped {
+		return pngBytes[:pos], nil
+	}
+	return out.Bytes(), nil
 }
