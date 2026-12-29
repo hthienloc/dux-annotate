@@ -473,6 +473,7 @@ FloatingWindow {
         readonly property bool canMaximize: false
         readonly property var targetWindow: windowControls.targetWindow
         function tryMinimize() { windowControls.tryMinimize(); }
+        function tryStartMove() { windowControls.tryStartMove(); }
         function tryToggleMaximize() {}
     }
 
@@ -796,6 +797,7 @@ FloatingWindow {
 
         // Left-side symmetrical header controls (Menu | [Undo Redo] | Zoom pill)
         Row {
+            id: headerLeftControls
             anchors.left: header.left
             anchors.leftMargin: Style.spacingL
             anchors.verticalCenter: header.verticalCenter
@@ -884,6 +886,21 @@ FloatingWindow {
                     }
                 }
             }
+        }
+
+        // Overlay drag handle over the empty title region to show open-hand cursor without patching DWindowHeader.
+        MouseArea {
+            id: headerDragArea
+            anchors.left: headerLeftControls.right
+            anchors.right: header.right
+            anchors.top: header.top
+            anchors.bottom: header.bottom
+            anchors.leftMargin: Style.spacingS
+            anchors.rightMargin: header.buttonsReserve
+            z: header.z + 1
+            enabled: !header.compositorDecorated && !window.historyOpen
+            cursorShape: Qt.OpenHandCursor
+            onPressed: headerControls.tryStartMove()
         }
 
         // Workspace
