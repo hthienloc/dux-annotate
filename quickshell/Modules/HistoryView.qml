@@ -9,18 +9,20 @@ DDialog {
     id: root
 
     signal closeRequested
+    signal toastRequested(string message, string icon)
 
     embedded: false
     title: I18n.tr("History")
     maximumWidth: 880
-    maximumHeight: Math.max(420, Math.min(680, root.height > 0 ? root.height - Style.spacingXL * 2 : 680))
+    maximumHeight: root.height > 0 ? Math.min(680, root.height - Style.spacingXL * 2) : 680
     surfaceColor: Style.surfaceContainer
     surfaceRadius: Style.cornerRadiusXL
     onRejected: root.closeRequested()
 
     property bool _lastOpened: false
 
-    readonly property real galleryHeight: Math.max(260, root.maximumHeight - root.bodyTop - root.padding - root.focusPadding * 2)
+    readonly property real effectiveHeight: root.height > 0 ? Math.min(root.maximumHeight, Math.max(0, root.height - root.padding * 2)) : root.maximumHeight
+    readonly property real galleryHeight: Math.max(0, root.effectiveHeight - root.bodyTop - root.padding - root.focusPadding * 2)
 
     Component.onCompleted: {
         if (!_lastOpened) {
@@ -52,10 +54,11 @@ DDialog {
 
     function pinItem(path) {
         Backend.call("pin.open", { "path": path }, res => {
-            if (res?.error)
-                console.warn("pin.open failed:", res.error);
-            else
-                root.closeRequested();
+            if (res?.error) {
+                root.toastRequested(res.error, "error");
+                return;
+            }
+            root.closeRequested();
         });
     }
 
@@ -130,10 +133,10 @@ DDialog {
 
             readonly property int cols: width >= 620 ? 3 : 2
             readonly property real gap: Style.spacingM
-            readonly property real tileW: Math.max(140, Math.floor((width - gap * (cols - 1)) / cols))
-            readonly property real tileH: Math.round(tileW * 10 / 16)
+            readonly property real cellTileW: Math.max(0, (width - gap * (cols - 1)) / cols)
+            readonly property real tileH: Math.round(Math.max(140, cellTileW) * 10 / 16)
 
-            cellWidth: width / cols
+            cellWidth: cols > 0 ? width / cols : 0
             cellHeight: tileH + gap
             boundsBehavior: Flickable.StopAtBounds
 
@@ -150,8 +153,8 @@ DDialog {
                 height: historyGrid.cellHeight
 
                 StyledRect {
-                    x: cell.colIdx * (historyGrid.cellWidth - width) / Math.max(1, historyGrid.cols - 1)
-                    width: historyGrid.width / historyGrid.cols - historyGrid.gap * (historyGrid.cols - 1) / historyGrid.cols
+                    x: Math.max(0, cell.colIdx * (historyGrid.cellWidth - width) / Math.max(1, historyGrid.cols - 1))
+                    width: historyGrid.cellTileW
                     height: historyGrid.tileH
                     radius: Style.cornerRadiusL
                     color: Style.surfaceContainerHighest
@@ -219,7 +222,10 @@ DDialog {
                         anchors.top: parent.top
                         anchors.right: parent.right
                         anchors.margins: Style.spacingXS
-                        onCopyClicked: CaptureService.copyImage(cell.modelData.path, null)
+                        onCopyClicked: CaptureService.copyImage(cell.modelData.path, res => {
+                            if (res && !res.error)
+                                root.toastRequested(I18n.tr("Copied to clipboard"), "check_circle");
+                        })
                         onPinClicked: root.pinItem(cell.modelData.path)
                         onRemoveClicked: HistoryService.deleteItem(cell.modelData.id)
                     }

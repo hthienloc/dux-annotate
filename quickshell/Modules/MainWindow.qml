@@ -768,7 +768,7 @@ FloatingWindow {
                     const out = [];
                     for (let i = 0; i < list.length && out.length < 6; i++) {
                         const it = list[i];
-                        if (it && it.path && !/\.pdf$/i.test(it.path))
+                        if (it && it.path && imageFilePattern.test(it.path))
                             out.push(it);
                     }
                     return out;
@@ -828,10 +828,11 @@ FloatingWindow {
 
                             // Action card (tonal surface, intentionally minimal)
                             DCard {
+                                pad: Style.spacingXL
                                 Layout.preferredWidth: emptyState.isWide ? 276 : -1
                                 Layout.fillWidth: !emptyState.isWide
                                 Layout.fillHeight: emptyState.isWide
-                                implicitHeight: heroCol.implicitHeight + Style.spacingXL * 2
+                                implicitHeight: heroCol.implicitHeight + pad * 2
                                 radius: Style.cornerRadiusXL
                                 color: emptyDrop.containsDrag ? Style.surfaceContainerHighest : Style.surfaceContainerHigh
                                 border.width: emptyDrop.containsDrag ? 2 : 0
@@ -845,7 +846,7 @@ FloatingWindow {
                                 ColumnLayout {
                                     id: heroCol
                                     anchors.centerIn: parent
-                                    width: parent.width - Style.spacingXL * 2
+                                    width: parent.width
                                     spacing: Style.spacingL
 
                                     Column {
@@ -940,9 +941,10 @@ FloatingWindow {
 
                             // Recent gallery container (distinct darker tonal surface, image-first)
                             DCard {
+                                pad: Style.spacingL
                                 visible: emptyState.hasRecent
                                 Layout.fillWidth: true
-                                implicitHeight: galleryCol.implicitHeight + Style.spacingL * 2
+                                implicitHeight: galleryCol.implicitHeight + pad * 2
                                 radius: Style.cornerRadiusXL
                                 color: emptyDrop.containsDrag ? Style.surfaceContainerHigh : Style.surfaceContainerLow
                                 border.width: emptyDrop.containsDrag ? 2 : 0
@@ -956,7 +958,6 @@ FloatingWindow {
                                 ColumnLayout {
                                     id: galleryCol
                                     anchors.fill: parent
-                                    anchors.margins: Style.spacingL
                                     spacing: Style.spacingM
 
                                     Item {
@@ -1052,7 +1053,10 @@ FloatingWindow {
                                                     anchors.top: parent.top
                                                     anchors.right: parent.right
                                                     anchors.margins: Style.spacingXS
-                                                    onCopyClicked: CaptureService.copyImage(recentTile.modelData.path, null, false)
+                                                    onCopyClicked: CaptureService.copyImage(recentTile.modelData.path, res => {
+                                                        if (res && !res.error)
+                                                            window.showToast(I18n.tr("Copied to clipboard"), "check_circle");
+                                                    }, false)
                                                     onPinClicked: emptyState.pinPath(recentTile.modelData.path)
                                                     onRemoveClicked: HistoryService.deleteItem(recentTile.modelData.id)
                                                 }
@@ -1092,6 +1096,7 @@ FloatingWindow {
                 DropArea {
                     id: emptyDrop
                     anchors.fill: parent
+                    enabled: !window.hasBlockingModal
                     onEntered: drag => {
                         if (emptyState.firstDroppedImage(drag))
                             drag.acceptProposedAction();
@@ -1285,6 +1290,7 @@ FloatingWindow {
                     opened: window.historyOpen
                     onActiveChanged: if (!active && !window.historyOpen) window.historyKeepAlive = false
                     onCloseRequested: window.historyOpen = false
+                    onToastRequested: (msg, icon) => window.showToast(msg, icon)
                 }
             }
 

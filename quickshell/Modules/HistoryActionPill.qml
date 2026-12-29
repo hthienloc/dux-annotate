@@ -35,7 +35,6 @@ Rectangle {
             id: copyBtn
             visible: root.showImageActions
             buttonSize: 26
-            width: 26
             iconSize: 15
             iconName: "content_copy"
             iconColor: "#FFFFFF"
@@ -48,7 +47,6 @@ Rectangle {
             id: pinBtn
             visible: root.showImageActions
             buttonSize: 26
-            width: 26
             iconSize: 15
             iconName: "push_pin"
             iconColor: "#FFFFFF"
@@ -60,11 +58,10 @@ Rectangle {
         DActionButton {
             id: removeBtn
             buttonSize: 26
-            width: 26
             iconSize: 15
             iconName: "close"
-            iconColor: removeBtn.hovered ? Style.error : "#FFFFFF"
-            backgroundColor: removeBtn.hovered ? Style.withAlpha(Style.errorContainer, 0.72) : "transparent"
+            iconColor: (removeBtn.hovered || removeBtn.visualFocus) ? Style.onErrorContainer : "#FFFFFF"
+            backgroundColor: (removeBtn.hovered || removeBtn.visualFocus) ? Style.errorContainer : "transparent"
             stateColor: Style.error
             tooltipText: I18n.tr("Remove")
             onClicked: root.removeClicked()
