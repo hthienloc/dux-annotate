@@ -249,7 +249,14 @@ Item {
             ? root.editorState.getPastePreviewStroke()
             : null;
         const bakePaste = pastePreview && !Helpers.isOverlaySafe(pastePreview);
-        const skipDragged = skipEditing && root.editorState.currentTool === "select" && Helpers.isOverlaySafe(root.editorState.selectedStroke);
+        const useAltGpu = drawMouseArea.isAltGpuMove && Helpers.isOverlaySafe(drawMouseArea._altTargetStroke);
+        const skipDragged = skipEditing && (
+            useAltGpu
+            || (root.editorState.currentTool === "select" && Helpers.isOverlaySafe(root.editorState.selectedStroke))
+        );
+        const skippedStroke = useAltGpu
+            ? drawMouseArea._altTargetStroke
+            : root.editorState.selectedStroke;
 
         const spotlights = [];
         const rest = [];
@@ -262,7 +269,7 @@ Item {
             } else {
                 if (skipEditing && root.editorState.isTyping && stroke === root.editorState.editingStroke)
                     continue;
-                if (skipDragged && stroke === root.editorState.selectedStroke)
+                if (skipDragged && stroke === skippedStroke)
                     continue;
                 rest.push(stroke);
             }
@@ -323,7 +330,7 @@ Item {
             drawingCanvas.requestPaint();
             if (overlayCanvas._hasContent || (root.editorState.showAnnotations && Helpers.isOverlaySafe(root.editorState.currentStroke)))
                 overlayCanvas.requestPaint();
-            if (root.editorState.showAnnotations && root.editorState.currentTool === "select"
+            if (root.editorState.showAnnotations && (root.editorState.currentTool === "select" || drawMouseArea.isAltGpuMove)
                 && !(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight"))
                 handlesCanvas.requestPaint();
         }
@@ -646,17 +653,23 @@ Item {
                 ctx.save();
                 ctx.translate(pad, pad);
 
-                if (root.editorState.showAnnotations && root.editorState.currentTool === "select") {
+                if (root.editorState.showAnnotations && (root.editorState.currentTool === "select" || drawMouseArea.isAltGpuMove)) {
                     ctx.scale(root.canvasScale, root.canvasScale);
                     ctx.translate(-root.viewCropX, -root.viewCropY);
                     if (drawMouseArea.isGpuTranslatingMove)
                         ctx.translate(-drawMouseArea.dragOffsetX, -drawMouseArea.dragOffsetY);
 
-                    const sel = root.editorState.selectedStroke;
-                    const pastePreview = root.editorState.pastePreviewActive ? root.editorState.getPastePreviewStroke() : null;
-                    const liveStroke = Helpers.isOverlaySafe(pastePreview)
+                    const inSelectMode = root.editorState.currentTool === "select";
+                    const sel = drawMouseArea.isAltGpuMove
+                        ? drawMouseArea._altTargetStroke
+                        : (inSelectMode ? root.editorState.selectedStroke : null);
+                    const pastePreview = (inSelectMode && !drawMouseArea.isAltGpuMove && root.editorState.pastePreviewActive) ? root.editorState.getPastePreviewStroke() : null;
+                    const candidate = Helpers.isOverlaySafe(pastePreview)
                         ? pastePreview
                         : (Helpers.isOverlaySafe(sel) ? sel : null);
+                    const liveStroke = (candidate && !(root.editorState.isTyping && candidate === root.editorState.editingStroke))
+                        ? candidate
+                        : null;
                     if (liveStroke) {
                         ctx.save();
                         if (!drawMouseArea.isGpuTranslatingMove) {
@@ -671,12 +684,12 @@ Item {
                         DrawingRenderer.drawStroke(ctx, liveStroke, Helpers, Qt, Style, renderConfig);
                         ctx.restore();
                     }
-                    if (!drawMouseArea.isDraggingSelectedStroke && drawMouseArea.hoveredStrokeIdx >= 0 && drawMouseArea.hoveredStrokeIdx < root.editorState.strokes.length) {
+                    if (inSelectMode && !drawMouseArea.isDraggingSelectedStroke && drawMouseArea.hoveredStrokeIdx >= 0 && drawMouseArea.hoveredStrokeIdx < root.editorState.strokes.length) {
                         const hovered = root.editorState.strokes[drawMouseArea.hoveredStrokeIdx];
                         if (hovered && hovered !== sel)
                             DrawingRenderer.drawHoverOutline(ctx, hovered, Style, Helpers, root.displayScale);
                     }
-                    const handleStroke = pastePreview || sel;
+                    const handleStroke = inSelectMode ? (pastePreview || sel) : null;
                     if (handleStroke)
                         DrawingRenderer.drawSelectionHandles(ctx, handleStroke, Style, Helpers, root.displayScale);
                 }

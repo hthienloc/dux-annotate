@@ -21,6 +21,7 @@ MouseArea {
 
     property bool isDraggingSelectedStroke: false
     property bool isDraggingStampLeader: false
+    property bool isAltGpuMove: false
     property var _altTargetStroke: null
     readonly property bool _altMoveActive: Boolean(window && window.altMoveActive)
 
@@ -32,6 +33,32 @@ MouseArea {
         if (hitIdx >= 0 && hitIdx < window.strokes.length)
             return window.strokes[hitIdx];
         return window.strokes.length > 0 ? window.strokes[window.strokes.length - 1] : null;
+    }
+
+    function finishAltMove(commitStroke) {
+        const wasDragging = isDraggingSelectedStroke;
+        const wasGpuMove = isGpuTranslatingMove;
+        const wasAltGpu = isAltGpuMove;
+        const didMove = !_selectUndoPending;
+        const releasedTarget = _altTargetStroke;
+        _altTargetStroke = null;
+        isDraggingSelectedStroke = false;
+        resetDragTranslation();
+        window.activeHandle = "none";
+        window.originalPoints = [];
+        _selectUndoPending = false;
+        if (commitStroke && wasAltGpu && didMove && releasedTarget)
+            window.replaceStroke(releasedTarget);
+        if (wasDragging) {
+            if (wasAltGpu) {
+                drawingCanvas.requestPaint();
+                handlesCanvas.requestPaint();
+            } else if (wasGpuMove) {
+                handlesCanvas.requestPaint();
+            } else {
+                drawingCanvas.requestPaint();
+            }
+        }
     }
 
     on_AltMoveActiveChanged: {
@@ -49,21 +76,15 @@ MouseArea {
             window.pressCoords = absPt;
             window.originalPoints = window.copyStrokePoints(target.points);
             _selectUndoPending = true;
-        } else if (!_altMoveActive && window && (_altTargetStroke || isDraggingSelectedStroke || window.activeHandle === "move")) {
-            const wasDragging = isDraggingSelectedStroke;
-            const wasGpuMove = isGpuTranslatingMove;
-            _altTargetStroke = null;
-            isDraggingSelectedStroke = false;
-            resetDragTranslation();
-            window.activeHandle = "none";
-            window.originalPoints = [];
-            _selectUndoPending = false;
-            if (wasDragging) {
-                if (wasGpuMove)
-                    handlesCanvas.requestPaint();
-                else
-                    drawingCanvas.requestPaint();
+            if (window.currentTool !== "select" && Helpers.isOverlaySafe(target) && handlesCanvas) {
+                isAltGpuMove = true;
+                isDraggingSelectedStroke = true;
+                isGpuTranslatingMove = true;
+                drawingCanvas.requestPaint();
+                handlesCanvas.requestPaint();
             }
+        } else if (!_altMoveActive && window && (_altTargetStroke || isDraggingSelectedStroke || window.activeHandle === "move")) {
+            finishAltMove(true);
         }
     }
     property string hoveredHandle: "none"
@@ -90,6 +111,7 @@ MouseArea {
         dragOffsetX = 0;
         dragOffsetY = 0;
         isGpuTranslatingMove = false;
+        isAltGpuMove = false;
     }
 
     function requestLivePaint(stroke) {
@@ -841,7 +863,14 @@ MouseArea {
                 window.pushUndoSnapshot();
                 _selectUndoPending = false;
             }
-            shiftStrokePoints(_altTargetStroke, absPt.x - window.pressCoords.x, absPt.y - window.pressCoords.y);
+            const dx = absPt.x - window.pressCoords.x;
+            const dy = absPt.y - window.pressCoords.y;
+            shiftStrokePoints(_altTargetStroke, dx, dy);
+            if (isAltGpuMove) {
+                dragOffsetX = dx;
+                dragOffsetY = dy;
+                return;
+            }
             window.replaceStroke(_altTargetStroke);
             if (_altTargetStroke.tool === "spotlight" && editorCanvas) {
                 editorCanvas._liveSpotlightRev += 1;
@@ -962,6 +991,7 @@ MouseArea {
         if (window.currentTool === "select") {
             const wasDragging = isDraggingSelectedStroke;
             const wasGpuMove = isGpuTranslatingMove;
+            _altTargetStroke = null;
             isDraggingSelectedStroke = false;
             resetDragTranslation();
             _selectUndoPending = false;
@@ -985,13 +1015,11 @@ MouseArea {
     }
 
     onCanceled: {
-        isDraggingSelectedStroke = false;
-        resetDragTranslation();
         shiftLockAxis = "none";
         panStartedInPress = false;
         isDraggingStampLeader = false;
-        _selectUndoPending = false;
         window.lastPanMouse = Qt.point(0, 0);
+        finishAltMove(true);
     }
 
     onWheel: wheel => {
@@ -1053,7 +1081,7 @@ MouseArea {
         window.updateActiveIntensity(window.activeIntensity + (step * multiplier));
 
         const hasSelection = Boolean(window.selectedStroke);
-        const isBusy = Boolean(window.currentStroke) || drawMouseArea.pressed || Boolean(window.pastePreviewActive);
+        const isBusy = Boolean(window.currentStroke) || drawMouseArea.pressed || Boolean(window.pastePreviewActive) || isAltGpuMove || isDraggingSelectedStroke;
         window.previewX = wheel.x - hitPad;
         window.previewY = wheel.y - hitPad;
         window.showSizePreview = tool !== "crop" && tool !== "colorpicker" && tool !== "pan";
@@ -1064,6 +1092,8 @@ MouseArea {
     Connections {
         target: window
         function onCurrentToolChanged() {
+            if (_altTargetStroke || isAltGpuMove || isGpuTranslatingMove)
+                finishAltMove(true);
             penSmoothX = 0;
             penSmoothY = 0;
             isDraggingStampLeader = false;

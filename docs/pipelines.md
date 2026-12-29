@@ -69,7 +69,8 @@ flowchart LR
     I2 -->|"Move whole stroke (select)"| I3["GPU translate handlesCanvas (0 onPaint)"]
     I2 -->|"Resize / Rotate (select)"| I4["handlesCanvas.onPaint (Canvas.Image)"]
     I2 -->|"Draw new stroke"| I5["overlayCanvas.onPaint (Canvas.Image)"]
-    I2 -->|"Alt-move (non-select)"| I6["replaceStroke + drawingCanvas.onPaint (Open)"]
+    I2 -->|"Alt-move (non-select, overlay-safe)"| I3
+    I2 -->|"Alt-move (pixelate/spotlight)"| I6["replaceStroke + drawingCanvas.onPaint"]
     I3 -->|"Release"| I7["handlesCanvas.onPaint (1x)"]
 ```
 
@@ -80,7 +81,7 @@ flowchart LR
 | Whole-stroke move drag (`select`) | **Done** (`a675f7d`) | GPU `x/y` translate via `dragOffsetX/Y * displayScale`: `0` mid-drag repaints across 10 drags (`1,711` events: `[143, 363, 123, 167, 223, 258, 104, 109, 82, 139]`). |
 | JS/QML hot-path cleanup | **Done** (`831a665`) | `-906` net lines: hoisted `pixelate` transform out of inner loop; single-pass `measureTextLayout`; `findStrokeAt` reuses text bounds/frame and drops `searchOrder` alloc; `getTextTransformFrame` early-return on `angle === 0`; stopped `InlineTextEditor` keystrokes from repainting `drawingCanvas`; skipped `getImageData` when no annotations/watermark; `requestLivePaint(window.copiedStroke)` avoids cloning paste preview per move. |
 | Resize handle & `overlayCanvas` draw | **Open** | Still `33–50 ms` (`20–30 FPS`, `overlay dt p50=34 ms`) due to uploading `2626×1426` / `2818×1618` (~15–18 MB) `Canvas.Image` textures per frame on Intel 4K@60Hz. Needs native GPU `Shape`/`Rectangle` previews to reach 60 FPS. |
-| `Alt`-move outside `select` tool | **Open** | `DrawMouseArea.qml` still calls `replaceStroke` + `drawingCanvas.requestPaint()` on every move instead of GPU translate. |
+| `Alt`-move outside `select` tool | **Done** | Overlay-safe strokes use GPU translate via `handlesCanvas` (`isAltGpuMove`) with `finishAltMove()` cleanup on release/cancel/tool switch. Measured (`rect`, `294` events, `1,066 ms`): `drawingPaints=1`, `handlesPaints=1` (`0` mid-drag repaints; previously repainted `drawingCanvas` every frame). `pixelate` and `spotlight` keep their existing fallback. |
 | `pixelate` block loop | **Open** | Still calls `ctx.drawImage` once per block; could downscale/upscale offscreen when `!stroke.randomize`. |
 | `getPastePreviewStroke()` | **Open** | Still invoked inside `handlesCanvas.onPaint`, `drawAnnotations`, and `_activePastePreview` on mouse move. |
 
