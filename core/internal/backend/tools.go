@@ -11,17 +11,9 @@ import (
 	"github.com/duxlabs-dev/dux-go/ipc"
 )
 
-func writeTempImageFromParams(params map[string]any) (string, error) {
-	rawBytes, _, err := decodeImagePayload(params)
-	if err != nil {
-		return "", err
-	}
-	return writeTempFile(TempPrefixGeneric+"*.png", rawBytes)
-}
-
-// prepareOCRImagePath returns a file path Tesseract/Leptonica can read directly.
+// prepareToolImagePath returns a file path Tesseract/Leptonica or zbarimg/magick can read directly.
 // Passing an existing srcPath (including .bmp) skips Go read/decode/PNG-reencode and temp-file writes.
-func prepareOCRImagePath(params map[string]any) (string, func(), error) {
+func prepareToolImagePath(params map[string]any) (string, func(), error) {
 	if srcPath, _ := params["srcPath"].(string); srcPath != "" {
 		absPath, err := resolveExistingFile(srcPath)
 		if err != nil {
@@ -50,7 +42,7 @@ func prepareOCRImagePath(params map[string]any) (string, func(), error) {
 }
 
 func (b *Backend) handleToolsOCR(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	imgPath, cleanup, err := prepareOCRImagePath(req.Params)
+	imgPath, cleanup, err := prepareToolImagePath(req.Params)
 	if err != nil {
 		w.RespondError(req.ID, err.Error())
 		return
@@ -99,14 +91,14 @@ func runZbarimg(ctx context.Context, imgPath string) ([]string, error) {
 }
 
 func (b *Backend) handleToolsQR(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	tmpPNG, err := writeTempImageFromParams(req.Params)
+	imgPath, cleanup, err := prepareToolImagePath(req.Params)
 	if err != nil {
 		w.RespondError(req.ID, err.Error())
 		return
 	}
-	defer func() { _ = os.Remove(tmpPNG) }()
+	defer cleanup()
 
-	codes, err := runZbarimg(ctx, tmpPNG)
+	codes, err := runZbarimg(ctx, imgPath)
 	if err != nil {
 		w.RespondError(req.ID, err.Error())
 		return
@@ -115,9 +107,9 @@ func (b *Backend) handleToolsQR(ctx context.Context, w *ipc.ConnWriter, req ipc.
 	// Retry with grayscale + negated threshold for dark-mode / light-on-dark QR codes.
 	if len(codes) == 0 {
 		if _, lookErr := exec.LookPath("magick"); lookErr == nil {
-			invPNG := tmpPNG + ".inv.png"
+			invPNG := imgPath + ".inv.png"
 			defer func() { _ = os.Remove(invPNG) }()
-			prep := exec.CommandContext(ctx, "magick", tmpPNG, "-colorspace", "Gray", "-negate", "-threshold", "50%", invPNG)
+			prep := exec.CommandContext(ctx, "magick", imgPath, "-colorspace", "Gray", "-negate", "-threshold", "50%", invPNG)
 			if prep.Run() == nil {
 				if retryCodes, retryErr := runZbarimg(ctx, invPNG); retryErr == nil && len(retryCodes) > 0 {
 					codes = retryCodes
