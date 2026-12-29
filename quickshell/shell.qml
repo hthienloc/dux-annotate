@@ -43,8 +43,7 @@ ShellRoot {
         if (!pinComponent || pinComponent.status === Component.Error)
             return;
         const fileUrl = FilesService.toFileUri(path);
-        const tmpDir = (Quickshell.env("TMPDIR") || "/tmp").replace(/\/+$/, "");
-        const isManagedTemp = path.indexOf(tmpDir + "/dux-annotate-pin-") === 0;
+        const isManagedTemp = path.indexOf(ConfigService.tempDir + "/" + ConfigService.tempPrefixPin) === 0;
         const spawn = () => {
             const win = pinComponent.createObject(null, {
                 "imageSource": fileUrl,

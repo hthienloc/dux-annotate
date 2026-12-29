@@ -51,7 +51,7 @@ function getLuminance(rgb) {
  * @returns {string} "#000000" or "#ffffff".
  */
 function getContrastingColorFromRgb(rgb) {
-    return getLuminance(rgb) > 0.5 ? "#000000" : "#ffffff";
+    return getLuminance(rgb) > Constants.luminanceLightThreshold ? "#000000" : "#ffffff";
 }
 
 /**
@@ -757,7 +757,7 @@ function getStrokeHandleAt(mx, my, stroke, measureTextBoundsFn, viewScale) {
         }, frame.center, frame.angle);
         const rotationPoint = {
             x: (textBounds.minX + textBounds.maxX) / 2,
-            y: textBounds.minY - 24
+            y: textBounds.minY - Constants.rotationKnobOffset
         };
         if (Math.abs(local.x - rotationPoint.x) <= threshold && Math.abs(local.y - rotationPoint.y) <= threshold) {
             return "rotate";
@@ -888,8 +888,12 @@ function getStrokeVisualWidth(stroke) {
     if (!stroke)
         return 0;
     if (stroke.tool === "callout")
-        return stroke.borderWidth !== undefined ? stroke.borderWidth : 2;
+        return stroke.borderWidth !== undefined ? stroke.borderWidth : Constants.calloutDefaultBorderWidth;
     return stroke.tool === "highlighter" ? (stroke.width || 0) * Constants.highlighterScale : (stroke.width || 0);
+}
+
+function stampTailBaseHalfWidth(radius, strokeWidth) {
+    return Math.max(4, Math.min(radius * 0.28, strokeWidth * 1.15));
 }
 
 /**
@@ -974,9 +978,9 @@ function getFrameShadowParams(strength, w, h, scale) {
     const t = Math.max(0, strength) / 100.0;
     const minSide = Math.min(w, h);
     return {
-        opacity: Math.min(0.65, t * 0.55),
-        blur: t * (Math.min(48, minSide * 0.15) / s),
-        offsetY: t * (Math.min(20, minSide * 0.06) / s)
+        opacity: Math.min(Constants.shadowMaxOpacity, t * Constants.shadowOpacitySlope),
+        blur: t * (Math.min(Constants.shadowMaxBlur, minSide * Constants.shadowBlurRatio) / s),
+        offsetY: t * (Math.min(Constants.shadowMaxOffset, minSide * Constants.shadowOffsetRatio) / s)
     };
 }
 

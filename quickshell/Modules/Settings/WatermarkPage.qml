@@ -4,6 +4,7 @@ import QtQuick
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.Services
+import "../Editor/core/Constants.js" as Constants
 
 SettingsPage {
     id: root
@@ -27,8 +28,8 @@ SettingsPage {
                     const t = String(ConfigService.pref("watermarkText", "")).trim();
                     return t !== "" ? t : "{date}";
                 }
-                readonly property real wmOpacity: Math.max(0.05, Math.min(1.0, Number(ConfigService.pref("watermarkOpacity", 25)) / 100.0))
-                readonly property real wmFontPx: Math.max(10, Math.round(height * Number(ConfigService.pref("watermarkScale", 4)) / 100.0 * 1.4))
+                readonly property real wmOpacity: Math.max(Constants.watermarkMinOpacity / 100.0, Math.min(Constants.watermarkMaxOpacity / 100.0, Number(ConfigService.pref("watermarkOpacity")) / 100.0))
+                readonly property real wmFontPx: Math.max(10, Math.round(height * Number(ConfigService.pref("watermarkScale")) / 100.0 * 1.4))
 
                 width: parent.width
                 height: 140
@@ -103,11 +104,11 @@ SettingsPage {
             title: I18n.tr("Opacity")
             keywords: "watermark opacity transparency"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("watermarkOpacity", 25)
+            modified: ConfigService.isPrefModified("watermarkOpacity")
             onResetRequested: ConfigService.resetPref("watermarkOpacity")
-            value: Math.round(ConfigService.pref("watermarkOpacity", 25))
-            minimum: 5
-            maximum: 100
+            value: Math.round(ConfigService.pref("watermarkOpacity"))
+            minimum: Constants.watermarkMinOpacity
+            maximum: Constants.watermarkMaxOpacity
             step: 5
             unit: "%"
             onSliderValueChanged: val => ConfigService.setPref("watermarkOpacity", Math.round(val))
@@ -117,11 +118,11 @@ SettingsPage {
             title: I18n.tr("Text Size")
             keywords: "watermark size scale font height"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("watermarkScale", 4)
+            modified: ConfigService.isPrefModified("watermarkScale")
             onResetRequested: ConfigService.resetPref("watermarkScale")
-            value: Math.min(10, Math.max(1, Math.round(ConfigService.pref("watermarkScale", 4))))
-            minimum: 1
-            maximum: 10
+            value: Math.min(Constants.watermarkMaxScale, Math.max(Constants.watermarkMinScale, Math.round(ConfigService.pref("watermarkScale"))))
+            minimum: Constants.watermarkMinScale
+            maximum: Constants.watermarkMaxScale
             step: 1
             unit: ""
             onSliderValueChanged: val => ConfigService.setPref("watermarkScale", Math.round(val))

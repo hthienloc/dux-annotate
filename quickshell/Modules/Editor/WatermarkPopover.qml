@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.Services
+import "core/Constants.js" as Constants
 
 DCard {
     id: root
@@ -54,7 +55,7 @@ DCard {
                 }
 
                 NumericText {
-                    text: Math.min(10, Math.max(1, Math.round(root.editorState.watermarkScale ?? 4))).toString()
+                    text: Math.min(Constants.watermarkMaxScale, Math.max(Constants.watermarkMinScale, Math.round(root.editorState.watermarkScale ?? ConfigService.prefDefaults.watermarkScale))).toString()
                     reserveText: "10"
                     horizontalAlignment: Text.AlignRight
                     font.pixelSize: Style.fontSizeSmall
@@ -67,8 +68,8 @@ DCard {
             DSlider {
                 id: sizeSlider
                 width: parent.width
-                minimum: 1
-                maximum: 10
+                minimum: Constants.watermarkMinScale
+                maximum: Constants.watermarkMaxScale
                 step: 1
                 onSliderValueChanged: val => {
                     root.editorState.watermarkScale = Math.round(val);
@@ -77,7 +78,7 @@ DCard {
                 Binding {
                     target: sizeSlider
                     property: "value"
-                    value: Math.min(10, Math.max(1, Math.round(root.editorState.watermarkScale ?? 4)))
+                    value: Math.min(Constants.watermarkMaxScale, Math.max(Constants.watermarkMinScale, Math.round(root.editorState.watermarkScale ?? ConfigService.prefDefaults.watermarkScale)))
                     when: !sizeSlider.isDragging
                     restoreMode: Binding.RestoreBindingOrValue
                 }
@@ -100,7 +101,7 @@ DCard {
                 }
 
                 NumericText {
-                    text: Math.round(root.editorState.watermarkOpacity ?? 25) + "%"
+                    text: Math.round(root.editorState.watermarkOpacity ?? ConfigService.prefDefaults.watermarkOpacity) + "%"
                     reserveText: "100%"
                     horizontalAlignment: Text.AlignRight
                     font.pixelSize: Style.fontSizeSmall
@@ -113,8 +114,8 @@ DCard {
             DSlider {
                 id: opacitySlider
                 width: parent.width
-                minimum: 5
-                maximum: 100
+                minimum: Constants.watermarkMinOpacity
+                maximum: Constants.watermarkMaxOpacity
                 step: 5
                 onSliderValueChanged: val => {
                     root.editorState.watermarkOpacity = Math.round(val);
@@ -123,7 +124,7 @@ DCard {
                 Binding {
                     target: opacitySlider
                     property: "value"
-                    value: Math.round(root.editorState.watermarkOpacity ?? 25)
+                    value: Math.round(root.editorState.watermarkOpacity ?? ConfigService.prefDefaults.watermarkOpacity)
                     when: !opacitySlider.isDragging
                     restoreMode: Binding.RestoreBindingOrValue
                 }

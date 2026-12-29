@@ -89,6 +89,7 @@ func computeDMSInsets(raw []byte) WorkAreaInsets {
 		if cfg.FrameEnabled && cfg.FrameBarSize > 0 {
 			thickness = cfg.FrameBarSize
 		} else {
+			// Mirrors DankMaterialShell default bar thickness formula (innerPad=4, spacing=4, barHeight=36).
 			innerPad := optFloat(bc.InnerPadding, 4)
 			spacing := optFloat(bc.Spacing, 4)
 			bottomGap := optFloat(bc.BottomGap, 0)

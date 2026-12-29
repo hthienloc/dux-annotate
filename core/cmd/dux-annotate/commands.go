@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/hthienloc/dux-annotate/core/internal/backend"
 	"github.com/spf13/cobra"
 )
 
@@ -98,7 +99,7 @@ func pinInput(target string) error {
 }
 
 func writeStdinTempFile() (string, error) {
-	f, err := os.CreateTemp("", appID+"-stdin-*.png")
+	f, err := os.CreateTemp("", backend.TempPrefixStdin+"*.png")
 	if err != nil {
 		return "", fmt.Errorf("create temp file: %w", err)
 	}

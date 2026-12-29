@@ -2,17 +2,14 @@ package backend
 
 import (
 	"context"
-	"time"
 
 	"github.com/godbus/dbus/v5"
 )
 
 const (
-	notifyBusName   = "org.freedesktop.Notifications"
-	notifyObjPath   = dbus.ObjectPath("/org/freedesktop/Notifications")
-	notifyIface     = "org.freedesktop.Notifications"
-	notifyAppName   = "dux-annotate"
-	notifyDesktopID = "org.duxlabs.annotate"
+	notifyBusName = "org.freedesktop.Notifications"
+	notifyObjPath = dbus.ObjectPath("/org/freedesktop/Notifications")
+	notifyIface   = "org.freedesktop.Notifications"
 )
 
 // sendDesktopNotification emits a best-effort org.freedesktop.Notifications toast over the session bus
@@ -23,10 +20,10 @@ func sendDesktopNotification(ctx context.Context, summary, body, imagePath strin
 	if err != nil {
 		return
 	}
-	nctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	nctx, cancel := context.WithTimeout(ctx, notifyCallTimeout)
 	defer cancel()
 	hints := map[string]dbus.Variant{
-		"desktop-entry": dbus.MakeVariant(notifyDesktopID),
+		"desktop-entry": dbus.MakeVariant(DesktopID),
 	}
 	if imagePath != "" {
 		hints["image-path"] = dbus.MakeVariant(imagePath)
@@ -36,13 +33,13 @@ func sendDesktopNotification(ctx context.Context, summary, body, imagePath strin
 		nctx,
 		notifyIface+".Notify",
 		0,
-		notifyAppName,
+		AppID,
 		uint32(0),
-		notifyDesktopID,
+		DesktopID,
 		summary,
 		body,
 		[]string{},
 		hints,
-		int32(3000),
+		int32(notifyExpireTimeoutMS),
 	).Err
 }

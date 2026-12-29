@@ -22,12 +22,12 @@ SettingsPage {
 
             body: Rectangle {
                 id: backdropPreviewBox
-                readonly property string mode: ConfigService.pref("defaultBackdropMode", "gradient")
-                readonly property real padPx: Math.round(ConfigService.pref("defaultBackdropPadding", 5) * 2.4)
-                readonly property real radPx: Math.round(ConfigService.pref("defaultBackdropRadius", 2) * 1.6)
-                readonly property real shadowPct: Math.max(0, Math.min(1, ConfigService.pref("defaultBackdropShadow", 35) / 100.0))
+                readonly property string mode: ConfigService.pref("defaultBackdropMode")
+                readonly property real padPx: Math.round(ConfigService.pref("defaultBackdropPadding") * 2.4)
+                readonly property real radPx: Math.round(ConfigService.pref("defaultBackdropRadius") * 1.6)
+                readonly property real shadowPct: Math.max(0, Math.min(1, ConfigService.pref("defaultBackdropShadow") / 100.0))
 
-                readonly property real angleDeg: Math.round(Number(ConfigService.pref("defaultBackdropAngle", 45)))
+                readonly property real angleDeg: Math.round(Number(ConfigService.pref("defaultBackdropAngle")))
 
                 width: parent.width
                 height: 150
@@ -145,11 +145,11 @@ SettingsPage {
             title: I18n.tr("Gradient Angle")
             keywords: "backdrop gradient angle degrees direction"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("defaultBackdropAngle", 45)
+            modified: ConfigService.isPrefModified("defaultBackdropAngle")
             onResetRequested: ConfigService.resetPref("defaultBackdropAngle")
             values: ["0", "45", "90", "135"]
             model: ["→", "↘", "↓", "↙"]
-            value: String(Math.round(ConfigService.pref("defaultBackdropAngle", 45)))
+            value: String(Math.round(ConfigService.pref("defaultBackdropAngle")))
             onValueSelected: val => ConfigService.setPref("defaultBackdropAngle", Number(val))
         }
 

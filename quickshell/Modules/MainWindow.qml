@@ -8,6 +8,8 @@ import qs.DCommon.Widgets
 import qs.DCommon.FileBrowser
 import qs.Services
 import "Editor"
+import "Editor/core/Constants.js" as Constants
+import "Editor/core/Helpers.js" as Helpers
 import "Settings"
 
 FloatingWindow {
@@ -17,7 +19,7 @@ FloatingWindow {
         if (!CaptureService.hasImage)
             return "dux-annotate";
         const name = CaptureService.imagePath.split("/").pop();
-        if (/^dux-annotate-clipboard-\d+\.\w+$/.test(name))
+        if (name.indexOf(ConfigService.tempPrefixClipboard) === 0)
             return I18n.tr("Clipboard Image");
         return name;
     }
@@ -206,7 +208,7 @@ FloatingWindow {
                 }
                 window.visible = false;
             });
-        }, null, ".bmp", "dux-annotate-pin-");
+        }, null, ".bmp", ConfigService.tempPrefixPin);
     }
 
     function runScan(busyKey, startMsg, runBackend, onResult) {
@@ -440,9 +442,9 @@ FloatingWindow {
                 [Qt.Key_I]: () => { if (editorState.effectiveTool === "text") editorState.toggleTextStyle("textItalic"); },
                 [Qt.Key_U]: () => { if (editorState.effectiveTool === "text") editorState.toggleTextStyle("textUnderline"); },
                 [Qt.Key_0]: () => editorState.resetZoom(),
-                [Qt.Key_Equal]: () => editorState.zoomToPoint(editorState.zoomScale * 1.15, window.viewportCenterFocusPoint()),
-                [Qt.Key_Plus]: () => editorState.zoomToPoint(editorState.zoomScale * 1.15, window.viewportCenterFocusPoint()),
-                [Qt.Key_Minus]: () => editorState.zoomToPoint(editorState.zoomScale / 1.15, window.viewportCenterFocusPoint()),
+                [Qt.Key_Equal]: () => editorState.zoomToPoint(editorState.zoomScale * Constants.zoomStepFactor, window.viewportCenterFocusPoint()),
+                [Qt.Key_Plus]: () => editorState.zoomToPoint(editorState.zoomScale * Constants.zoomStepFactor, window.viewportCenterFocusPoint()),
+                [Qt.Key_Minus]: () => editorState.zoomToPoint(editorState.zoomScale / Constants.zoomStepFactor, window.viewportCenterFocusPoint()),
                 [Qt.Key_Left]: () => editorState.rotateScreenshot("left"),
                 [Qt.Key_Right]: () => editorState.rotateScreenshot("right")
             };
@@ -499,7 +501,7 @@ FloatingWindow {
                 return;
             }
 
-            const zoomIn = () => editorState.zoomToPoint(editorState.zoomScale * 1.15, window.viewportCenterFocusPoint());
+            const zoomIn = () => editorState.zoomToPoint(editorState.zoomScale * Constants.zoomStepFactor, window.viewportCenterFocusPoint());
             const cropApply = () => {
                 if (editorState.currentTool !== "crop")
                     return false;
@@ -541,7 +543,7 @@ FloatingWindow {
                 [Qt.Key_0]: () => editorState.resetZoom(),
                 [Qt.Key_Equal]: zoomIn,
                 [Qt.Key_Plus]: zoomIn,
-                [Qt.Key_Minus]: () => editorState.zoomToPoint(editorState.zoomScale / 1.15, window.viewportCenterFocusPoint()),
+                [Qt.Key_Minus]: () => editorState.zoomToPoint(editorState.zoomScale / Constants.zoomStepFactor, window.viewportCenterFocusPoint()),
                 [Qt.Key_BracketLeft]: () => editorState.updateActiveIntensity(editorState.activeIntensity - 2),
                 [Qt.Key_BracketRight]: () => editorState.updateActiveIntensity(editorState.activeIntensity + 2),
                 [Qt.Key_Return]: cropApply,
@@ -737,7 +739,7 @@ FloatingWindow {
                             : (wheel.pixelDelta.y / 40);
                         if (steps === 0)
                             return;
-                        const factor = (wheel.modifiers & Qt.ShiftModifier) ? 1.05 : 1.15;
+                        const factor = (wheel.modifiers & Qt.ShiftModifier) ? Constants.zoomFineStepFactor : Constants.zoomStepFactor;
                         editorState.zoomToPoint(editorState.zoomScale * Math.pow(factor, steps), window.viewportCenterFocusPoint());
                         wheel.accepted = true;
                     }
@@ -1051,8 +1053,7 @@ FloatingWindow {
                     if (!hasCustomColor)
                         return Style.inverseOnSurface;
                     // Rec. 601 perceived luminance picks readable foreground on custom color-picker hex toasts.
-                    const lum = 0.299 * bgColor.r + 0.587 * bgColor.g + 0.114 * bgColor.b;
-                    return lum > 0.55 ? ThemeService.contrastDark : ThemeService.contrastLight;
+                    return Helpers.getLuminance(bgColor) > Constants.luminanceLightThreshold ? ThemeService.contrastDark : ThemeService.contrastLight;
                 }
                 implicitWidth: toastRow.implicitWidth + Style.spacingL * 2
                 implicitHeight: Style.buttonHeightXS

@@ -8,6 +8,7 @@ import Quickshell.Wayland
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.Services
+import "../Editor/core/Constants.js" as Constants
 import "../Editor/core/Helpers.js" as Helpers
 
 PanelWindow {
@@ -89,14 +90,17 @@ PanelWindow {
     readonly property int edgePillLong: 88
     readonly property int edgePillShort: 28
     readonly property int resizeMin: 140
+    readonly property int resizeMinHeight: 80
     readonly property int resizeMax: 1200
+    readonly property int screenW: pinWindow.screen ? pinWindow.screen.width : Constants.fallbackCanvasWidth
+    readonly property int screenH: pinWindow.screen ? pinWindow.screen.height : Constants.fallbackCanvasHeight
     readonly property bool isEdgeDocked: isMinimized && dockedEdge !== ""
     // Live progressive feedback (0..1) as the dragged window pushes past a screen edge toward collapse.
     readonly property real edgePressure: {
         if (!dragArea.drag.active || isMinimized || dndArmed || isExternalDragging)
             return 0;
-        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
-        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const sw = pinWindow.screenW;
+        const sh = pinWindow.screenH;
         const overshoot = Math.max(
             0,
             -xPos,
@@ -109,8 +113,8 @@ PanelWindow {
     readonly property string approachingEdge: {
         if (edgePressure <= 0)
             return "";
-        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
-        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const sw = pinWindow.screenW;
+        const sh = pinWindow.screenH;
         const dLeft = -xPos;
         const dRight = (xPos + targetWidth) - sw;
         const dTop = -yPos;
@@ -124,8 +128,8 @@ PanelWindow {
     readonly property real edgeScale: {
         if (edgePressure <= 0 || isMinimized || isEdgeDocked || targetWidth <= 0 || targetHeight <= 0)
             return 1.0;
-        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
-        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const sw = pinWindow.screenW;
+        const sh = pinWindow.screenH;
         const visW = Math.min(targetWidth, sw - Math.max(0, xPos), xPos + targetWidth);
         const visH = Math.min(targetHeight, sh - Math.max(0, yPos), yPos + targetHeight);
         return Math.max(0.25, Math.min(1.0, visW / targetWidth, visH / targetHeight));
@@ -178,13 +182,13 @@ PanelWindow {
         left: {
             if (isMinimized || isEdgeDocked)
                 return Math.round(xPos);
-            const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
+            const sw = pinWindow.screenW;
             return Math.max(0, Math.min(Math.max(0, sw - Math.round(targetWidth)), Math.round(xPos)));
         }
         top: {
             if (isMinimized || isEdgeDocked)
                 return Math.round(yPos);
-            const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+            const sh = pinWindow.screenH;
             return Math.max(0, Math.min(Math.max(0, sh - Math.round(targetHeight)), Math.round(yPos)));
         }
     }
@@ -238,15 +242,15 @@ PanelWindow {
             w = h * ratio;
         }
         w = Math.max(resizeMin, Math.round(w));
-        h = Math.max(80, Math.round(w / ratio));
+        h = Math.max(resizeMinHeight, Math.round(w / ratio));
         targetWidth = w + borderSize * 2;
         targetHeight = h + borderSize * 2;
         updateInitialPosition();
     }
 
     function updateInitialPosition() {
-        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
-        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const sw = pinWindow.screenW;
+        const sh = pinWindow.screenH;
         const workX = pinWindow.insetLeft;
         const workY = pinWindow.insetTop;
         const workW = Math.max(1, sw - pinWindow.insetLeft - pinWindow.insetRight);
@@ -318,8 +322,8 @@ PanelWindow {
     }
 
     function edgeAtPosition(px, py) {
-        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
-        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const sw = pinWindow.screenW;
+        const sh = pinWindow.screenH;
         const t = edgePushOffThreshold;
         if (px < -t)
             return "left";
@@ -333,8 +337,8 @@ PanelWindow {
     }
 
     function dockToEdge(edge) {
-        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
-        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const sw = pinWindow.screenW;
+        const sh = pinWindow.screenH;
         const cx = xPos + targetWidth / 2;
         const cy = yPos + targetHeight / 2;
         const margin = Math.max(8, Number(ConfigService.pref("pinEdgeSpacing", 8)));
@@ -369,8 +373,8 @@ PanelWindow {
             dockToEdge(edge);
             return;
         }
-        const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
-        const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+        const sw = pinWindow.screenW;
+        const sh = pinWindow.screenH;
         const clampedX = Math.max(0, Math.min(Math.max(0, sw - Math.round(targetWidth)), Math.round(xPos)));
         const clampedY = Math.max(0, Math.min(Math.max(0, sh - Math.round(targetHeight)), Math.round(yPos)));
         xPos = clampedX;
@@ -612,14 +616,14 @@ PanelWindow {
             if (newH > pinWindow.resizeMax) {
                 newH = pinWindow.resizeMax;
                 newW = Math.round(Math.max(pinWindow.resizeMin, ((newH - 2 * b) * ratio) + 2 * b));
-            } else if (newH < 80) {
-                newH = 80;
+            } else if (newH < pinWindow.resizeMinHeight) {
+                newH = pinWindow.resizeMinHeight;
                 newW = Math.round(Math.max(pinWindow.resizeMin, Math.min(pinWindow.resizeMax, ((newH - 2 * b) * ratio) + 2 * b)));
             }
 
             // Keep the pin anchored toward the nearest screen edge when scaling on the right/bottom half.
-            const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
-            const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+            const sw = pinWindow.screenW;
+            const sh = pinWindow.screenH;
             if (pinWindow.xPos + oldW / 2 > sw / 2)
                 pinWindow.xPos -= (newW - oldW);
             if (pinWindow.yPos + oldH / 2 > sh / 2)
@@ -637,7 +641,7 @@ PanelWindow {
         x: {
             if (pinWindow.isMinimized || pinWindow.isEdgeDocked || pinWindow.edgePressure <= 0)
                 return 0;
-            const sw = pinWindow.screen ? pinWindow.screen.width : 1920;
+            const sw = pinWindow.screenW;
             if (pinWindow.xPos < 0)
                 return 0;
             if (pinWindow.xPos + pinWindow.targetWidth > sw)
@@ -647,7 +651,7 @@ PanelWindow {
         y: {
             if (pinWindow.isMinimized || pinWindow.isEdgeDocked || pinWindow.edgePressure <= 0)
                 return 0;
-            const sh = pinWindow.screen ? pinWindow.screen.height : 1080;
+            const sh = pinWindow.screenH;
             if (pinWindow.yPos < 0)
                 return 0;
             if (pinWindow.yPos + pinWindow.targetHeight > sh)
@@ -699,7 +703,7 @@ PanelWindow {
             anchors.margins: pinWindow.borderSize
             visible: pinWindow.frameActive && pinWindow.frameParams.mode === "solid"
             radius: pinWindow.innerCornerRadius
-            color: pinWindow.hasFrame ? (pinWindow.frameParams.solidColor || "#1e1e2e") : "transparent"
+            color: pinWindow.hasFrame ? (pinWindow.frameParams.solidColor || Constants.defaultFrameSolidColor) : "transparent"
         }
 
         Shape {
@@ -722,8 +726,8 @@ PanelWindow {
                     y1: pinFrameGradient.height / 2 - Math.sin(pinFrameGradient.angleRad) * pinFrameGradient.height / 2
                     x2: pinFrameGradient.width / 2 + Math.cos(pinFrameGradient.angleRad) * pinFrameGradient.width / 2
                     y2: pinFrameGradient.height / 2 + Math.sin(pinFrameGradient.angleRad) * pinFrameGradient.height / 2
-                    GradientStop { position: 0; color: pinWindow.hasFrame ? (pinWindow.frameParams.gradientStart || "#667eea") : "transparent" }
-                    GradientStop { position: 1; color: pinWindow.hasFrame ? (pinWindow.frameParams.gradientEnd || "#764ba2") : "transparent" }
+                    GradientStop { position: 0; color: pinWindow.hasFrame ? (pinWindow.frameParams.gradientStart || Constants.defaultFrameGradientStart) : "transparent" }
+                    GradientStop { position: 1; color: pinWindow.hasFrame ? (pinWindow.frameParams.gradientEnd || Constants.defaultFrameGradientEnd) : "transparent" }
                 }
                 startX: 0
                 startY: 0

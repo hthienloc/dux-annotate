@@ -712,7 +712,7 @@ MouseArea {
 
         const stroke = window.strokes[strokeIdx];
         if (stroke.tool === "pixelate" && stroke.randomSeed === undefined)
-            stroke.randomSeed = Math.floor(Math.random() * 2147483647);
+            stroke.randomSeed = Math.floor(Math.random() * Constants.pixelateRandomSeedMax);
 
         window.selectStrokeForEditing(stroke, false);
         updateCalloutDestinationDrag(stroke, absPt);
@@ -834,7 +834,7 @@ MouseArea {
             calloutShape: tool === "callout" ? window.calloutShape : "rect",
             borderWidth: tool === "callout" ? window.calloutBorderWidth : undefined,
             randomize: tool === "pixelate",
-            randomSeed: tool === "pixelate" ? Math.floor(Math.random() * 2147483647) : 0
+            randomSeed: tool === "pixelate" ? Math.floor(Math.random() * Constants.pixelateRandomSeedMax) : 0
         };
         requestLivePaint(window.currentStroke);
     }
@@ -849,7 +849,7 @@ MouseArea {
                 return;
             }
             window.cropRect = window.clampCropRect(window.cropRect.x, window.cropRect.y, window.cropRect.width, window.cropRect.height);
-            if (Math.min(window.cropRect.width, window.cropRect.height) >= 16) {
+            if (Math.min(window.cropRect.width, window.cropRect.height) >= CropMath.MIN_CROP_SIZE) {
                 window.hasSelection = true;
             } else {
                 window.hasSelection = false;
@@ -857,7 +857,7 @@ MouseArea {
             }
         }
         window.activeHandle = "none";
-        if (window.scanMode !== "" && window.hasSelection && Math.min(window.cropRect.width, window.cropRect.height) >= 20) {
+        if (window.scanMode !== "" && window.hasSelection && Math.min(window.cropRect.width, window.cropRect.height) >= CropMath.MIN_CROP_SIZE) {
             window.applyCrop();
             return;
         }
@@ -1065,7 +1065,7 @@ MouseArea {
         if (wheel.modifiers & Qt.ControlModifier) {
             const steps = wheel.angleDelta.y / 120.0;
             if (steps !== 0) {
-                window.zoomToPoint(window.zoomScale * Math.pow(1.15, steps), getBoardFocusPoint(wheel.x, wheel.y));
+                window.zoomToPoint(window.zoomScale * Math.pow(Constants.zoomStepFactor, steps), getBoardFocusPoint(wheel.x, wheel.y));
             }
             wheel.accepted = true;
             return;

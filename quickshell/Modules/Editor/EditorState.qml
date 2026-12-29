@@ -84,26 +84,26 @@ Item {
     }
 
     property var toolIntensities: ({
-        "pen": 12,
-        "line": 12,
-        "arrow": 12,
-        "rect": 12,
-        "ellipse": 12,
-        "highlighter": 8,
-        "eraser": 18,
-        "stamp": 8,
-        "text": 28,
-        "pixelate": 16,
-        "redact": 16,
-        "spotlight": 50,
-        "callout": 200
+        "pen": Constants.ToolMetadata.pen.defaultValue,
+        "line": Constants.ToolMetadata.line.defaultValue,
+        "arrow": Constants.ToolMetadata.arrow.defaultValue,
+        "rect": Constants.ToolMetadata.rect.defaultValue,
+        "ellipse": Constants.ToolMetadata.ellipse.defaultValue,
+        "highlighter": Constants.ToolMetadata.highlighter.defaultValue,
+        "eraser": Constants.ToolMetadata.eraser.defaultValue,
+        "stamp": Constants.ToolMetadata.stamp.defaultValue,
+        "text": Constants.ToolMetadata.text.defaultValue,
+        "pixelate": Constants.ToolMetadata.pixelate.defaultValue,
+        "redact": Constants.ToolMetadata.redact.defaultValue,
+        "spotlight": Constants.ToolMetadata.spotlight.defaultValue,
+        "callout": Constants.ToolMetadata.callout.defaultValue
     })
 
-    property real strokeWidth: 12
-    property real textFontSize: 28
-    property real pixelateIntensity: 16
-    property real spotlightIntensity: 50
-    property real calloutZoom: 2.0
+    property real strokeWidth: Constants.ToolMetadata.pen.defaultValue
+    property real textFontSize: Constants.ToolMetadata.text.defaultValue
+    property real pixelateIntensity: Constants.ToolMetadata.pixelate.defaultValue
+    property real spotlightIntensity: Constants.ToolMetadata.spotlight.defaultValue
+    property real calloutZoom: Constants.ToolMetadata.callout.defaultValue / 100.0
     property real penSmoothingAlpha: 0.45
 
     readonly property real resolutionScale: Math.max(0.5, Math.min(4.0, Math.max(screenshotWidth, screenshotHeight) / 1200.0))
@@ -161,16 +161,16 @@ Item {
 
     // Callout state required by DrawMouseArea
     property bool calloutDestDragging: false
-    property bool calloutLinkLines: false
+    property bool calloutLinkLines: Constants.calloutDefaultLinkLines === 2
     property string calloutShape: "rect"
-    property int calloutBorderWidth: 2
+    property int calloutBorderWidth: Constants.calloutDefaultBorderWidth
 
     // Background framing (Gradia-style)
     property string effectiveBackgroundMode: "none" // "none" | "solid" | "gradient"
-    property color backgroundSolidColor: "#1e1e2e"
-    property color backgroundGradientStart: "#667eea"
-    property color backgroundGradientEnd: "#764ba2"
-    property real backgroundGradientAngle: 135
+    property color backgroundSolidColor: Constants.defaultFrameSolidColor
+    property color backgroundGradientStart: Constants.defaultFrameGradientStart
+    property color backgroundGradientEnd: Constants.defaultFrameGradientEnd
+    property real backgroundGradientAngle: Constants.defaultFrameGradientAngle
     property real backgroundPadding: 5
     property real backgroundRadius: 2
     property real backgroundShadow: 35
@@ -345,36 +345,36 @@ Item {
         stampCounter = 1;
         stampIdCounter = 1;
         _lastSampleCache = null;
-        if (!ConfigService.pref("rememberToolColor", false)) {
-            const defTool = ConfigService.pref("defaultTool", "arrow");
+        if (!ConfigService.pref("rememberToolColor")) {
+            const defTool = ConfigService.pref("defaultTool");
             currentTool = defTool;
             lastActiveTool = defTool === "select" ? "pen" : defTool;
-            strokeWidth = Number(ConfigService.pref("defaultStrokeWidth", 12));
-            pixelateIntensity = Number(ConfigService.pref("defaultPixelateIntensity", 8));
-            spotlightIntensity = Number(ConfigService.pref("defaultSpotlightIntensity", 50));
-            calloutZoom = Number(ConfigService.pref("defaultCalloutZoom", 150)) / 100.0;
-            textFontSize = Number(ConfigService.pref("defaultTextFontSize", 36));
-            textBold = Boolean(ConfigService.pref("defaultTextBold", false));
-            textItalic = Boolean(ConfigService.pref("defaultTextItalic", false));
-            textUnderline = Boolean(ConfigService.pref("defaultTextUnderline", false));
-            textBackground = Boolean(ConfigService.pref("defaultTextBackground", false));
-            roundHighlighter = Boolean(ConfigService.pref("roundHighlighter", false));
-            stampOuterRing = Boolean(ConfigService.pref("stampOuterRing", false));
+            strokeWidth = Number(ConfigService.pref("defaultStrokeWidth"));
+            pixelateIntensity = Number(ConfigService.pref("defaultPixelateIntensity"));
+            spotlightIntensity = Number(ConfigService.pref("defaultSpotlightIntensity"));
+            calloutZoom = Number(ConfigService.pref("defaultCalloutZoom")) / 100.0;
+            textFontSize = Number(ConfigService.pref("defaultTextFontSize"));
+            textBold = Boolean(ConfigService.pref("defaultTextBold"));
+            textItalic = Boolean(ConfigService.pref("defaultTextItalic"));
+            textUnderline = Boolean(ConfigService.pref("defaultTextUnderline"));
+            textBackground = Boolean(ConfigService.pref("defaultTextBackground"));
+            roundHighlighter = Boolean(ConfigService.pref("roundHighlighter"));
+            stampOuterRing = Boolean(ConfigService.pref("stampOuterRing"));
         }
-        backgroundPadding = Number(ConfigService.pref("defaultBackdropPadding", 5));
-        backgroundRadius = Number(ConfigService.pref("defaultBackdropRadius", 2));
-        backgroundShadow = Number(ConfigService.pref("defaultBackdropShadow", 35));
-        backgroundGradientAngle = Number(ConfigService.pref("defaultBackdropAngle", 45));
-        if (ConfigService.pref("autoApplyBackdrop", false))
-            effectiveBackgroundMode = ConfigService.pref("defaultBackdropMode", "gradient");
+        backgroundPadding = Number(ConfigService.pref("defaultBackdropPadding"));
+        backgroundRadius = Number(ConfigService.pref("defaultBackdropRadius"));
+        backgroundShadow = Number(ConfigService.pref("defaultBackdropShadow"));
+        backgroundGradientAngle = Number(ConfigService.pref("defaultBackdropAngle"));
+        if (ConfigService.pref("autoApplyBackdrop"))
+            effectiveBackgroundMode = ConfigService.pref("defaultBackdropMode");
         else
             effectiveBackgroundMode = "none";
-        const wm = ConfigService.pref("watermarkText", "");
-        watermarkText = wm !== "" ? wm : "{date}";
-        watermarkEnabled = Boolean(ConfigService.pref("watermarkEnabled", false));
-        watermarkOpacity = Number(ConfigService.pref("watermarkOpacity", 25));
-        watermarkPosition = String(ConfigService.pref("watermarkPosition", "bottom_right"));
-        watermarkScale = Number(ConfigService.pref("watermarkScale", 4));
+        const wm = ConfigService.pref("watermarkText");
+        watermarkText = wm !== "" ? wm : ConfigService.prefDefaults.watermarkText;
+        watermarkEnabled = Boolean(ConfigService.pref("watermarkEnabled"));
+        watermarkOpacity = Number(ConfigService.pref("watermarkOpacity"));
+        watermarkPosition = String(ConfigService.pref("watermarkPosition"));
+        watermarkScale = Number(ConfigService.pref("watermarkScale"));
         resetZoom();
         imageReset();
         requestAnnotationPaintAll();
@@ -954,7 +954,7 @@ Item {
     }
 
     function applyCrop() {
-        if (currentTool !== "crop" || !hasSelection || cropRect.width < 20 || cropRect.height < 20)
+        if (currentTool !== "crop" || !hasSelection || cropRect.width < CropMath.MIN_CROP_SIZE || cropRect.height < CropMath.MIN_CROP_SIZE)
             return;
         if (scanMode !== "") {
             const mode = scanMode;
@@ -1206,7 +1206,7 @@ Item {
     }
 
     function zoomToPoint(targetZoom, focusPt) {
-        const nextZoom = Math.max(0.25, Math.min(6.0, targetZoom));
+        const nextZoom = Math.max(Constants.zoomMin, Math.min(Constants.zoomMax, targetZoom));
         const ratio = nextZoom / zoomScale;
         const cx = focusPt ? focusPt.x : 0;
         const cy = focusPt ? focusPt.y : 0;

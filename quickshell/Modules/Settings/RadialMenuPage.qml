@@ -21,7 +21,7 @@ SettingsPage {
         const tools = Constants.defaultRadialTools || [];
         const colors = Constants.defaultRadialColors || [];
         const list = [];
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < Constants.defaultRadialTools.length; i++) {
             const toolId = tools[i] || "pen";
             const meta = Constants.getToolMeta(toolId);
             list.push({
@@ -35,7 +35,7 @@ SettingsPage {
 
     readonly property var presets: {
         const saved = ConfigService.pref("radialPresets", null);
-        if (Array.isArray(saved) && saved.length === 8)
+        if (Array.isArray(saved) && saved.length === Constants.defaultRadialTools.length)
             return saved;
         return root.defaultPresets;
     }
@@ -154,7 +154,7 @@ SettingsPage {
                 const v = Number(root.activePreset.thickness);
                 const meta = root.activeToolMeta;
                 if (!meta)
-                    return 8;
+                    return Constants.defaultRadialTools.length;
                 return isNaN(v) ? meta.defaultValue : Math.max(meta.min, Math.min(meta.max, v));
             }
             minimum: root.activeToolMeta ? root.activeToolMeta.min : 1

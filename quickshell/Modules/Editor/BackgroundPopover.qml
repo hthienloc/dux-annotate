@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.Services
+import "core/Constants.js" as Constants
 import "core/Helpers.js" as Helpers
 
 DCard {
@@ -22,7 +23,7 @@ DCard {
 
     readonly property var modes: ["none", "gradient", "solid"]
     readonly property var gradientPresets: [
-        { "start": "#667eea", "end": "#764ba2", "name": "Indigo" },
+        { "start": Constants.defaultFrameGradientStart, "end": Constants.defaultFrameGradientEnd, "name": "Indigo" },
         { "start": "#ff758c", "end": "#ff7eb3", "name": "Rose" },
         { "start": "#43e97b", "end": "#38f9d7", "name": "Mint" },
         { "start": "#fa709a", "end": "#fee140", "name": "Sunset" },
@@ -31,7 +32,7 @@ DCard {
         { "start": "#232526", "end": "#414345", "name": "Slate" }
     ]
     readonly property var solidPresets: [
-        "#1e1e2e", "#2b2930", "#667eea", "#ff758c", "#43e97b", "#4facfe", "#ffffff"
+        Constants.defaultFrameSolidColor, "#2b2930", Constants.defaultFrameGradientStart, "#ff758c", "#43e97b", "#4facfe", "#ffffff"
     ]
 
     Column {

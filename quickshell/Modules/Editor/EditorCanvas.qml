@@ -75,7 +75,7 @@ Item {
     // Scale frame padding (2%/step) and corner radius (1%/step) on a 0..10 scale relative to the shorter image side.
     readonly property real _frameRefSide: Math.max(1, Math.min(root.cropW, root.cropH))
     readonly property real effectiveRadius: root.editorState.effectiveBackgroundMode !== "none"
-        ? Math.round(Math.min(root._frameRefSide * (root.editorState.backgroundRadius * 0.01), root._frameRefSide * 0.25))
+        ? Math.round(Math.min(root._frameRefSide * (root.editorState.backgroundRadius * 0.01), root._frameRefSide * Constants.maxFrameRadiusRatio))
         : 0
     readonly property real pad: root.editorState.effectiveBackgroundMode !== "none"
         ? Math.round(root._frameRefSide * (root.editorState.backgroundPadding * 0.02))
@@ -162,10 +162,10 @@ Item {
             return;
         DrawingRenderer.drawWatermark(ctx, {
             "enabled": true,
-            "opacity": Math.max(0.05, Math.min(1.0, (root.editorState.watermarkOpacity || 25) / 100.0)),
-            "position": root.editorState.watermarkPosition || "bottom_right",
-            "text": root.editorState.watermarkText || "{date}",
-            "textScale": Math.max(0.01, Math.min(0.12, (root.editorState.watermarkScale || 4) / 100.0)),
+            "opacity": Math.max(Constants.watermarkMinOpacity / 100.0, Math.min(Constants.watermarkMaxOpacity / 100.0, (root.editorState.watermarkOpacity || ConfigService.prefDefaults.watermarkOpacity) / 100.0)),
+            "position": root.editorState.watermarkPosition || ConfigService.prefDefaults.watermarkPosition,
+            "text": root.editorState.watermarkText || ConfigService.prefDefaults.watermarkText,
+            "textScale": Math.max(Constants.watermarkMinTextScale, Math.min(Constants.watermarkMaxTextScale, (root.editorState.watermarkScale || ConfigService.prefDefaults.watermarkScale) / 100.0)),
             "canvasWidth": root.cropW,
             "canvasHeight": root.cropH
         }, {
@@ -319,9 +319,9 @@ Item {
             return;
         }
         const suffix = ext || ".png";
-        const filePrefix = prefix || "dux-annotate-export-";
+        const filePrefix = prefix || ConfigService.tempPrefixExport;
         _exportCounter += 1;
-        exportCanvas.enqueueExport("/tmp/" + filePrefix + Date.now() + "-" + _exportCounter + suffix, callback);
+        exportCanvas.enqueueExport(ConfigService.tempDir + "/" + filePrefix + Date.now() + "-" + _exportCounter + suffix, callback);
     }
 
     readonly property int overlayBucketPx: 128
@@ -881,7 +881,7 @@ Item {
             id: magnifierItem
             readonly property bool activeInspect: (root.editorState.enableMagnifier || root.editorState.currentTool === "colorpicker") && drawMouseArea.containsMouse
             readonly property color sampled: root.editorState.hoveredColor
-            readonly property bool isLightSample: Helpers.getLuminance(sampled) > 0.55
+            readonly property bool isLightSample: Helpers.getLuminance(sampled) > Constants.luminanceLightThreshold
             readonly property color swatchTextColor: isLightSample ? ThemeService.contrastDark : ThemeService.contrastLight
             readonly property string hexStr: Helpers.formatHexColor(sampled).toUpperCase()
             readonly property string rgbStr: Math.round(sampled.r * 255) + ", " + Math.round(sampled.g * 255) + ", " + Math.round(sampled.b * 255)
@@ -1015,7 +1015,7 @@ Item {
                 const mult = (toolMeta && toolMeta.previewMultiplier) ? toolMeta.previewMultiplier : 1;
                 let px = base * mult;
                 if (isPixelate && toolMeta)
-                    px = Math.max(toolMeta.previewClampMin || 6, Math.min(toolMeta.previewClampMax || 160, px));
+                    px = Math.max(toolMeta.previewClampMin || 6, Math.min(toolMeta.previewClampMax, px));
                 return Math.max(4, px * root.displayScale);
             }
 

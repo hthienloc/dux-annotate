@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	appID     = "dux-annotate"
+	appID     = backend.AppID
 	envPrefix = "DUX_ANNOTATE"
-	desktopID = "org.duxlabs.annotate"
+	desktopID = backend.DesktopID
 )
 
 var shellApp = shellapp.New(shellapp.Config{

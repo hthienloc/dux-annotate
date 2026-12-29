@@ -7,19 +7,11 @@ import Quickshell
 Singleton {
     id: root
 
-    property var config: ({
-        "saveDir": "",
-        "filenameTemplate": "dux-annotate-{date}-{time}",
-        "defaultFormat": "png",
-        "jpegQuality": 92,
-        "webpQuality": 80,
-        "copyOnSave": false,
-        "stripExif": false,
-        "closeOnSave": true,
-        "closeOnCopy": true,
-        "ocrLang": "eng",
-        "prefs": ({})
-    })
+    // Temp-file directory and cross-boundary prefixes (keep in sync with core/internal/backend/constants.go).
+    readonly property string tempDir: (Quickshell.env("TMPDIR") || "/tmp").replace(/\/+$/, "")
+    readonly property string tempPrefixPin: "dux-annotate-pin-"
+    readonly property string tempPrefixExport: "dux-annotate-export-"
+    readonly property string tempPrefixClipboard: "dux-annotate-clipboard-"
 
     readonly property var configDefaults: ({
         "filenameTemplate": "dux-annotate-{date}-{time}",
@@ -33,17 +25,71 @@ Singleton {
         "ocrLang": "eng"
     })
 
-    // UI preferences stored under config.prefs; `fallback` is used until the user sets a value.
+    readonly property var prefDefaults: ({
+        "defaultTool": "arrow",
+        "rememberToolColor": false,
+        "defaultStrokeWidth": 8,
+        "defaultPixelateIntensity": 16,
+        "defaultSpotlightIntensity": 50,
+        "defaultCalloutZoom": 150,
+        "defaultTextFontSize": 36,
+        "defaultTextBold": false,
+        "defaultTextItalic": false,
+        "defaultTextUnderline": false,
+        "defaultTextBackground": false,
+        "roundHighlighter": false,
+        "stampOuterRing": false,
+        "stampCounterFormat": "numeric",
+        "autoApplyBackdrop": false,
+        "defaultBackdropMode": "gradient",
+        "defaultBackdropPadding": 5,
+        "defaultBackdropRadius": 2,
+        "defaultBackdropShadow": 35,
+        "defaultBackdropAngle": 45,
+        "watermarkEnabled": false,
+        "watermarkText": "{date}",
+        "watermarkOpacity": 25,
+        "watermarkPosition": "bottom_right",
+        "watermarkScale": 4,
+        "exportToast": true,
+        "autoCopyOcr": false,
+        "closeBehavior": "hide",
+        "pinInitialWidth": 400,
+        "pinMaxHeight": 0,
+        "pinEdgeSpacing": 8,
+        "pinOpacity": 100,
+        "pinAlwaysOnTop": true,
+        "pinAutoMinimize": false,
+        "pinAutoTile": false,
+        "pinMinimizeDelay": 3000,
+        "pinSpawnPosition": "top-right",
+        "pinBorderWidth": 2,
+        "pinBorderColor": "outlineVariant",
+        "pinTransparentBg": true,
+        "radialOpacity": 100,
+        "windowOpacity": 100,
+        "roundRect": true
+    })
+
+    property var config: Object.assign({
+        "saveDir": "",
+        "prefs": ({})
+    }, configDefaults)
+
+    // UI preferences stored under config.prefs; falls back to `fallback`, then `prefDefaults[key]`.
     function pref(key, fallback) {
         const prefs = root.config.prefs;
-        return prefs && prefs[key] !== undefined && prefs[key] !== null ? prefs[key] : fallback;
+        if (prefs && prefs[key] !== undefined && prefs[key] !== null)
+            return prefs[key];
+        return fallback !== undefined ? fallback : root.prefDefaults[key];
     }
 
     function isPrefModified(key, fallback) {
         const prefs = root.config.prefs;
         if (!prefs || prefs[key] === undefined || prefs[key] === null)
             return false;
-        return JSON.stringify(prefs[key]) !== JSON.stringify(fallback);
+        const defVal = fallback !== undefined ? fallback : root.prefDefaults[key];
+        return JSON.stringify(prefs[key]) !== JSON.stringify(defVal);
     }
 
     function isConfigModified(key) {

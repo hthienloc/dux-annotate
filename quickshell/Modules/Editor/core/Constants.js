@@ -268,7 +268,42 @@ const textBubbleDragThreshold = 10;
 // Text rendering constants
 const textLineHeightMultiplier = 1.35;  // line-height relative to font size
 
-// Callout auto-placement constants
+// Callout auto-placement & defaults
 const calloutAutoPlacementMargin = 50;  // px gap from source rect when auto-placing callout dest
+const calloutDefaultBorderWidth = 2;
+const calloutDefaultLinkLines = 2;      // 2 = linked pair, 1/false = single line
+
+// Selection & UI geometry
+const rotationKnobOffset = 24;
+const luminanceLightThreshold = 0.55;
+const pixelateRandomSeedMax = 2147483647;
+
+// Zoom bounds & wheel factors
+const zoomMin = 0.25;
+const zoomMax = 6.0;
+const zoomStepFactor = 1.15;
+const zoomFineStepFactor = 1.05;
+
+// Watermark limits
+const watermarkMinOpacity = 5;
+const watermarkMaxOpacity = 100;
+const watermarkMinScale = 1;
+const watermarkMaxScale = 10;
+const watermarkMinTextScale = 0.01;
+const watermarkMaxTextScale = 0.12;
+
+// Frame and shadow parity constants (keep in sync with core/internal/backend/constants.go).
+const defaultFrameSolidColor = "#1e1e2e";
+const defaultFrameGradientStart = "#667eea";
+const defaultFrameGradientEnd = "#764ba2";
+const defaultFrameGradientAngle = 45;
+const maxFrameRadiusRatio = 0.25;
+const shadowMaxOpacity = 0.65;
+const shadowOpacitySlope = 0.55;
+const shadowMaxBlur = 48.0;
+const shadowBlurRatio = 0.15;
+const shadowMaxOffset = 20.0;
+const shadowOffsetRatio = 0.06;
+
 const fallbackCanvasWidth = 1920;       // used when canvasWidth is not passed in render config
 const fallbackCanvasHeight = 1080;      // used when canvasHeight is not passed in render config

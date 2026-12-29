@@ -34,7 +34,6 @@ func parseFrameOptions(raw any) (*frameOptions, error) {
 	if mode != "solid" && mode != "gradient" {
 		return nil, fmt.Errorf("unsupported frame mode: %s", mode)
 	}
-	const maxFramePad = 4096
 	rawPad := math.Round(numParam(m, "pad"))
 	if rawPad < 0 {
 		rawPad = 0
@@ -47,9 +46,9 @@ func parseFrameOptions(raw any) (*frameOptions, error) {
 		Radius:        max(0, numParam(m, "radius")),
 		GradientAngle: numParam(m, "gradientAngle"),
 		Shadow:        math.Max(0, math.Min(100, numParam(m, "shadow"))),
-		SolidColor:    parseHexColor(strParam(m, "solidColor"), color.NRGBA{R: 0, G: 0, B: 0, A: 255}),
-		GradientStart: parseHexColor(strParam(m, "gradientStart"), color.NRGBA{R: 102, G: 126, B: 234, A: 255}),
-		GradientEnd:   parseHexColor(strParam(m, "gradientEnd"), color.NRGBA{R: 118, G: 75, B: 162, A: 255}),
+		SolidColor:    parseHexColor(strParam(m, "solidColor"), defaultFrameSolidColor),
+		GradientStart: parseHexColor(strParam(m, "gradientStart"), defaultFrameGradientStart),
+		GradientEnd:   parseHexColor(strParam(m, "gradientEnd"), defaultFrameGradientEnd),
 	}
 	return opts, nil
 }
@@ -203,9 +202,9 @@ func computeRoundedRectShadow(totalW, totalH int, pad int, cropW, cropH int, r, 
 		return nil
 	}
 	minSide := float64(min(cropW, cropH))
-	opacity := math.Min(0.65, (strength/100.0)*0.55)
-	maxBlur := math.Min(48.0, minSide*0.15)
-	maxOffset := math.Min(20.0, minSide*0.06)
+	opacity := math.Min(shadowMaxOpacity, (strength/100.0)*shadowOpacitySlope)
+	maxBlur := math.Min(shadowMaxBlur, minSide*shadowBlurRatio)
+	maxOffset := math.Min(shadowMaxOffset, minSide*shadowOffsetRatio)
 	blur := (strength / 100.0) * maxBlur
 	offsetY := (strength / 100.0) * maxOffset
 

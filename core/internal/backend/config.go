@@ -44,13 +44,13 @@ func defaultSaveDir() string {
 func defaultConfig() Config {
 	return Config{
 		SaveDir:          defaultSaveDir(),
-		DefaultFormat:    "png",
-		JpegQuality:      92,
-		WebpQuality:      80,
+		DefaultFormat:    defaultFormat,
+		JpegQuality:      defaultJPEGQuality,
+		WebpQuality:      defaultWebPQuality,
 		CopyOnSave:       false,
 		CloseOnSave:      true,
 		CloseOnCopy:      true,
-		OcrLang:          "eng",
+		OcrLang:          defaultOCRLang,
 		FilenameTemplate: defaultFilenameTemplate,
 		Prefs:            map[string]any{},
 	}
@@ -63,9 +63,9 @@ type configStore struct {
 }
 
 func newConfigStore() *configStore {
-	cfgDir, err := paths.New("dux-annotate").ConfigDir()
+	cfgDir, err := paths.New(AppID).ConfigDir()
 	if err != nil {
-		cfgDir = filepath.Join(os.TempDir(), "dux-annotate")
+		cfgDir = filepath.Join(os.TempDir(), AppID)
 	}
 	s := &configStore{
 		path: filepath.Join(cfgDir, "config.json"),
@@ -87,13 +87,13 @@ func (s *configStore) load() {
 	}
 	cfg.DefaultFormat = normalizeFormat(cfg.DefaultFormat)
 	if !isSupportedFormat(cfg.DefaultFormat) {
-		cfg.DefaultFormat = "png"
+		cfg.DefaultFormat = defaultFormat
 	}
-	if cfg.JpegQuality < 1 || cfg.JpegQuality > 100 {
-		cfg.JpegQuality = 92
+	if cfg.JpegQuality < minImageQuality || cfg.JpegQuality > maxImageQuality {
+		cfg.JpegQuality = defaultJPEGQuality
 	}
-	if cfg.WebpQuality < 1 || cfg.WebpQuality > 100 {
-		cfg.WebpQuality = 80
+	if cfg.WebpQuality < minImageQuality || cfg.WebpQuality > maxImageQuality {
+		cfg.WebpQuality = defaultWebPQuality
 	}
 	if cfg.Prefs == nil {
 		cfg.Prefs = map[string]any{}
@@ -135,11 +135,11 @@ func (s *configStore) update(patch map[string]any) (Config, error) {
 	if err := json.Unmarshal(nextBytes, &next); err != nil {
 		return s.data, err
 	}
-	if next.JpegQuality < 1 || next.JpegQuality > 100 {
-		return s.data, fmt.Errorf("jpegQuality must be between 1 and 100")
+	if next.JpegQuality < minImageQuality || next.JpegQuality > maxImageQuality {
+		return s.data, fmt.Errorf("jpegQuality must be between %d and %d", minImageQuality, maxImageQuality)
 	}
-	if next.WebpQuality < 1 || next.WebpQuality > 100 {
-		return s.data, fmt.Errorf("webpQuality must be between 1 and 100")
+	if next.WebpQuality < minImageQuality || next.WebpQuality > maxImageQuality {
+		return s.data, fmt.Errorf("webpQuality must be between %d and %d", minImageQuality, maxImageQuality)
 	}
 	next.DefaultFormat = normalizeFormat(next.DefaultFormat)
 	if !isSupportedFormat(next.DefaultFormat) {

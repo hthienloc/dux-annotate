@@ -50,7 +50,7 @@ func Start(ctx context.Context, appID, version string) (*Backend, error) {
 		bus:      bus,
 		done:     make(chan error, 1),
 		cancel:   cancel,
-		cacheDir: filepath.Join(cacheBase, "dux-annotate"),
+		cacheDir: filepath.Join(cacheBase, AppID),
 		config:   newConfigStore(),
 		history:  newHistoryStore(),
 		theme:    newThemeStore(),
@@ -253,15 +253,13 @@ func (b *Backend) handlePinOpen(_ context.Context, w *ipc.ConnWriter, req ipc.Re
 	w.Respond(req.ID, map[string]any{"ok": true, "path": absPath})
 }
 
-const managedPinTempPrefix = "dux-annotate-pin-"
-
 func (b *Backend) handlePinOpenClipboard(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
 	data, ext := readClipboardImage(ctx)
 	if len(data) == 0 {
 		w.RespondError(req.ID, "no image found in clipboard")
 		return
 	}
-	tmpPath, err := writeTempFile(managedPinTempPrefix+"*"+ext, data)
+	tmpPath, err := writeTempFile(TempPrefixPin+"*"+ext, data)
 	if err != nil {
 		w.RespondError(req.ID, "write clipboard image: "+err.Error())
 		return
@@ -271,7 +269,7 @@ func (b *Backend) handlePinOpenClipboard(ctx context.Context, w *ipc.ConnWriter,
 }
 
 func (b *Backend) removeManagedPinFile(rawPath string) bool {
-	if !isManagedTempFile(rawPath, managedPinTempPrefix) {
+	if !isManagedTempFile(rawPath, TempPrefixPin) {
 		return false
 	}
 	clean := filepath.Clean(rawPath)

@@ -31,9 +31,9 @@ SettingsPage {
             modified: ConfigService.isConfigModified("defaultFormat")
             onResetRequested: ConfigService.resetConfig("defaultFormat")
             values: ["png", "jpg", "webp", "pdf"]
-            fallbackValue: "png"
+            fallbackValue: ConfigService.configDefaults.defaultFormat
             model: ["PNG", "JPG", "WebP", "PDF"]
-            value: ConfigService.config.defaultFormat || "png"
+            value: ConfigService.config.defaultFormat || ConfigService.configDefaults.defaultFormat
             onValueSelected: val => ConfigService.setConfig({ "defaultFormat": val }, null)
         }
 
@@ -43,7 +43,7 @@ SettingsPage {
             searchQuery: root.searchQuery
             modified: ConfigService.isConfigModified("jpegQuality")
             onResetRequested: ConfigService.resetConfig("jpegQuality")
-            value: ConfigService.config.jpegQuality ?? 92
+            value: ConfigService.config.jpegQuality ?? ConfigService.configDefaults.jpegQuality
             minimum: 1
             maximum: 100
             step: 5
@@ -61,7 +61,7 @@ SettingsPage {
             searchQuery: root.searchQuery
             modified: ConfigService.isConfigModified("webpQuality")
             onResetRequested: ConfigService.resetConfig("webpQuality")
-            value: ConfigService.config.webpQuality ?? 80
+            value: ConfigService.config.webpQuality ?? ConfigService.configDefaults.webpQuality
             minimum: 1
             maximum: 100
             step: 5
@@ -86,14 +86,14 @@ SettingsPage {
         SettingsTextFieldRow {
             labelText: I18n.tr("Filename Template")
             supportingText: I18n.tr("Tokens: {date}, {time}")
-            placeholderText: "dux-annotate-{date}-{time}"
+            placeholderText: ConfigService.configDefaults.filenameTemplate
             keywords: "filename template pattern naming date time"
             searchQuery: root.searchQuery
             modified: ConfigService.isConfigModified("filenameTemplate")
             onResetRequested: ConfigService.resetConfig("filenameTemplate")
-            text: ConfigService.config.filenameTemplate || "dux-annotate-{date}-{time}"
-            onEditingFinished: val => root.commitConfig("filenameTemplate", val, "dux-annotate-{date}-{time}")
-            onAccepted: val => root.commitConfig("filenameTemplate", val, "dux-annotate-{date}-{time}")
+            text: ConfigService.config.filenameTemplate || ConfigService.configDefaults.filenameTemplate
+            onEditingFinished: val => root.commitConfig("filenameTemplate", val, ConfigService.configDefaults.filenameTemplate)
+            onAccepted: val => root.commitConfig("filenameTemplate", val, ConfigService.configDefaults.filenameTemplate)
         }
 
         SettingsToggleRow {
@@ -183,14 +183,14 @@ SettingsPage {
         SettingsTextFieldRow {
             labelText: I18n.tr("OCR Language")
             supportingText: I18n.tr("Tesseract code (e.g. eng, vie, eng+vie)")
-            placeholderText: "eng"
+            placeholderText: ConfigService.configDefaults.ocrLang
             keywords: "ocr language tesseract eng vie text recognition"
             searchQuery: root.searchQuery
             modified: ConfigService.isConfigModified("ocrLang")
             onResetRequested: ConfigService.resetConfig("ocrLang")
-            text: ConfigService.config.ocrLang || "eng"
-            onEditingFinished: val => root.commitConfig("ocrLang", val, "eng")
-            onAccepted: val => root.commitConfig("ocrLang", val, "eng")
+            text: ConfigService.config.ocrLang || ConfigService.configDefaults.ocrLang
+            onEditingFinished: val => root.commitConfig("ocrLang", val, ConfigService.configDefaults.ocrLang)
+            onAccepted: val => root.commitConfig("ocrLang", val, ConfigService.configDefaults.ocrLang)
         }
 
         SettingsToggleRow {

@@ -60,7 +60,7 @@ func isManagedTempFile(srcPath, prefix string) bool {
 }
 
 func isTempExportFile(srcPath string, allowPNG bool) bool {
-	if !isManagedTempFile(srcPath, "dux-annotate-export-") {
+	if !isManagedTempFile(srcPath, TempPrefixExport) {
 		return false
 	}
 	base := filepath.Base(srcPath)
@@ -174,9 +174,9 @@ func (b *Backend) handleExportCopy(ctx context.Context, w *ipc.ConnWriter, req i
 	}
 	if notify, _ := req.Params["notify"].(bool); notify {
 		previewPath := ""
-		if tmpPreview, err := writeTempFile("dux-annotate-preview-*.png", pngBytes); err == nil {
+		if tmpPreview, err := writeTempFile(TempPrefixPreview+"*.png", pngBytes); err == nil {
 			previewPath = tmpPreview
-			time.AfterFunc(15*time.Second, func() { _ = os.Remove(tmpPreview) })
+			time.AfterFunc(copyPreviewCleanupDelay, func() { _ = os.Remove(tmpPreview) })
 		}
 		body := ""
 		if width, height := probeImageSizeBytes(pngBytes); width > 0 && height > 0 {
@@ -278,8 +278,8 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 }
 
 func writeFormattedImage(ctx context.Context, pngBytes []byte, outPath, format string, quality int, stripExif bool) error {
-	if quality <= 0 || quality > 100 {
-		quality = 92
+	if quality < minImageQuality || quality > maxImageQuality {
+		quality = defaultJPEGQuality
 	}
 	switch format {
 	case "png":
@@ -359,7 +359,7 @@ func writeSinglePagePDF(pngBytes []byte, outPath string, quality int) error {
 }
 
 func runMagickConvert(ctx context.Context, pngBytes []byte, outPath, format string, quality int, stripExif bool) error {
-	tmpPNG, err := writeTempFile("dux-annotate-*.png", pngBytes)
+	tmpPNG, err := writeTempFile(TempPrefixGeneric+"*.png", pngBytes)
 	if err != nil {
 		return err
 	}
@@ -372,7 +372,7 @@ func runMagickConvert(ctx context.Context, pngBytes []byte, outPath, format stri
 	if coder != "jpeg" && coder != "webp" {
 		return fmt.Errorf("unsupported magick output format: %s", format)
 	}
-	tmpOutFile, err := os.CreateTemp(filepath.Dir(outPath), ".dux-annotate-out-*")
+	tmpOutFile, err := os.CreateTemp(filepath.Dir(outPath), TempPrefixOutHidden+"*")
 	if err != nil {
 		return err
 	}
@@ -421,8 +421,6 @@ func writeTempFile(pattern string, data []byte) (string, error) {
 	}
 	return name, nil
 }
-
-const defaultFilenameTemplate = "dux-annotate-{date}-{time}"
 
 var unsafeFilenameChars = regexp.MustCompile(`[/\\\x00]`)
 

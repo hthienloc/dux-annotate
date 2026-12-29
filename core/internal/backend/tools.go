@@ -16,7 +16,7 @@ func writeTempImageFromParams(params map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return writeTempFile("dux-annotate-*.png", rawBytes)
+	return writeTempFile(TempPrefixGeneric+"*.png", rawBytes)
 }
 
 func (b *Backend) handleToolsOCR(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
@@ -32,7 +32,7 @@ func (b *Backend) handleToolsOCR(ctx context.Context, w *ipc.ConnWriter, req ipc
 		lang = b.config.get().OcrLang
 	}
 	if lang == "" {
-		lang = "eng"
+		lang = defaultOCRLang
 	}
 
 	cmd := exec.CommandContext(ctx, "tesseract", tmpPNG, "stdout", "-l", lang)

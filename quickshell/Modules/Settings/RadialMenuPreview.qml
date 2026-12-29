@@ -59,7 +59,7 @@ Item {
             ctx.clearRect(0, 0, width, height);
             const centerX = width / 2;
             const centerY = height / 2;
-            const numSectors = 8;
+            const numSectors = Constants.defaultRadialTools.length;
             const sectorAngle = 2 * Math.PI / numSectors;
 
             for (let i = 0; i < numSectors; i++) {
@@ -95,7 +95,7 @@ Item {
             id: slot
             required property var modelData
             required property int index
-            readonly property real rad: ((index * 360 / 8) - 90) * Math.PI / 180
+            readonly property real rad: ((index * 360 / Constants.defaultRadialTools.length) - 90) * Math.PI / 180
             readonly property bool active: root.activeIndex === index
 
             width: root.itemRadius * 2
@@ -155,7 +155,7 @@ Item {
         cursorShape: Qt.PointingHandCursor
 
         function select(mouse) {
-            const idx = Helpers.sectorIndexAt(mouse.x - width / 2, mouse.y - height / 2, 8, root.innerRadius, root.outerRadius);
+            const idx = Helpers.sectorIndexAt(mouse.x - width / 2, mouse.y - height / 2, Constants.defaultRadialTools.length, root.innerRadius, root.outerRadius);
             if (idx >= 0)
                 root.activeIndex = idx;
         }

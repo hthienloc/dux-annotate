@@ -56,7 +56,7 @@ Item {
         const tools = Constants.defaultRadialTools || [];
         const colors = Constants.defaultRadialColors || [];
         const list = [];
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < Constants.defaultRadialTools.length; i++) {
             const p = (Array.isArray(saved) && saved[i]) ? saved[i] : null;
             const rawColor = (p && p.color) ? p.color : (colors[i] || "primary");
             list.push({
@@ -133,7 +133,7 @@ Item {
         if (dx * dx + dy * dy < root.innerRadius * root.innerRadius)
             root.selectedIndex = -2;
         else
-            root.selectedIndex = Helpers.sectorIndexAt(dx, dy, (root.presets ? root.presets.length : 0) || 8, root.innerRadius);
+            root.selectedIndex = Helpers.sectorIndexAt(dx, dy, (root.presets ? root.presets.length : 0) || Constants.defaultRadialTools.length, root.innerRadius);
     }
 
     function confirmAndClose(apply) {
@@ -205,7 +205,7 @@ Item {
 
             const centerX = width / 2;
             const centerY = height / 2;
-            const count = (root.presets ? root.presets.length : 0) || 8;
+            const count = (root.presets ? root.presets.length : 0) || Constants.defaultRadialTools.length;
             const sectorAngle = (2 * Math.PI) / count;
 
             for (let i = 0; i < count; i++) {

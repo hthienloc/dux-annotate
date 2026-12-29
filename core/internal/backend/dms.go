@@ -35,7 +35,7 @@ func dmsCall(method string, params map[string]any) error {
 // dmsCopyImage delegates PNG clipboard ownership to the persistent DMS daemon so
 // copied screenshots remain available after dux-annotate exits.
 func dmsCopyImage(pngBytes []byte) error {
-	tmpPNG, err := writeTempFile("dux-annotate-dms-clip-*.png", pngBytes)
+	tmpPNG, err := writeTempFile(TempPrefixDMSClip+"*.png", pngBytes)
 	if err != nil {
 		return err
 	}

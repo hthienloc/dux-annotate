@@ -872,7 +872,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
         const drawOuterRing = config && config.stampOuterRing === true;
         const ringWidth = Math.max(1.5, stroke.width * 0.5);
         const leaderStartPt = hasLeader ? stroke.points[0] : null;
-        const tailBaseHalfWidth = Math.max(4, Math.min(radius * 0.28, stroke.width * 1.15));
+        const tailBaseHalfWidth = Helpers.stampTailBaseHalfWidth(radius, stroke.width);
 
         function drawStampTail(fillColor, shapeRadius, baseHalfWidth, tipInset) {
             if (!hasLeader) return;
@@ -1002,7 +1002,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
 
                 // 2. Draw connecting lines using semi-transparent stroke color
                 // ToolOptionsPopover stores boolean (true = linked pair); legacy callers pass 2.
-                const linkLines = stroke.calloutLinkLines !== undefined ? stroke.calloutLinkLines : 2;
+                const linkLines = stroke.calloutLinkLines !== undefined ? stroke.calloutLinkLines : Constants.calloutDefaultLinkLines;
                 const isDoubleLink = linkLines === 2 || linkLines === true;
                 const rgb = Helpers.hexToRgb(stroke.color, Qt);
                 ctx.strokeStyle = Qt.rgba(rgb.r, rgb.g, rgb.b, 0.6);
@@ -1410,7 +1410,7 @@ function drawSelectionHandles(ctx, stroke, Theme, Helpers, viewScale) {
         const hasLeader = stroke.hasLeaderLine && stroke.points.length >= 2;
         const stampPt = hasLeader ? stroke.points[1] : stroke.points[0];
         const radius = stroke.width * Constants.stampRadiusMultiplier;
-        const tailBaseHalfWidth = Math.max(4, Math.min(radius * 0.28, stroke.width * 1.15));
+        const tailBaseHalfWidth = Helpers.stampTailBaseHalfWidth(radius, stroke.width);
 
         let circleGapAngle = null;
         let circleGapHalfAngle = 0;
@@ -1462,7 +1462,7 @@ function drawSelectionHandles(ctx, stroke, Theme, Helpers, viewScale) {
         const frame = Helpers.getTextTransformFrame(stroke, bounds);
         const rotationPoint = {
             x: (bounds.minX + bounds.maxX) / 2,
-            y: bounds.minY - 24
+            y: bounds.minY - Constants.rotationKnobOffset
         };
         ctx.save();
         ctx.translate(frame.center.x, frame.center.y);

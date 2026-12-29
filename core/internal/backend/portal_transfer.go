@@ -15,10 +15,9 @@ import (
 )
 
 const (
-	portalBusName     = "org.freedesktop.portal.Documents"
-	portalObjPath     = dbus.ObjectPath("/org/freedesktop/portal/documents")
-	portalIface       = "org.freedesktop.portal.FileTransfer"
-	portalCallTimeout = 5 * time.Second
+	portalBusName = "org.freedesktop.portal.Documents"
+	portalObjPath = dbus.ObjectPath("/org/freedesktop/portal/documents")
+	portalIface   = "org.freedesktop.portal.FileTransfer"
 )
 
 type portalState struct {
@@ -149,7 +148,7 @@ func preparePortalTransferFile(absPath string, rawFrame any) (transferPath, temp
 	if !writePNG {
 		return absPath, "", nil
 	}
-	tmpPath, err := writeTempFile("dux-annotate-dnd-*.png", pngBytes)
+	tmpPath, err := writeTempFile(TempPrefixDnD+"*.png", pngBytes)
 	if err != nil {
 		return "", "", err
 	}
@@ -234,7 +233,7 @@ func (b *Backend) handleExportStartPortalTransfer(ctx context.Context, w *ipc.Co
 	// because xdg-desktop-portal revokes the key when the sender disconnects.
 	go func(c *dbus.Conn, transferKey string, stop <-chan struct{}) {
 		defer c.RemoveSignal(sigCh)
-		timer := time.NewTimer(60 * time.Second)
+		timer := time.NewTimer(portalTransferTTL)
 		defer timer.Stop()
 		for {
 			select {
@@ -277,7 +276,7 @@ func (b *Backend) handleExportStopPortalTransfer(_ context.Context, w *ipc.ConnW
 		}
 		b.portal.stopGen++
 		gen := b.portal.stopGen
-		b.portal.stopTmr = time.AfterFunc(5*time.Second, func() {
+		b.portal.stopTmr = time.AfterFunc(portalDelayedStopDelay, func() {
 			b.portal.mu.Lock()
 			defer b.portal.mu.Unlock()
 			if b.portal.stopGen != gen {

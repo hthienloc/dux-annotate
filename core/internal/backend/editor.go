@@ -229,7 +229,7 @@ func (b *Backend) handleEditorOpenClipboard(ctx context.Context, w *ipc.ConnWrit
 		return
 	}
 
-	tmpPath, err := writeTempFile("dux-annotate-clipboard-*"+ext, data)
+	tmpPath, err := writeTempFile(TempPrefixClipboard+"*"+ext, data)
 	if err != nil {
 		w.RespondError(req.ID, fmt.Sprintf("write clipboard image: %v", err))
 		return

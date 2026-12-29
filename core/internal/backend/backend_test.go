@@ -643,7 +643,7 @@ func TestPinCleanupSafety(t *testing.T) {
 	}
 
 	// Regular managed temp pin file is removed.
-	pinPath := createTmp(managedPinTempPrefix + "*.bmp")
+	pinPath := createTmp(TempPrefixPin + "*.bmp")
 	res := call(t, b, "pin.cleanup", map[string]any{"path": pinPath})
 	assert.Equal(t, true, res["removed"])
 	_, err := os.Stat(pinPath)
@@ -657,7 +657,7 @@ func TestPinCleanupSafety(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Managed prefix outside os.TempDir() is never deleted.
-	userPath := filepath.Join(t.TempDir(), managedPinTempPrefix+"user.bmp")
+	userPath := filepath.Join(t.TempDir(), TempPrefixPin+"user.bmp")
 	require.NoError(t, os.WriteFile(userPath, []byte("keep"), 0o600))
 	res = call(t, b, "pin.cleanup", map[string]any{"path": userPath})
 	assert.Equal(t, false, res["removed"])
@@ -667,7 +667,7 @@ func TestPinCleanupSafety(t *testing.T) {
 	// Symlink in os.TempDir() is never deleted.
 	targetPath := filepath.Join(t.TempDir(), "real.bmp")
 	require.NoError(t, os.WriteFile(targetPath, []byte("keep"), 0o600))
-	linkPath := filepath.Join(os.TempDir(), managedPinTempPrefix+"symlink-test.bmp")
+	linkPath := filepath.Join(os.TempDir(), TempPrefixPin+"symlink-test.bmp")
 	require.NoError(t, os.Symlink(targetPath, linkPath))
 	t.Cleanup(func() { _ = os.Remove(linkPath) })
 	res = call(t, b, "pin.cleanup", map[string]any{"path": linkPath})
@@ -676,7 +676,7 @@ func TestPinCleanupSafety(t *testing.T) {
 	assert.NoError(t, err)
 
 	// File referenced by active portal transfer is preserved.
-	portalPath := createTmp(managedPinTempPrefix + "*.png")
+	portalPath := createTmp(TempPrefixPin + "*.png")
 	b.portal.mu.Lock()
 	b.portal.activePath = portalPath
 	b.portal.mu.Unlock()

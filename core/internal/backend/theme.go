@@ -117,7 +117,7 @@ func (b *Backend) handleThemeGet(_ context.Context, w *ipc.ConnWriter, req ipc.R
 }
 
 func (b *Backend) watchTheme(ctx context.Context) {
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(themePollInterval)
 	defer ticker.Stop()
 	for {
 		select {

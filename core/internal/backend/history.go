@@ -37,9 +37,9 @@ type historyStore struct {
 }
 
 func newHistoryStore() *historyStore {
-	dataDir, err := paths.New("dux-annotate").DataDir()
+	dataDir, err := paths.New(AppID).DataDir()
 	if err != nil {
-		dataDir = filepath.Join(os.TempDir(), "dux-annotate")
+		dataDir = filepath.Join(os.TempDir(), AppID)
 	}
 	s := &historyStore{
 		path: filepath.Join(dataDir, "history.json"),
@@ -68,7 +68,7 @@ func (s *historyStore) load() {
 			return false
 		}
 		base := filepath.Base(it.Path)
-		if !strings.HasPrefix(base, "dux-annotate-clipboard-") && !strings.HasPrefix(base, "dux-annotate-stdin-") {
+		if !strings.HasPrefix(base, TempPrefixClipboard) && !strings.HasPrefix(base, TempPrefixStdin) {
 			return false
 		}
 		_, err := os.Stat(it.Path)

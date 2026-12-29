@@ -4,6 +4,7 @@ import QtQuick
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.Services
+import "../Editor/core/Constants.js" as Constants
 
 SettingsPage {
     id: root
@@ -46,12 +47,12 @@ SettingsPage {
             title: I18n.tr("Default Stroke Width")
             keywords: "stroke width thickness size slider"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("defaultStrokeWidth", 12)
+            modified: ConfigService.isPrefModified("defaultStrokeWidth")
             onResetRequested: ConfigService.resetPref("defaultStrokeWidth")
-            value: ConfigService.pref("defaultStrokeWidth", 12)
-            minimum: 1
-            maximum: 16
-            step: 1
+            value: ConfigService.pref("defaultStrokeWidth")
+            minimum: Constants.ToolMetadata.pen.min
+            maximum: Constants.ToolMetadata.pen.max
+            step: Constants.ToolMetadata.pen.step
             unit: "px"
             onSliderValueChanged: val => ConfigService.setPref("defaultStrokeWidth", Math.round(val))
         }
@@ -60,12 +61,12 @@ SettingsPage {
             title: I18n.tr("Pixelate Intensity")
             keywords: "pixelate blur intensity block size"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("defaultPixelateIntensity", 8)
+            modified: ConfigService.isPrefModified("defaultPixelateIntensity")
             onResetRequested: ConfigService.resetPref("defaultPixelateIntensity")
-            value: ConfigService.pref("defaultPixelateIntensity", 8)
-            minimum: 2
-            maximum: 16
-            step: 2
+            value: ConfigService.pref("defaultPixelateIntensity")
+            minimum: Constants.ToolMetadata.pixelate.min
+            maximum: Constants.ToolMetadata.pixelate.max
+            step: Constants.ToolMetadata.pixelate.step
             unit: "px"
             onSliderValueChanged: val => ConfigService.setPref("defaultPixelateIntensity", Math.round(val))
         }
@@ -74,12 +75,12 @@ SettingsPage {
             title: I18n.tr("Spotlight Opacity")
             keywords: "spotlight dim opacity intensity"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("defaultSpotlightIntensity", 50)
+            modified: ConfigService.isPrefModified("defaultSpotlightIntensity")
             onResetRequested: ConfigService.resetPref("defaultSpotlightIntensity")
-            value: ConfigService.pref("defaultSpotlightIntensity", 50)
-            minimum: 10
-            maximum: 100
-            step: 5
+            value: ConfigService.pref("defaultSpotlightIntensity")
+            minimum: Constants.ToolMetadata.spotlight.min
+            maximum: Constants.ToolMetadata.spotlight.max
+            step: Constants.ToolMetadata.spotlight.step
             unit: "%"
             onSliderValueChanged: val => ConfigService.setPref("defaultSpotlightIntensity", Math.round(val))
         }
@@ -88,12 +89,12 @@ SettingsPage {
             title: I18n.tr("Callout Zoom")
             keywords: "callout magnifier zoom factor"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("defaultCalloutZoom", 150)
+            modified: ConfigService.isPrefModified("defaultCalloutZoom")
             onResetRequested: ConfigService.resetPref("defaultCalloutZoom")
-            value: ConfigService.pref("defaultCalloutZoom", 150)
-            minimum: 100
-            maximum: 400
-            step: 10
+            value: ConfigService.pref("defaultCalloutZoom")
+            minimum: Constants.ToolMetadata.callout.min
+            maximum: Constants.ToolMetadata.callout.max
+            step: Constants.ToolMetadata.callout.step
             unit: "%"
             onSliderValueChanged: val => ConfigService.setPref("defaultCalloutZoom", Math.round(val))
         }
@@ -116,12 +117,12 @@ SettingsPage {
             title: I18n.tr("Default Text Font Size")
             keywords: "text font size default"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("defaultTextFontSize", 36)
+            modified: ConfigService.isPrefModified("defaultTextFontSize")
             onResetRequested: ConfigService.resetPref("defaultTextFontSize")
-            value: ConfigService.pref("defaultTextFontSize", 36)
-            minimum: 12
-            maximum: 120
-            step: 2
+            value: ConfigService.pref("defaultTextFontSize")
+            minimum: Constants.ToolMetadata.text.min
+            maximum: Constants.ToolMetadata.text.max
+            step: Constants.ToolMetadata.text.step
             unit: "px"
             onSliderValueChanged: val => ConfigService.setPref("defaultTextFontSize", Math.round(val))
         }
