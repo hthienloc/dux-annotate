@@ -2,17 +2,20 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Widgets
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.Services
 
-FloatingWindow {
+FocusScope {
     id: settingsModal
 
     signal closeRequested
 
+    property bool opened: false
+    readonly property bool active: opened || surface.opacity > 0
     property int currentTabIndex: 0
-    property bool isCompactMode: width < 680
+    property bool isCompactMode: surface.width < 680
     property bool menuVisible: false
     readonly property bool compactSearch: isCompactMode && menuVisible && sidebar.query.trim() !== ""
 
@@ -165,190 +168,269 @@ FloatingWindow {
         return counts;
     }
 
-    function show() {
-        visible = true;
-        if (!isCompactMode)
-            sidebar.focusSearch();
-    }
-
     function hide() {
-        visible = false;
         sidebar.clearSearch();
         closeRequested();
     }
 
-    onClosed: hide()
-    onIsCompactModeChanged: menuVisible = false
-
-    title: I18n.tr("Annotate Settings")
-    implicitWidth: 880
-    implicitHeight: 600
-    minimumSize: Qt.size(540, 440)
-    color: Style.surface
-    surfaceFormat.opaque: false
-    visible: false
-
-    Loader {
-        active: Style.blurLayersActive || ThemeService.backgroundBlurActive
-
-        sourceComponent: WindowBlur {
-            targetWindow: settingsModal
-            blurWidth: settingsModal.width
-            blurHeight: settingsModal.height
+    Component.onCompleted: {
+        if (opened) {
+            forceActiveFocus();
+            if (!isCompactMode)
+                sidebar.focusSearch();
         }
     }
 
-    FocusScope {
+    onOpenedChanged: {
+        if (opened) {
+            forceActiveFocus();
+            if (!isCompactMode)
+                sidebar.focusSearch();
+        } else {
+            sidebar.clearSearch();
+        }
+    }
+    onIsCompactModeChanged: menuVisible = false
+
+    readonly property color surfaceColor: Style.surfaceContainer
+    readonly property real surfaceRadius: Style.cornerRadiusXL
+
+    anchors.fill: parent
+    focus: opened
+    visible: opened || surface.opacity > 0
+    LayoutMirroring.enabled: I18n.isRtl
+    LayoutMirroring.childrenInherit: true
+
+    // Backdrop scrim matching DDialog.
+    Rectangle {
         anchors.fill: parent
-        focus: true
+        color: Style.backdropColor
+        opacity: settingsModal.opened ? Style.scrimAlpha : 0
 
-        readonly property bool isFloatingWindowSurface: true
-        readonly property color surfaceColor: settingsModal.color
-
-        LayoutMirroring.enabled: I18n.isRtl
-        LayoutMirroring.childrenInherit: true
-
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Escape) {
-                if (!sidebar.clearSearch() && !sidebar.clearHighlight())
-                    settingsModal.hide();
-                event.accepted = true;
-                return;
-            }
-            if (contentScope.activeFocus || !sidebar.visible)
-                return;
-            switch (event.key) {
-            case Qt.Key_Down:
-            case Qt.Key_J:
-                sidebar.moveHighlight(1);
-                break;
-            case Qt.Key_Up:
-            case Qt.Key_K:
-                sidebar.moveHighlight(-1);
-                break;
-            case Qt.Key_Return:
-            case Qt.Key_Enter:
-                if (!sidebar.selectHighlighted())
-                    return;
-                break;
-            default:
-                return;
-            }
-            event.accepted = true;
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            enabled: settingsModal.opened
+            onClicked: settingsModal.hide()
         }
 
-        Column {
+        Behavior on opacity {
+            enabled: !Style.reduceMotion
+            DAnim {
+                duration: Style.expressiveDurations.expressiveEffects
+                easing.bezierCurve: Style.expressiveCurves.expressiveEffects
+            }
+        }
+    }
+
+    Keys.onPressed: event => {
+        if (event.isAutoRepeat || !settingsModal.opened)
+            return;
+        if (event.key === Qt.Key_Escape) {
+            if (!sidebar.clearSearch() && !sidebar.clearHighlight())
+                settingsModal.hide();
+            event.accepted = true;
+            return;
+        }
+        if (contentScope.activeFocus || !sidebar.visible)
+            return;
+        switch (event.key) {
+        case Qt.Key_Down:
+        case Qt.Key_J:
+            sidebar.moveHighlight(1);
+            break;
+        case Qt.Key_Up:
+        case Qt.Key_K:
+            sidebar.moveHighlight(-1);
+            break;
+        case Qt.Key_Return:
+        case Qt.Key_Enter:
+            if (!sidebar.selectHighlighted())
+                return;
+            break;
+        default:
+            return;
+        }
+        event.accepted = true;
+    }
+
+    Item {
+        id: surface
+
+        anchors.centerIn: parent
+        width: Math.max(0, Math.min(920, parent.width - Style.spacingL * 2))
+        height: Math.max(0, Math.min(640, parent.height - Style.spacingL * 2))
+        enabled: settingsModal.opened
+        property real entryScale: settingsModal.opened ? 1 : Style.popupEnterScale
+        scale: Math.min(1, entryScale)
+        opacity: settingsModal.opened ? 1 : 0
+
+        Behavior on entryScale {
+            enabled: !Style.reduceMotion
+            DAnim {
+                duration: Style.expressiveDurations.expressiveDefaultSpatial
+                easing.bezierCurve: Style.expressiveCurves.expressiveDefaultSpatial
+            }
+        }
+        Behavior on opacity {
+            enabled: !Style.reduceMotion
+            DAnim {
+                duration: Style.expressiveDurations.expressiveEffects
+                easing.bezierCurve: Style.expressiveCurves.expressiveEffects
+            }
+        }
+
+        ElevationShadow {
             anchors.fill: parent
-            topPadding: header.integrated ? 0 : header.height
-            spacing: 0
+            level: Style.elevationLevel3
+            targetRadius: settingsModal.surfaceRadius
+            targetColor: settingsModal.surfaceColor
+            borderWidth: Style.layerOutlineWidth
+            borderColor: Style.outlineMedium
+            shadowEnabled: Style.elevationEnabled
+        }
 
-            Item {
-                width: parent.width
-                height: parent.height - parent.topPadding
-                clip: true
+        // Absorb clicks inside the dialog surface so they don't dismiss via scrim.
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+        }
 
-                SettingsSidebar {
-                    id: sidebar
+        ClippingRectangle {
+            anchors.fill: parent
+            radius: settingsModal.surfaceRadius
+            color: settingsModal.surfaceColor
 
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    anchors.bottom: settingsModal.compactSearch ? undefined : parent.bottom
-                    height: settingsModal.compactSearch ? implicitHeight : undefined
-                    width: settingsModal.isCompactMode ? parent.width : implicitWidth
-                    visible: settingsModal.isCompactMode ? settingsModal.menuVisible : true
-                    compact: settingsModal.isCompactMode
-                    fieldOnly: settingsModal.compactSearch
-                    categoryGroups: settingsModal.categoryGroups
-                    flatCategories: settingsModal.categories
-                    currentIndex: settingsModal.currentTabIndex
-                    matchCounts: settingsModal.matchCounts
-                    onCategorySelected: index => {
-                        settingsModal.currentTabIndex = index;
-                        if (settingsModal.isCompactMode)
-                            settingsModal.menuVisible = false;
-                    }
-                    onSearchAccepted: {
-                        if (settingsModal.isCompactMode)
-                            settingsModal.menuVisible = false;
-                    }
-                    onQueryChanged: {
-                        const needle = query.trim().toLowerCase();
-                        if (needle === "")
-                            return;
-                        for (let i = 0; i < settingsModal.categories.length; i++) {
-                            const id = settingsModal.categories[i].id;
-                            if ((settingsModal.matchCounts[id] ?? 0) > 0) {
-                                settingsModal.currentTabIndex = i;
-                                break;
+            Column {
+                anchors.fill: parent
+                topPadding: settingsModal.isCompactMode ? compactHeader.height : 0
+                spacing: 0
+
+                Item {
+                    width: parent.width
+                    height: parent.height - parent.topPadding
+                    clip: true
+
+                    SettingsSidebar {
+                        id: sidebar
+
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: settingsModal.compactSearch ? undefined : parent.bottom
+                        height: settingsModal.compactSearch ? implicitHeight : undefined
+                        width: settingsModal.isCompactMode ? parent.width : implicitWidth
+                        visible: settingsModal.isCompactMode ? settingsModal.menuVisible : true
+                        compact: settingsModal.isCompactMode
+                        fieldOnly: settingsModal.compactSearch
+                        categoryGroups: settingsModal.categoryGroups
+                        flatCategories: settingsModal.categories
+                        currentIndex: settingsModal.currentTabIndex
+                        matchCounts: settingsModal.matchCounts
+                        onCategorySelected: index => {
+                            settingsModal.currentTabIndex = index;
+                            if (settingsModal.isCompactMode)
+                                settingsModal.menuVisible = false;
+                        }
+                        onSearchAccepted: {
+                            if (settingsModal.isCompactMode)
+                                settingsModal.menuVisible = false;
+                        }
+                        onQueryChanged: {
+                            const needle = query.trim().toLowerCase();
+                            if (needle === "")
+                                return;
+                            for (let i = 0; i < settingsModal.categories.length; i++) {
+                                const id = settingsModal.categories[i].id;
+                                if ((settingsModal.matchCounts[id] ?? 0) > 0) {
+                                    settingsModal.currentTabIndex = i;
+                                    break;
+                                }
                             }
                         }
                     }
-                }
 
-                FocusScope {
-                    id: contentScope
+                    FocusScope {
+                        id: contentScope
 
-                    anchors.left: settingsModal.isCompactMode ? (settingsModal.menuVisible && !settingsModal.compactSearch ? sidebar.right : parent.left) : sidebar.right
-                    anchors.right: parent.right
-                    anchors.top: settingsModal.compactSearch ? sidebar.bottom : parent.top
-                    anchors.bottom: parent.bottom
-
-                    Rectangle {
-                        anchors.fill: parent
-                        color: Style.surface
+                        anchors.left: settingsModal.isCompactMode ? (settingsModal.menuVisible && !settingsModal.compactSearch ? sidebar.right : parent.left) : sidebar.right
+                        anchors.right: parent.right
+                        anchors.top: settingsModal.compactSearch ? sidebar.bottom : parent.top
+                        anchors.bottom: parent.bottom
 
                         Rectangle {
-                            anchors.left: parent.left
-                            width: Style.dividerWidth
-                            height: parent.height
-                            color: Style.outlineVariant
-                            opacity: 0.5
-                            visible: !settingsModal.isCompactMode
+                            anchors.fill: parent
+                            color: settingsModal.surfaceColor
+
+                            Rectangle {
+                                anchors.left: parent.left
+                                width: Style.dividerWidth
+                                height: parent.height
+                                color: Style.outlineVariant
+                                opacity: 0.5
+                                visible: !settingsModal.isCompactMode
+                            }
                         }
-                    }
 
-                    Loader {
-                        id: pageLoader
-                        anchors.fill: parent
-                        anchors.topMargin: header.integrated && header.ownsPageHeader ? header.height : 0
-                        source: settingsModal.categories[settingsModal.currentTabIndex]?.page ?? "GeneralPage.qml"
-                    }
+                        Loader {
+                            id: pageLoader
+                            anchors.fill: parent
+                            source: settingsModal.categories[settingsModal.currentTabIndex]?.page ?? "GeneralPage.qml"
+                        }
 
-                    Binding {
-                        target: pageLoader.item
-                        property: "searchQuery"
-                        value: sidebar.query
-                        when: pageLoader.item !== null && "searchQuery" in pageLoader.item
+                        Binding {
+                            target: pageLoader.item
+                            property: "searchQuery"
+                            value: sidebar.query
+                            when: pageLoader.item !== null && "searchQuery" in pageLoader.item
+                        }
                     }
                 }
             }
-        }
 
-        DWindowHeader {
-            id: header
-
-            readonly property bool integrated: !settingsModal.isCompactMode
-            readonly property bool ownsPageHeader: integrated && !compositorDecorated
-
-            anchors.right: parent.right
-            width: integrated ? buttonsReserve : parent.width
-            visible: !integrated || ownsPageHeader
-            controls: windowControls
-            title: integrated ? "" : (settingsModal.menuVisible ? I18n.tr("Settings") : (settingsModal.categories[settingsModal.currentTabIndex]?.title ?? I18n.tr("Settings")))
-            onCloseRequested: settingsModal.hide()
-
-            DActionButton {
+            // Compact top bar (narrow windows)
+            Item {
+                id: compactHeader
                 visible: settingsModal.isCompactMode
-                iconName: settingsModal.menuVisible ? "arrow_back" : "menu"
-                buttonSize: Style.buttonHeightXXS
-                Accessible.name: I18n.tr("Menu")
-                onClicked: settingsModal.menuVisible = !settingsModal.menuVisible
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: Style.windowButtonSize + Style.windowChromeInset * 2
+
+                DActionButton {
+                    anchors.left: parent.left
+                    anchors.leftMargin: Style.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: settingsModal.menuVisible ? "arrow_back" : "menu"
+                    buttonSize: Style.windowButtonSize
+                    iconSize: Style.iconSizeSmall
+                    iconColor: Style.onSurfaceVariant
+                    Accessible.name: I18n.tr("Menu")
+                    onClicked: settingsModal.menuVisible = !settingsModal.menuVisible
+                }
+
+                StyledText {
+                    anchors.centerIn: parent
+                    text: settingsModal.menuVisible ? I18n.tr("Settings") : (settingsModal.categories[settingsModal.currentTabIndex]?.title ?? I18n.tr("Settings"))
+                    font.pixelSize: Style.fontSizeLarge
+                    font.weight: Style.fontWeightMedium
+                    color: Style.onSurface
+                }
+            }
+
+            // Close button matching DDialog / DWindowHeader styling.
+            DActionButton {
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.topMargin: settingsModal.isCompactMode ? Style.windowChromeInset : Style.spacingL
+                anchors.rightMargin: settingsModal.isCompactMode ? Style.spacingS : Style.spacingL
+                z: 10
+                buttonSize: Style.windowButtonSize
+                iconSize: Style.iconSizeSmall
+                iconName: "close"
+                iconColor: Style.onSurfaceVariant
+                Accessible.name: I18n.tr("Close")
+                onClicked: settingsModal.hide()
             }
         }
-    }
-
-    FloatingWindowControls {
-        id: windowControls
-        targetWindow: settingsModal
     }
 }

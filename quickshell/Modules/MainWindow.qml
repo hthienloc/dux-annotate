@@ -78,6 +78,7 @@ FloatingWindow {
 
     // Keep dialog Loaders active through their close animation until onActiveChanged clears the flag.
     property bool historyKeepAlive: false
+    property bool settingsKeepAlive: false
     property bool historyMorphActive: false
     property bool historyMorphMode: false
     property rect historyMorphSrc: Qt.rect(0, 0, 0, 0)
@@ -231,7 +232,9 @@ FloatingWindow {
         }
     }
     onSettingsOpenChanged: {
-        if (!settingsOpen)
+        if (settingsOpen)
+            settingsKeepAlive = true;
+        else
             focusScope.forceActiveFocus();
     }
     onScanDialogOpenChanged: {
@@ -1582,10 +1585,13 @@ FloatingWindow {
 
             Loader {
                 id: settingsModalLoader
-                active: window.settingsOpen
+                anchors.fill: parent
+                z: 62
+                active: window.settingsOpen || window.settingsKeepAlive
                 sourceComponent: SettingsModal {
+                    opened: window.settingsOpen
+                    onActiveChanged: if (!active && !window.settingsOpen) window.settingsKeepAlive = false
                     onCloseRequested: window.settingsOpen = false
-                    Component.onCompleted: if (window.settingsOpen) show()
                 }
             }
 
