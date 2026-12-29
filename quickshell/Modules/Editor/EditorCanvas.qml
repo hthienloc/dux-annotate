@@ -241,12 +241,12 @@ Item {
         return Helpers.buildSpotlightSvgPath(rects, w, h, Style.cornerRadius * root.fitScale);
     }
 
-    onUseLiveSpotlightOverlayChanged: drawingCanvas.requestPaint()
+    onUseLiveSpotlightOverlayChanged: {
+        drawingCanvas.requestPaint();
+        root.requestOverlayPaint();
+    }
 
-    function drawAnnotations(ctx, renderConfig, skipEditing, cropOverride) {
-        if (!root.editorState.showAnnotations)
-            return;
-
+    function _collectAnnotationLayers(skipEditing) {
         const strokes = root.editorState.strokes;
         const cur = root.editorState.currentStroke;
         const bakeCur = cur && (!skipEditing || !Helpers.isOverlaySafe(cur));
@@ -263,12 +263,13 @@ Item {
             ? drawMouseArea._altTargetStroke
             : root.editorState.selectedStroke;
 
+        const pixelates = [];
         const spotlights = [];
         const rest = [];
         for (let i = 0; i < strokes.length; i++) {
             const stroke = strokes[i];
             if (stroke.tool === "pixelate") {
-                DrawingRenderer.drawStroke(ctx, stroke, Helpers, Qt, Style, renderConfig);
+                pixelates.push(stroke);
             } else if (stroke.tool === "spotlight") {
                 spotlights.push(stroke);
             } else {
@@ -281,7 +282,7 @@ Item {
         }
         if (bakeCur) {
             if (cur.tool === "pixelate")
-                DrawingRenderer.drawStroke(ctx, cur, Helpers, Qt, Style, renderConfig);
+                pixelates.push(cur);
             else if (cur.tool === "spotlight")
                 spotlights.push(cur);
             else
@@ -289,17 +290,32 @@ Item {
         }
         if (bakePaste) {
             if (pastePreview.tool === "pixelate")
-                DrawingRenderer.drawStroke(ctx, pastePreview, Helpers, Qt, Style, renderConfig);
+                pixelates.push(pastePreview);
             else if (pastePreview.tool === "spotlight")
                 spotlights.push(pastePreview);
             else
                 rest.push(pastePreview);
         }
-        if (spotlights.length > 0 && !(skipEditing && root.useLiveSpotlightOverlay))
-            DrawingRenderer.drawSpotlightOverlay(ctx, spotlights, root.buildSpotlightConfig(cropOverride));
+        return { pixelates: pixelates, spotlights: spotlights, rest: rest };
+    }
 
-        for (let i = 0; i < rest.length; i++)
-            DrawingRenderer.drawStroke(ctx, rest[i], Helpers, Qt, Style, renderConfig);
+    function drawAnnotations(ctx, renderConfig, skipEditing, cropOverride) {
+        if (!root.editorState.showAnnotations)
+            return;
+
+        const layers = _collectAnnotationLayers(skipEditing);
+        for (let i = 0; i < layers.pixelates.length; i++)
+            DrawingRenderer.drawStroke(ctx, layers.pixelates[i], Helpers, Qt, Style, renderConfig);
+
+        const deferForLiveSpotlight = skipEditing && root.useLiveSpotlightOverlay;
+        if (layers.spotlights.length > 0 && !deferForLiveSpotlight)
+            DrawingRenderer.drawSpotlightOverlay(ctx, layers.spotlights, root.buildSpotlightConfig(cropOverride));
+
+        // During live spotlight preview, overlayCanvas (z: 2) draws rest strokes above liveSpotlightOverlay (z: 1).
+        if (!deferForLiveSpotlight) {
+            for (let i = 0; i < layers.rest.length; i++)
+                DrawingRenderer.drawStroke(ctx, layers.rest[i], Helpers, Qt, Style, renderConfig);
+        }
     }
 
     function frameParams() {
@@ -436,9 +452,14 @@ Item {
     }
 
     function requestOverlayPaint() {
+        const sz = _canvasLogicalSize();
+        if (root.editorState.showAnnotations && root.useLiveSpotlightOverlay) {
+            _applyCanvasBox(overlayCanvas, { x1: 0, y1: 0, x2: sz.w, y2: sz.h }, 0, 0, sz.w, sz.h);
+            overlayCanvas.requestPaint();
+            return;
+        }
         const cur = root.editorState.currentStroke;
         const active = root.editorState.showAnnotations && Helpers.isOverlaySafe(cur);
-        const sz = _canvasLogicalSize();
         const box = active ? _strokeCanvasBox(cur, root._overlayLogicalPad) : null;
         _applyCanvasBox(overlayCanvas, box, 0, 0, sz.w, sz.h);
         overlayCanvas.requestPaint();
@@ -765,8 +786,9 @@ Item {
                         if (!ctx)
                             return;
                         ctx.reset();
+                        const showLiveSpotlightRest = root.editorState.showAnnotations && root.useLiveSpotlightOverlay;
                         const cur = root.editorState.currentStroke;
-                        const active = root.editorState.showAnnotations && Helpers.isOverlaySafe(cur);
+                        const active = showLiveSpotlightRest || (root.editorState.showAnnotations && Helpers.isOverlaySafe(cur));
                         _hasContent = active;
                         if (!active)
                             return;
@@ -776,7 +798,13 @@ Item {
                         ctx.translate(-root.viewCropX - _boxX / root.canvasScale, -root.viewCropY - _boxY / root.canvasScale);
 
                         const renderConfig = root.buildRenderConfig(overlayCanvas);
-                        DrawingRenderer.drawStroke(ctx, cur, Helpers, Qt, Style, renderConfig);
+                        if (showLiveSpotlightRest) {
+                            const layers = root._collectAnnotationLayers(true);
+                            for (let i = 0; i < layers.rest.length; i++)
+                                DrawingRenderer.drawStroke(ctx, layers.rest[i], Helpers, Qt, Style, renderConfig);
+                        } else {
+                            DrawingRenderer.drawStroke(ctx, cur, Helpers, Qt, Style, renderConfig);
+                        }
 
                         ctx.restore();
                     }
