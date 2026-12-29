@@ -112,11 +112,11 @@ Item {
                     }
                 }
 
-                DIconButton {
+                DButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    buttonSize: Style.buttonHeightXS
-                    iconSize: Style.iconSizeSmall
+                    buttonHeight: Style.buttonHeightXS
                     iconName: "check"
+                    text: I18n.tr("Done")
                     variant: "filled"
                     tooltipText: I18n.tr("Apply Crop") + (root.showHints ? " (Enter)" : "")
                     onClicked: root.editorState.applyCrop()
@@ -218,6 +218,7 @@ Item {
             }
 
             Rectangle {
+                visible: !root.isCropMode
                 width: Style.dividerWidth
                 height: Style.iconSizeMedium
                 anchors.verticalCenter: parent.verticalCenter
@@ -226,6 +227,7 @@ Item {
 
             // Frame / Background popup trigger
             DButton {
+                visible: !root.isCropMode
                 anchors.verticalCenter: parent.verticalCenter
                 buttonHeight: Style.buttonHeightXS
                 variant: (root.frameOpen || root.editorState.effectiveBackgroundMode !== "none") ? "tonal" : "text"
@@ -241,6 +243,7 @@ Item {
 
             // Watermark popup trigger
             DIconButton {
+                visible: !root.isCropMode
                 anchors.verticalCenter: parent.verticalCenter
                 iconName: "branding_watermark"
                 buttonSize: Style.buttonHeightXS
