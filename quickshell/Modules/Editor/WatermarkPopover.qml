@@ -23,6 +23,12 @@ DCard {
     readonly property var positionValues: ["top_left", "top_right", "bottom_left", "bottom_right", "center"]
     readonly property var positionLabels: ["↖", "↗", "↙", "↘", "•"]
 
+    // Absorb clicks inside the popover (including card padding) so they don't dismiss via the backdrop MouseArea.
+    MouseArea {
+        anchors.fill: parent
+        anchors.margins: -root.pad
+    }
+
     Column {
         id: col
         width: parent.width
