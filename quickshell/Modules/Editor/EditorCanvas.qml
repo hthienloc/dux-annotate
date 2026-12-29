@@ -463,6 +463,13 @@ Item {
     onCanvasScaleChanged: {
         if (overlayCanvas._hasContent)
             root.requestOverlayPaint();
+        if (root._resolveHandlesState().active)
+            root.requestHandlesPaint();
+    }
+
+    onEffectiveRadiusChanged: {
+        if (root._resolveHandlesState().active)
+            root.requestHandlesPaint();
     }
 
     Connections {
