@@ -33,96 +33,10 @@ jobs:
       - name: Run tests
         run: go test -v ./...
 
-  build:
-    name: Build Binaries
+  release:
+    name: Build & Publish Release
     needs: [test]
     runs-on: ubuntu-24.04
-    strategy:
-      matrix:
-        include:
-          - goos: linux
-            goarch: amd64
-          - goos: linux
-            goarch: arm64
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          submodules: recursive
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: ./core/go.mod
-          cache-dependency-path: core/go.sum
-
-      - name: Build binary
-        env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: 0
-        run: |
-          VERSION=${{ github.ref_name }}
-          BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          BINARY_NAME="dux-annotate-${{ matrix.goos }}-${{ matrix.goarch }}"
-          make -C core sync-shell
-          cd core
-          go build -tags withshell -ldflags "-s -w -X main.Version=${VERSION#v} -X main.Commit=${{ github.sha }} -X main.BuildTime=${BUILD_TIME}" -o "../${BINARY_NAME}" ./cmd/dux-annotate
-          cd ..
-          gzip -c "${BINARY_NAME}" > "${BINARY_NAME}.gz"
-          tar -czf "${BINARY_NAME}.tar.gz" "${BINARY_NAME}"
-          sha256sum "${BINARY_NAME}.gz" > "${BINARY_NAME}.gz.sha256"
-          sha256sum "${BINARY_NAME}.tar.gz" > "${BINARY_NAME}.tar.gz.sha256"
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: dux-annotate-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: |
-            dux-annotate-${{ matrix.goos }}-${{ matrix.goarch }}.gz
-            dux-annotate-${{ matrix.goos }}-${{ matrix.goarch }}.gz.sha256
-            dux-annotate-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz
-            dux-annotate-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz.sha256
-
-  package_completions:
-    name: Package Shell Completions
-    needs: [test]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          submodules: recursive
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: ./core/go.mod
-          cache-dependency-path: core/go.sum
-
-      - name: Generate completions
-        run: |
-          VERSION_NUM=${GITHUB_REF_NAME#v}
-          cd core
-          go build -o /tmp/dux-annotate ./cmd/dux-annotate
-          mkdir -p completions
-          /tmp/dux-annotate completion bash > completions/dux-annotate
-          /tmp/dux-annotate completion zsh > completions/_dux-annotate
-          /tmp/dux-annotate completion fish > completions/dux-annotate.fish
-          tar -czf "../dux-annotate-completions-${VERSION_NUM}.tar.gz" -C completions .
-          cd ..
-          sha256sum "dux-annotate-completions-${VERSION_NUM}.tar.gz" > "dux-annotate-completions-${VERSION_NUM}.tar.gz.sha256"
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: dux-annotate-completions
-          path: |
-            dux-annotate-completions-*.tar.gz
-            dux-annotate-completions-*.tar.gz.sha256
-
-  create_release:
-    name: Create GitHub Release
-    runs-on: ubuntu-24.04
-    needs: [build, package_completions]
     permissions:
       contents: write
     steps:
@@ -131,10 +45,11 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
+      - name: Set up Go
+        uses: actions/setup-go@v6
         with:
-          path: ./artifacts
+          go-version-file: ./core/go.mod
+          cache-dependency-path: core/go.sum
 
       - name: Generate changelog
         run: |
@@ -146,36 +61,59 @@ jobs:
             CHANGELOG=$(git log --oneline --pretty=format:"- %s (%h)" $PREVIOUS_TAG..HEAD)
           fi
 
-          cat > CHANGELOG.md << EOF
+          cat > /tmp/CHANGELOG.md << EOF
           ## What's Changed
 
           $CHANGELOG
           EOF
 
           if [ -n "$PREVIOUS_TAG" ]; then
-            cat >> CHANGELOG.md << EOF
+            cat >> /tmp/CHANGELOG.md << EOF
 
           **Full Changelog**: https://github.com/${{ github.repository }}/compare/${PREVIOUS_TAG}...${{ github.ref_name }}
           EOF
           fi
 
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: ./core/go.mod
-          cache-dependency-path: core/go.sum
-
-      # Distro packages build offline from this tarball: it carries the checked-out
-      # dux-qml-common submodule plus vendored Go dependencies.
+      # Build the vendored source tarball before sync-shell/go build so it stays clean.
+      # Distro packages build offline from it (checked-out dux-qml-common + core/vendor).
       - name: Generate vendored source tarball
         run: |
+          mkdir -p /tmp/release-assets
           VERSION_NUM=${GITHUB_REF_NAME#v}
-          cd core && go mod vendor && cd ..
-          tar czf "dux-annotate-${VERSION_NUM}.tar.gz" \
+          (cd core && go mod vendor)
+          tar czf "/tmp/release-assets/dux-annotate-${VERSION_NUM}.tar.gz" \
             --transform "s,^,dux-annotate-${VERSION_NUM}/,S" \
             --exclude-vcs \
-            --exclude=artifacts --exclude="dux-annotate-*.tar.gz" \
             --exclude=dux-qt-runtime *
+
+      - name: Build binaries
+        run: |
+          mkdir -p /tmp/release-build /tmp/release-assets
+          VERSION=${{ github.ref_name }}
+          BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          make -C core sync-shell
+          for GOARCH in amd64 arm64; do
+            BINARY_NAME="dux-annotate-linux-${GOARCH}"
+            (cd core && GOOS=linux GOARCH="${GOARCH}" CGO_ENABLED=0 \
+              go build -tags withshell \
+              -ldflags "-s -w -X main.Version=${VERSION#v} -X main.Commit=${{ github.sha }} -X main.BuildTime=${BUILD_TIME}" \
+              -o "/tmp/release-build/${BINARY_NAME}" ./cmd/dux-annotate)
+            gzip -c "/tmp/release-build/${BINARY_NAME}" > "/tmp/release-assets/${BINARY_NAME}.gz"
+            tar -czf "/tmp/release-assets/${BINARY_NAME}.tar.gz" -C /tmp/release-build "${BINARY_NAME}"
+            (cd /tmp/release-assets && sha256sum "${BINARY_NAME}.gz" > "${BINARY_NAME}.gz.sha256")
+            (cd /tmp/release-assets && sha256sum "${BINARY_NAME}.tar.gz" > "${BINARY_NAME}.tar.gz.sha256")
+          done
+
+      - name: Package shell completions
+        run: |
+          VERSION_NUM=${GITHUB_REF_NAME#v}
+          (cd core && go build -o /tmp/dux-annotate ./cmd/dux-annotate)
+          mkdir -p /tmp/completions
+          /tmp/dux-annotate completion bash > /tmp/completions/dux-annotate
+          /tmp/dux-annotate completion zsh > /tmp/completions/_dux-annotate
+          /tmp/dux-annotate completion fish > /tmp/completions/dux-annotate.fish
+          tar -czf "/tmp/release-assets/dux-annotate-completions-${VERSION_NUM}.tar.gz" -C /tmp/completions .
+          (cd /tmp/release-assets && sha256sum "dux-annotate-completions-${VERSION_NUM}.tar.gz" > "dux-annotate-completions-${VERSION_NUM}.tar.gz.sha256")
 
       - name: Create release and upload assets
         env:
@@ -189,15 +127,7 @@ jobs:
 
           gh release create "$VERSION" \
             --title "Release $VERSION" \
-            --notes-file CHANGELOG.md \
+            --notes-file /tmp/CHANGELOG.md \
             $PRERELEASE_FLAG
 
-          find ./artifacts -type f -name "dux-annotate-*" | while read file; do
-            echo "Uploading: $file"
-            gh release upload "$VERSION" "$file" --clobber
-          done
-
-          VERSION_NUM=${VERSION#v}
-          gh release upload "$VERSION" "dux-annotate-${VERSION_NUM}.tar.gz" --clobber
-
-          gh release upload "$VERSION" "assets/org.duxlabs.annotate.svg" --clobber
+          gh release upload "$VERSION" /tmp/release-assets/* "assets/org.duxlabs.annotate.svg" --clobber
