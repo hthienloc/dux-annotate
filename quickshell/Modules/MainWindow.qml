@@ -194,27 +194,19 @@ FloatingWindow {
 
     function pinComposite() {
         const frame = editorCanvas.frameParams();
-        const openPin = srcPath => {
-            Backend.call("pin.open", { "path": srcPath, "restoreEditor": true }, res => {
+        // Always export raw BMP with the pin prefix; PinWindow renders frames on GPU and Go composites lazily on copy/save/DnD.
+        withCompositeFile(srcPath => {
+            const params = { "path": srcPath, "restoreEditor": true };
+            if (frame)
+                params.frame = frame;
+            Backend.call("pin.open", params, res => {
                 if (res && res.error) {
                     showToast(res.error, "error");
                     return;
                 }
                 window.visible = false;
             });
-        };
-        if (frame) {
-            withCompositeFile(srcPath => {
-                CaptureService.compositeImage(srcPath, frame, res => {
-                    if (!res || res.error || !res.path)
-                        return;
-                    openPin(res.path);
-                });
-            }, null, ".bmp");
-        } else {
-            // Use the pin prefix so export.copy/export.save never auto-delete the live pin's backing BMP.
-            withCompositeFile(openPin, null, ".bmp", "dux-annotate-pin-");
-        }
+        }, null, ".bmp", "dux-annotate-pin-");
     }
 
     function runScan(busyKey, startMsg, runBackend, onResult) {

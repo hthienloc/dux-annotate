@@ -243,7 +243,11 @@ func (b *Backend) handlePinOpen(_ context.Context, w *ipc.ConnWriter, req ipc.Re
 		return
 	}
 	restoreEditor, _ := req.Params["restoreEditor"].(bool)
-	b.bus.Publish("pin", map[string]any{"action": "open", "path": absPath, "restoreEditor": restoreEditor})
+	payload := map[string]any{"action": "open", "path": absPath, "restoreEditor": restoreEditor}
+	if frame, ok := req.Params["frame"]; ok && frame != nil {
+		payload["frame"] = frame
+	}
+	b.bus.Publish("pin", payload)
 	w.Respond(req.ID, map[string]any{"ok": true, "path": absPath})
 }
 

@@ -2,16 +2,31 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.Services
+import "../Editor/core/Helpers.js" as Helpers
 
 PanelWindow {
     id: pinWindow
 
     property string imageSource: ""
+    property var frameParams: null
+    readonly property bool hasFrame: Boolean(frameParams && frameParams.mode && frameParams.mode !== "none")
+    readonly property real framePad: hasFrame ? Math.max(0, Number(frameParams.pad) || 0) : 0
+    readonly property real frameRadius: hasFrame ? Math.max(0, Number(frameParams.radius) || 0) : 0
+    readonly property real frameShadow: hasFrame ? Math.max(0, Number(frameParams.shadow) || 0) : 0
+    readonly property real frameTotalW: img.implicitWidth + framePad * 2
+    readonly property real frameTotalH: img.implicitHeight + framePad * 2
+    readonly property real contentAspectRatio: (img.implicitWidth > 0 && img.implicitHeight > 0)
+        ? (frameTotalW / Math.max(1, frameTotalH))
+        : (Math.max(1, targetWidth - 2 * borderSize) / Math.max(1, targetHeight - 2 * borderSize))
+    readonly property real frameScale: (hasFrame && frameTotalW > 0)
+        ? (Math.max(1, container.width - borderSize * 2) / frameTotalW)
+        : 1.0
     property real imageOpacity: ConfigService.pref("pinOpacity", 100) / 100.0
     property bool alwaysOnTop: ConfigService.pref("pinAlwaysOnTop", true)
     property int pinIndex: 0
@@ -121,9 +136,7 @@ PanelWindow {
             return Math.round(targetHeight);
         const b = borderSize;
         const baseW = Math.max(1, targetWidth - 2 * b);
-        const ratio = (img.implicitWidth > 0 && img.implicitHeight > 0)
-            ? (img.implicitWidth / img.implicitHeight)
-            : (baseW / Math.max(1, targetHeight - 2 * b));
+        const ratio = pinWindow.contentAspectRatio;
         const effContentW = Math.max(1, Math.round(baseW * edgeScale));
         return Math.max(1, Math.round(effContentW / ratio)) + 2 * b;
     }
@@ -210,8 +223,8 @@ PanelWindow {
             return;
         const maxInitial = Math.max(resizeMin, Number(ConfigService.pref("pinInitialWidth", 400)));
         const maxH = Math.max(0, Math.round(Number(ConfigService.pref("pinMaxHeight", 0))));
-        const ratio = img.implicitWidth / img.implicitHeight;
-        let w = Math.min(img.implicitWidth, maxInitial);
+        const ratio = pinWindow.contentAspectRatio;
+        let w = Math.min(pinWindow.frameTotalW, maxInitial);
         let h = w / ratio;
         const heightCap = maxH > 0 ? Math.min(maxInitial, maxH) : maxInitial;
         if (h > heightCap) {
@@ -366,7 +379,10 @@ PanelWindow {
         }
         portalActive = true;
         _portalDelayedPending = false;
-        Backend.call("export.startPortalTransfer", { path: localFilePath }, res => {
+        const transferParams = { path: localFilePath };
+        if (hasFrame)
+            transferParams.frame = frameParams;
+        Backend.call("export.startPortalTransfer", transferParams, res => {
             if (!pinWindow || pinWindow._destroyed || gen !== pinWindow.dndGeneration)
                 return;
             pinWindow.portalKey = (res && !res.error && res.key) ? res.key : "";
@@ -560,7 +576,7 @@ PanelWindow {
             const oldW = pinWindow.targetWidth;
             const oldH = pinWindow.targetHeight;
             const b = pinWindow.borderSize;
-            const ratio = img.implicitWidth / img.implicitHeight;
+            const ratio = pinWindow.contentAspectRatio;
             let newW = Math.round(Math.max(pinWindow.resizeMin, Math.min(pinWindow.resizeMax, oldW * scaleFactor)));
             let contentW = Math.max(1, newW - 2 * b);
             let newH = Math.round((contentW / ratio) + 2 * b);
@@ -649,10 +665,71 @@ PanelWindow {
             }
         }
 
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: pinWindow.borderSize
+            visible: pinWindow.hasFrame && !pinWindow.isMinimized && pinWindow.imageLoaded && pinWindow.frameParams.mode === "solid"
+            radius: Math.max(0, container.radius - pinWindow.borderSize)
+            color: pinWindow.hasFrame ? (pinWindow.frameParams.solidColor || "#1e1e2e") : "transparent"
+        }
+
+        Shape {
+            id: pinFrameGradient
+            anchors.fill: parent
+            anchors.margins: pinWindow.borderSize
+            visible: pinWindow.hasFrame && !pinWindow.isMinimized && pinWindow.imageLoaded && pinWindow.frameParams.mode === "gradient"
+            readonly property real angleRad: (pinWindow.hasFrame ? (Number(pinWindow.frameParams.gradientAngle) || 0) : 0) * Math.PI / 180
+            layer.enabled: visible
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: pinFrameGradMask
+            }
+
+            ShapePath {
+                strokeWidth: -1
+                strokeColor: "transparent"
+                fillGradient: LinearGradient {
+                    x1: pinFrameGradient.width / 2 - Math.cos(pinFrameGradient.angleRad) * pinFrameGradient.width / 2
+                    y1: pinFrameGradient.height / 2 - Math.sin(pinFrameGradient.angleRad) * pinFrameGradient.height / 2
+                    x2: pinFrameGradient.width / 2 + Math.cos(pinFrameGradient.angleRad) * pinFrameGradient.width / 2
+                    y2: pinFrameGradient.height / 2 + Math.sin(pinFrameGradient.angleRad) * pinFrameGradient.height / 2
+                    GradientStop { position: 0; color: pinWindow.hasFrame ? (pinWindow.frameParams.gradientStart || "#667eea") : "transparent" }
+                    GradientStop { position: 1; color: pinWindow.hasFrame ? (pinWindow.frameParams.gradientEnd || "#764ba2") : "transparent" }
+                }
+                startX: 0
+                startY: 0
+                PathLine { x: pinFrameGradient.width; y: 0 }
+                PathLine { x: pinFrameGradient.width; y: pinFrameGradient.height }
+                PathLine { x: 0; y: pinFrameGradient.height }
+                PathLine { x: 0; y: 0 }
+            }
+        }
+
+        Rectangle {
+            id: pinFrameGradMask
+            anchors.fill: pinFrameGradient
+            radius: Math.max(0, container.radius - pinWindow.borderSize)
+            visible: false
+            antialiasing: true
+            layer.enabled: pinFrameGradient.visible
+        }
+
+        RectangularShadow {
+            readonly property var shadowParams: Helpers.getFrameShadowParams(pinWindow.frameShadow, img.width, img.height, 1.0)
+            anchors.fill: img
+            visible: pinWindow.hasFrame && !pinWindow.isMinimized && pinWindow.imageLoaded && pinWindow.frameShadow > 0
+            radius: pinWindow.frameRadius * pinWindow.frameScale
+            blur: shadowParams.blur
+            spread: 0
+            offset.x: 0
+            offset.y: shadowParams.offsetY
+            color: Qt.rgba(0, 0, 0, shadowParams.opacity)
+        }
+
         Image {
             id: img
             anchors.fill: parent
-            anchors.margins: pinWindow.borderSize
+            anchors.margins: pinWindow.borderSize + ((pinWindow.hasFrame && !pinWindow.isMinimized) ? Math.round(pinWindow.framePad * pinWindow.frameScale) : 0)
             source: pinWindow.imageSource
             fillMode: Image.PreserveAspectFit
             smooth: true
@@ -682,7 +759,9 @@ PanelWindow {
         Rectangle {
             id: imgMask
             anchors.fill: img
-            radius: Math.max(0, container.radius - pinWindow.borderSize)
+            radius: (pinWindow.hasFrame && !pinWindow.isMinimized)
+                ? (pinWindow.frameRadius * pinWindow.frameScale)
+                : Math.max(0, container.radius - pinWindow.borderSize)
             visible: false
             antialiasing: true
             layer.enabled: true
@@ -865,7 +944,7 @@ PanelWindow {
                     buttonSize: Style.buttonHeightXXS
                     iconSize: Style.iconSizeSmall
                     tooltipText: I18n.tr("Copy")
-                    onClicked: CaptureService.copyImage(pinWindow.localFilePath || pinWindow.imageSource, null, Boolean(ConfigService.pref("exportToast", true)))
+                    onClicked: CaptureService.copyImage(pinWindow.localFilePath || pinWindow.imageSource, null, Boolean(ConfigService.pref("exportToast", true)), pinWindow.frameParams)
                 }
 
                 DIconButton {
@@ -873,7 +952,7 @@ PanelWindow {
                     buttonSize: Style.buttonHeightXXS
                     iconSize: Style.iconSizeSmall
                     tooltipText: I18n.tr("Save")
-                    onClicked: CaptureService.saveImage(pinWindow.localFilePath || pinWindow.imageSource, "", ConfigService.config.defaultFormat, null, Boolean(ConfigService.pref("exportToast", true)))
+                    onClicked: CaptureService.saveImage(pinWindow.localFilePath || pinWindow.imageSource, "", ConfigService.config.defaultFormat, null, Boolean(ConfigService.pref("exportToast", true)), pinWindow.frameParams)
                 }
 
                 DIconButton {

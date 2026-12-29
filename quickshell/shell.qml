@@ -35,7 +35,7 @@ ShellRoot {
             showWindow();
     }
 
-    function openFloatingPin(path, restoreEditor) {
+    function openFloatingPin(path, restoreEditor, frame) {
         if (!path)
             return;
         if (!pinComponent)
@@ -47,6 +47,7 @@ ShellRoot {
         const spawn = () => {
             const win = pinComponent.createObject(null, {
                 "imageSource": fileUrl,
+                "frameParams": frame || null,
                 "pinIndex": root.pinnedWindows.length
             });
             if (!win)
@@ -119,8 +120,8 @@ ShellRoot {
         function onToggleRequested() {
             root.toggleWindow();
         }
-        function onPinOpenRequested(path, restoreEditor) {
-            root.openFloatingPin(path, restoreEditor);
+        function onPinOpenRequested(path, restoreEditor, frame) {
+            root.openFloatingPin(path, restoreEditor, frame);
         }
     }
 

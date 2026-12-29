@@ -115,13 +115,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    F1["pinComposite()"] --> F2{"hasFrame?"}
-    F2 -->|"No"| F3["Canvas.save(dux-annotate-pin-*.bmp)"]
-    F2 -->|"Yes"| F4["Canvas.save(.bmp) → Go applyFrame → .png"]
-    F3 --> F5["pin.open → PinWindow"]
-    F4 --> F5
-    F5 -->|"Drag out"| F6["portal_transfer: lazy .bmp → dux-annotate-dnd-*.png"]
-    F5 -->|"Copy / Save"| F7["Go export.copy / save (auto BMP→PNG)"]
+    F1["pinComposite()"] --> F2["Canvas.save(dux-annotate-pin-*.bmp)"]
+    F2 --> F3["pin.open (path + optional frame) → PinWindow (GPU frame)"]
+    F3 -->|"Drag out"| F4["portal_transfer: lazy .bmp (+applyFrame) → dux-annotate-dnd-*.png"]
+    F3 -->|"Copy / Save"| F5["Go export.copy / save (+applyFrame if framed)"]
 ```
 
 ### Measured Comparison (4K `3840×2048`, `hasFrame=false`)
@@ -132,11 +129,20 @@ flowchart LR
 | `.bmp` → Go `png.BestSpeed` → `PinWindow` | `110 + 625 = 735 ms` | `651 ms` | `1,593 ms` | `1,387 ms` | 1.7× |
 | **Direct `.bmp` + lazy DnD PNG (`e85db9d`)** | **`110 ms`** | **`271 ms`** | **`554 ms`** | **`385 ms`** | **6.1×** |
 
+### Measured Comparison (4K `3812×2140`, `hasFrame=true`)
+
+| Variant | `bmpDone` | `goComposite` | `pinOpen` | Total | Speedup |
+|---|---:|---:|---:|---:|---:|
+| Go `export.composite` → PNG (cold) | `172 ms` | `604 ms` | `473 ms` | `1,249 ms` | 1.0× |
+| Go `export.composite` → PNG (warm) | `110 ms` | `549 ms` | `455 ms` | `1,114 ms` | 1.0× |
+| GPU frame, no gradient mask (warm, `n=3`) | `96–118 ms` | `0 ms` | `268–289 ms` | `364–405 ms` | **2.8–3.1×** |
+| **GPU frame + `MultiEffect` gradient mask (warm, `n=3`)** | **`109–125 ms`** | **`0 ms`** | **`292–296 ms`** | **`401–417 ms`** | **2.7–2.8×** |
+
 | Stage | Status | Result / Notes |
 |---|---|---|
 | Frameless float via `.bmp` | **Done** (`e85db9d`) | Uses `dux-annotate-pin-` prefix so `isTempExportFile` never deletes live pin BMPs on Copy/Save. |
-| Lazy `.bmp → .png` on portal DnD | **Done** (`e85db9d`) | `portal_transfer.go` transcodes on drag start, returns `{key, path}` so `Drag.mimeData` also advertises PNG, and deletes the temp PNG on stop/timeout/error. |
-| Framed float (`hasFrame=true`) | **Open** | Still pays Go `png.BestSpeed` encode + Qt PNG decode (~1.1s extra at 4K) to preserve alpha corners and shadow. |
+| Lazy `.bmp → .png` on portal DnD | **Done** (`e85db9d`) | `portal_transfer.go` transcodes on drag start (and runs `applyFrame` when `frame` is provided), returns `{key, path}` so `Drag.mimeData` also advertises PNG, and deletes the temp PNG on stop/timeout/error. |
+| Framed float (`hasFrame=true`) | **Done** | `pinComposite()` always writes raw `dux-annotate-pin-*.bmp` and passes `frame` to `pin.open`; `PinWindow` renders solid/gradient frames, shadow, and rounded corners on GPU (`pinFrameGradMask` + `MultiEffect` clips `Shape` gradient corners because `Rectangle.clip` does not). Warm 4K total dropped `1,114 → 401–417 ms` (`goComposite 549 → 0 ms`, `pinOpen 455 → 292–296 ms`). |
 | `PinWindow` `createObject` (4K BMP) | **Open** | `~268–271 ms` warm: `img` decodes 3840×2048 (~31.5 MB RGBA + mipmaps) synchronously inside `createObject` (`t=0 → 194 ms`), and `img.status=1` fires twice (`t=194 ms` and `t=357 ms`; second emit is guarded by `if (pinWindow.imageLoaded) return;`, root cause not yet isolated). |
 | Temp `/tmp/dux-annotate-pin-*.bmp` cleanup | **Done** | Added `pin.cleanup` IPC (guards `os.TempDir()`, `dux-annotate-pin-` prefix, regular file via `os.Lstat`, not active in `portal_transfer`, and not referenced by another live pin or `edit-open`). Baseline: 4 floats leaked `+55 MB` (`8.1 → 63 MB`, `24 MB`/4K BMP); after fix: 2/2 closed 4K BMPs removed immediately while active pin stayed on disk. |
 

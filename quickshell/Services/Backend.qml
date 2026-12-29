@@ -20,7 +20,7 @@ Singleton {
     signal showRequested
     signal hideRequested
     signal toggleRequested
-    signal pinOpenRequested(string path, bool restoreEditor)
+    signal pinOpenRequested(string path, bool restoreEditor, var frame)
 
     function call(method, params, callback) {
         if (!root.connected) {
@@ -104,7 +104,7 @@ Singleton {
         });
         root.subscribe("pin", data => {
             if (data.action === "open" && data.path)
-                root.pinOpenRequested(data.path, Boolean(data.restoreEditor));
+                root.pinOpenRequested(data.path, Boolean(data.restoreEditor), data.frame || null);
         });
         socket.connected = root.socketPath !== "";
     }

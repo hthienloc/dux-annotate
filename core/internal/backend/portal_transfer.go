@@ -1,8 +1,10 @@
 package backend
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/godbus/dbus/v5"
+	"golang.org/x/image/bmp"
 )
 
 const (
@@ -148,22 +151,54 @@ func (b *Backend) handleExportStartPortalTransfer(ctx context.Context, w *ipc.Co
 	b.portal.mu.Unlock()
 
 	sourcePath := absPath
-	// Transcode BMP pin files to PNG lazily on drag-out so float stays fast while drop targets receive PNG.
+	// Composite frame and/or transcode BMP lazily on drag-out so float stays fast while drop targets receive PNG.
+	frameOpts, frameErr := parseFrameOptions(req.Params["frame"])
+	if frameErr != nil {
+		log.Warnf("portal transfer invalid frame options: %v", frameErr)
+		w.Respond(req.ID, map[string]any{"key": ""})
+		return
+	}
 	var tempPNG string
-	if strings.EqualFold(filepath.Ext(absPath), ".bmp") {
+	if frameOpts != nil || strings.EqualFold(filepath.Ext(absPath), ".bmp") {
 		raw, readErr := os.ReadFile(absPath)
 		if readErr != nil {
-			log.Warnf("portal transfer read BMP failed (%s): %v", absPath, readErr)
+			log.Warnf("portal transfer read failed (%s): %v", absPath, readErr)
 			w.Respond(req.ID, map[string]any{"key": ""})
 			return
 		}
-		pngBytes, transcoded, transcodeErr := maybeTranscodeBMPToPNG(raw)
-		if transcodeErr != nil {
-			log.Warnf("portal transfer transcode BMP failed (%s): %v", absPath, transcodeErr)
-			w.Respond(req.ID, map[string]any{"key": ""})
-			return
+		var pngBytes []byte
+		var writePNG bool
+		if frameOpts != nil {
+			var img image.Image
+			var decErr error
+			if isBMP(raw) {
+				img, decErr = bmp.Decode(bytes.NewReader(raw))
+			} else {
+				img, _, decErr = image.Decode(bytes.NewReader(raw))
+			}
+			if decErr != nil {
+				log.Warnf("portal transfer decode failed (%s): %v", absPath, decErr)
+				w.Respond(req.ID, map[string]any{"key": ""})
+				return
+			}
+			var encErr error
+			pngBytes, encErr = encodePNGFast(applyFrame(img, frameOpts))
+			if encErr != nil {
+				log.Warnf("portal transfer encode framed PNG failed: %v", encErr)
+				w.Respond(req.ID, map[string]any{"key": ""})
+				return
+			}
+			writePNG = true
+		} else {
+			var transcodeErr error
+			pngBytes, writePNG, transcodeErr = maybeTranscodeBMPToPNG(raw)
+			if transcodeErr != nil {
+				log.Warnf("portal transfer transcode BMP failed (%s): %v", absPath, transcodeErr)
+				w.Respond(req.ID, map[string]any{"key": ""})
+				return
+			}
 		}
-		if transcoded {
+		if writePNG {
 			tmpPath, writeErr := writeTempFile("dux-annotate-dnd-*.png", pngBytes)
 			if writeErr != nil {
 				log.Warnf("portal transfer write PNG failed: %v", writeErr)
