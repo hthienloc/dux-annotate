@@ -364,14 +364,7 @@ Item {
                     Binding {
                         target: calloutBorderSlider
                         property: "value"
-                        value: {
-                            const sel = (root.editorState.pastePreviewActive && root.editorState.copiedStroke)
-                                ? root.editorState.copiedStroke
-                                : root.editorState.selectedStroke;
-                            return (sel && sel.tool === "callout" && sel.borderWidth !== undefined)
-                                ? Math.round(sel.borderWidth)
-                                : Math.round(root.editorState.calloutBorderWidth);
-                        }
+                        value: Math.round(root.editorState.calloutBorderWidth)
                         when: !calloutBorderSlider.isDragging
                         restoreMode: Binding.RestoreBindingOrValue
                     }

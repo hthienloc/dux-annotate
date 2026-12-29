@@ -648,6 +648,10 @@ Item {
             const cfg = Constants.getIntensityConfig(stroke.tool);
             if (stroke.tool === "callout") {
                 calloutZoom = Math.max(1.0, Math.min(4.0, stroke.width / 100.0));
+                if (stroke.borderWidth !== undefined) {
+                    const cMeta = Constants.getToolMeta("callout");
+                    calloutBorderWidth = Math.max(cMeta.borderWidthMin || 1, Math.min(cMeta.borderWidthMax || 10, Math.round(stroke.borderWidth)));
+                }
             } else {
                 const logical = Math.max(1, Math.round(stroke.width / resolutionScale));
                 state[cfg.prop] = Constants.clampIntensity(stroke.tool, logical);
