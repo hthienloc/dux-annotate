@@ -840,24 +840,14 @@ FloatingWindow {
                                         Layout.fillWidth: true
                                         spacing: Style.spacingM
 
-                                        Item {
+                                        Image {
                                             anchors.horizontalCenter: parent.horizontalCenter
-                                            width: 60
-                                            height: 60
-
-                                            DMaterialShape {
-                                                anchors.fill: parent
-                                                shape: "cookie12"
-                                                color: Style.primaryContainer
-                                                respectThemeShape: false
-                                            }
-
-                                            DIcon {
-                                                anchors.centerIn: parent
-                                                name: "screenshot_region"
-                                                size: Style.iconSizeLarge
-                                                color: Style.onPrimaryContainer
-                                            }
+                                            width: 64
+                                            height: 64
+                                            source: Qt.resolvedUrl("../assets/org.duxlabs.annotate.svg")
+                                            sourceSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
+                                            fillMode: Image.PreserveAspectFit
+                                            smooth: true
                                         }
 
                                         StyledText {
