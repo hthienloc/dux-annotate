@@ -95,7 +95,6 @@ Item {
         "text": Constants.ToolMetadata.text.defaultValue,
         "pixelate": Constants.ToolMetadata.pixelate.defaultValue,
         "redact": Constants.ToolMetadata.redact.defaultValue,
-        "spotlight": Constants.ToolMetadata.spotlight.defaultValue,
         "callout": Constants.ToolMetadata.callout.defaultValue
     })
 
@@ -116,6 +115,8 @@ Item {
 
     readonly property real activeIntensity: {
         const t = effectiveTool;
+        if (t === "spotlight")
+            return Number(spotlightIntensity);
         if ((pastePreviewActive && copiedStroke) || (selectedStroke && currentTool === "select")) {
             const cfg = Constants.getIntensityConfig(t);
             return Number(state[cfg.prop]) * cfg.scale;
@@ -643,14 +644,12 @@ Item {
         selectedStroke = stroke;
         originalPoints = copyStrokePoints(stroke ? stroke.points : null);
         originalRotation = stroke ? (Number(stroke.rotation) || 0) : 0;
-        if (stroke && stroke.width > 0) {
+        if (stroke && stroke.width > 0 && stroke.tool !== "spotlight") {
             const cfg = Constants.getIntensityConfig(stroke.tool);
             if (stroke.tool === "callout") {
                 calloutZoom = Math.max(1.0, Math.min(4.0, stroke.width / 100.0));
             } else {
-                const logical = (stroke.tool === "spotlight")
-                    ? Math.round(stroke.width)
-                    : Math.max(1, Math.round(stroke.width / resolutionScale));
+                const logical = Math.max(1, Math.round(stroke.width / resolutionScale));
                 state[cfg.prop] = Constants.clampIntensity(stroke.tool, logical);
             }
             if (stroke.tool === "text") {
@@ -1063,7 +1062,8 @@ Item {
         let clamped = Constants.clampIntensity(t, val);
         state[cfg.prop] = clamped / cfg.scale;
         const target = _activeTargetStroke();
-        if (!target) {
+        // Spotlight dimming is a single global overlay across all regions, so keep it out of toolIntensities.
+        if (!target && t !== "spotlight") {
             const nextMap = Object.assign({}, toolIntensities);
             nextMap[t] = clamped;
             toolIntensities = nextMap;
