@@ -1156,6 +1156,10 @@ MouseArea {
         }
 
         const tool = window.effectiveTool;
+        if (!Constants.toolSupportsIntensity(tool)) {
+            wheel.accepted = true;
+            return;
+        }
         const multiplier = fineStep ? 1 : getIntensityMultiplier(tool);
 
         window.updateActiveIntensity(window.activeIntensity + (step * multiplier));

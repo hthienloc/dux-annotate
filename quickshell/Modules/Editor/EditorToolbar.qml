@@ -163,7 +163,10 @@ Item {
 
             // Stroke / Font size slider
             Row {
+                id: sizeRow
                 visible: !root.isCropMode
+                enabled: Constants.toolSupportsIntensity(root.editorState.effectiveTool)
+                opacity: enabled ? 1.0 : 0.0
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.spacingXS
 

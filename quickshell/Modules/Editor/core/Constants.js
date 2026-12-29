@@ -230,6 +230,10 @@ function toolSupportsColor(tool) {
     return tool !== "pixelate" && tool !== "spotlight" && tool !== "eraser" && tool !== "select" && tool !== "crop";
 }
 
+function toolSupportsIntensity(tool) {
+    return tool !== "redact";
+}
+
 // EditorState intensity property mapping (ranges unified with ToolMetadata)
 const EditorIntensityConfig = {
     text:      { prop: "textFontSize",       scale: 1 },

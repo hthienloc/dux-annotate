@@ -214,7 +214,10 @@ Item {
 
             // Size / Intensity / Zoom slider
             Column {
+                id: intensityCol
                 width: parent.width
+                enabled: Constants.toolSupportsIntensity(root.tool)
+                opacity: enabled ? 1.0 : 0.0
                 spacing: Style.spacingXS
 
                 RowLayout {
