@@ -1,23 +1,23 @@
 <!-- screenshot frame and pen glyph after Material Symbols Rounded, Apache License 2.0, https://github.com/google/material-design-icons -->
-<!-- Dux Annotate: lavender body with a 3px mid-tone rim just inside the outline. -->
+<!-- Dux Annotate: official DuxLabs 48x48 rounded frame (matches dux-edit), pure 2-tone #F5F0FF->#D0BCFF body with 3px #9F7AEA inner rim and #9F7AEA glyphs. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="body" x1="7" y1="10" x2="55" y2="56" gradientUnits="userSpaceOnUse">
+    <linearGradient id="body" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#F5F0FF"/>
       <stop offset="1" stop-color="#D0BCFF"/>
     </linearGradient>
     <!-- A mask, not a clip-path: QtSvg ignores clip-path. It keeps the inner half of the rim stroke. -->
     <mask id="inside" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
-      <rect x="7" y="10" width="48" height="46" rx="5" fill="#fff"/>
+      <rect x="8" y="8" width="48" height="48" rx="4" fill="#fff"/>
     </mask>
   </defs>
   <g mask="url(#inside)">
-    <rect x="7" y="10" width="48" height="46" rx="5" fill="url(#body)"/>
-    <rect x="7" y="10" width="48" height="46" rx="5" fill="none" stroke="#9F7AEA" stroke-width="6"/>
+    <rect x="8" y="8" width="48" height="48" rx="4" fill="url(#body)"/>
+    <rect x="8" y="8" width="48" height="48" rx="4" fill="none" stroke="#9F7AEA" stroke-width="6" stroke-linejoin="round"/>
   </g>
   <!-- Annotation region & markup stroke -->
-  <rect x="14.5" y="18" width="17" height="12" rx="2.5" fill="none" stroke="#9F7AEA" stroke-width="3"/>
-  <path d="M15 43.5 C18.5 39.5, 22.5 45.5, 26.5 42" fill="none" stroke="#9F7AEA" stroke-width="3.8" stroke-linecap="round"/>
-  <!-- Diagonal stylus / annotation pen -->
-  <path d="M29 41 L31.61 33.01 L51.06 13.56 A3.8 3.8 0 0 1 56.44 18.94 L36.99 38.39 Z" fill="#6B4FB8"/>
+  <rect x="16" y="18" width="16" height="11" rx="2.5" fill="none" stroke="#9F7AEA" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M16 44 C19.5 40, 23 46.5, 27 42.5" fill="none" stroke="#9F7AEA" stroke-width="3.8" stroke-linecap="round"/>
+  <!-- Diagonal stylus / annotation pen contained inside frame -->
+  <path d="M30 41 L32.2 33.4 L43.4 22.2 A3.2 3.2 0 0 1 47.9 26.7 L36.7 37.9 Z" fill="#9F7AEA" stroke="#9F7AEA" stroke-width="1" stroke-linejoin="round"/>
 </svg>
