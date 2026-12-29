@@ -714,18 +714,19 @@ Item {
         stroke.format = stampCounterFormat;
     }
 
-    property var _pastePreviewCache: null
+    // Boxed cache object so updating entry inside binding-called getPastePreviewStroke() never emits a notify signal.
+    readonly property var _pastePreviewCache: ({ entry: null })
 
     function getPastePreviewStroke() {
         if (!copiedStroke) {
-            _pastePreviewCache = null;
+            _pastePreviewCache.entry = null;
             return null;
         }
 
         const absPt = getCursorAbsolutePoint();
         const colorStr = currentColor.toString();
         const stampKey = copiedStroke.tool === "stamp" ? (stampCounterFormat + ":" + getStampCount()) : "";
-        const c = _pastePreviewCache;
+        const c = _pastePreviewCache.entry;
         if (c && c.src === copiedStroke && c.x === absPt.x && c.y === absPt.y && c.color === colorStr && c.stampKey === stampKey)
             return c.stroke;
 
@@ -739,7 +740,7 @@ Item {
 
         const pasted = Helpers.cloneStroke(copiedStroke, colorStr, newPoints);
         prepareStampCopyForPaste(pasted);
-        _pastePreviewCache = { src: copiedStroke, x: absPt.x, y: absPt.y, color: colorStr, stampKey: stampKey, stroke: pasted };
+        _pastePreviewCache.entry = { src: copiedStroke, x: absPt.x, y: absPt.y, color: colorStr, stampKey: stampKey, stroke: pasted };
         return pasted;
     }
 
@@ -760,7 +761,7 @@ Item {
         if (!pastePreviewActive)
             return false;
         pastePreviewActive = false;
-        _pastePreviewCache = null;
+        _pastePreviewCache.entry = null;
         requestAnnotationPaintAll();
         return true;
     }
@@ -770,7 +771,7 @@ Item {
         if (!pasted)
             return;
 
-        _pastePreviewCache = null;
+        _pastePreviewCache.entry = null;
         pushUndoSnapshot();
         strokes = strokes.concat([pasted]);
         pastePreviewActive = false;
