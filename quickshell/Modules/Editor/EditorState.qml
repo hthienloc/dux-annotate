@@ -715,6 +715,24 @@ Item {
     // Boxed cache object so updating entry inside binding-called getPastePreviewStroke() never emits a notify signal.
     readonly property var _pastePreviewCache: ({ entry: null })
 
+    function visibleCanvasBounds(stroke) {
+        const visX = hasActiveCropSelection ? cropRect.x : 0;
+        const visY = hasActiveCropSelection ? cropRect.y : 0;
+        const visW = hasActiveCropSelection ? cropRect.width : screenshotWidth;
+        const visH = hasActiveCropSelection ? cropRect.height : screenshotHeight;
+        const t = stroke ? stroke.tool : "";
+        const pad = (!stroke || t === "stamp" || t === "text" || t === "pixelate" || t === "redact" || t === "spotlight" || t === "image")
+            ? 0
+            : Helpers.getStrokeVisualWidth(stroke) * 0.5;
+        const padX = Math.min(pad, visW * 0.5);
+        const padY = Math.min(pad, visH * 0.5);
+        return {
+            visX: visX, visY: visY, visW: visW, visH: visH,
+            minX: visX + padX, minY: visY + padY,
+            maxX: visX + visW - padX, maxY: visY + visH - padY
+        };
+    }
+
     function getPastePreviewStroke() {
         if (!copiedStroke) {
             _pastePreviewCache.entry = null;
@@ -724,21 +742,34 @@ Item {
         const absPt = getCursorAbsolutePoint();
         const colorStr = currentColor.toString();
         const stampKey = copiedStroke.tool === "stamp" ? (stampCounterFormat + ":" + getStampCount()) : "";
+        const bounds = visibleCanvasBounds(copiedStroke);
         const c = _pastePreviewCache.entry;
-        if (c && c.src === copiedStroke && c.x === absPt.x && c.y === absPt.y && c.color === colorStr && c.stampKey === stampKey)
+        if (c && c.src === copiedStroke && c.x === absPt.x && c.y === absPt.y && c.color === colorStr && c.stampKey === stampKey
+            && c.minX === bounds.minX && c.minY === bounds.minY && c.maxX === bounds.maxX && c.maxY === bounds.maxY)
             return c.stroke;
 
         const bbox = Helpers.getStrokeBBox(copiedStroke, measureTextBounds);
         const centerX = (bbox.minX + bbox.maxX) / 2;
         const centerY = (bbox.minY + bbox.maxY) / 2;
 
-        const dx = absPt.x - (isFinite(centerX) ? centerX : 0);
-        const dy = absPt.y - (isFinite(centerY) ? centerY : 0);
+        const rawDx = absPt.x - (isFinite(centerX) ? centerX : 0);
+        const rawDy = absPt.y - (isFinite(centerY) ? centerY : 0);
+        const clampAxis = (lo, hi, boundLo, boundHi, delta) => {
+            return (hi - lo) <= (boundHi - boundLo)
+                ? Math.max(boundLo - lo, Math.min(boundHi - hi, delta))
+                : Math.max(boundHi - hi, Math.min(boundLo - lo, delta));
+        };
+        const dx = (isFinite(bbox.minX) && isFinite(bbox.maxX)) ? clampAxis(bbox.minX, bbox.maxX, bounds.minX, bounds.maxX, rawDx) : rawDx;
+        const dy = (isFinite(bbox.minY) && isFinite(bbox.maxY)) ? clampAxis(bbox.minY, bbox.maxY, bounds.minY, bounds.maxY, rawDy) : rawDy;
         const newPoints = (copiedStroke.points || []).map(p => Qt.point(p.x + dx, p.y + dy));
 
         const pasted = Helpers.cloneStroke(copiedStroke, colorStr, newPoints);
         prepareStampCopyForPaste(pasted);
-        _pastePreviewCache.entry = { src: copiedStroke, x: absPt.x, y: absPt.y, color: colorStr, stampKey: stampKey, stroke: pasted };
+        _pastePreviewCache.entry = {
+            src: copiedStroke, x: absPt.x, y: absPt.y, color: colorStr, stampKey: stampKey,
+            minX: bounds.minX, minY: bounds.minY, maxX: bounds.maxX, maxY: bounds.maxY,
+            stroke: pasted
+        };
         return pasted;
     }
 
@@ -1078,12 +1109,7 @@ Item {
         if (target) {
             target.width = scaledWidth(strokeArg, t);
             if (t === "callout" && target.points && target.points.length === 4) {
-                const visX = hasSelection ? cropRect.x : 0;
-                const visY = hasSelection ? cropRect.y : 0;
-                const visW = hasSelection && cropRect.width > 0 ? cropRect.width : screenshotWidth;
-                const visH = hasSelection && cropRect.height > 0 ? cropRect.height : screenshotHeight;
-                const pad = Math.min(Helpers.getStrokeVisualWidth(target) * 0.5, visW * 0.5, visH * 0.5);
-                const bounds = { minX: visX + pad, minY: visY + pad, maxX: visX + visW - pad, maxY: visY + visH - pad };
+                const bounds = visibleCanvasBounds(target);
                 const dstEnd = Helpers.computeCalloutDestEnd(target.points[0], target.points[1], target.points[2], clamped / 100.0);
                 const clampedDst = Helpers.clampCalloutDestRect(target.points[2], dstEnd, bounds);
                 const pts = target.points.slice();
