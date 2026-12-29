@@ -1,20 +1,26 @@
 # dux-annotate Docs
 
-Concise reference for **dux-annotate** (Go daemon + Quickshell/`dux-qt-runtime` Wayland screenshot annotator).
+Reference documentation for **dux-annotate** (Go daemon + Quickshell/`dux-qt-runtime` Wayland screenshot annotator).
+
+## Contents
 
 | Document | Scope |
 |---|---|
-| [architecture.md](architecture.md) | Go backend modules, IPC routes, frame/export pipeline, defaults |
-| [editor-and-ui.md](editor-and-ui.md) | QML layout, rendering model, controls & shortcuts |
-| [pipelines.md](pipelines.md) | Pipeline diagrams, benchmarks, open bottlenecks, rejected approaches |
-| [testing.md](testing.md) | Build, lint, test commands, and manual smoke checks |
+| [architecture.md](architecture.md) | Backend modules, IPC routes, export/pin flow, config defaults |
+| [editor-and-ui.md](editor-and-ui.md) | QML layout, tools & ranges, rendering notes, shortcuts & gestures |
+| [pipelines.md](pipelines.md) | Screenshot pipelines, CLI/IPC examples, performance & design decisions |
+| [testing.md](testing.md) | Build/lint/test commands, CI & release workflows, test suites, smoke checks |
 
-## Commands
+## Quick Commands
 
 ```sh
-make run              # Dev mode (hot-reload quickshell/)
-make fmt vet test     # Format, vet, test Go (CGO_ENABLED=0)
-make build            # Release build with embedded QML (run standalone)
-make QTRUNTIME=1      # Release build with embedded dux-qt-runtime
-sudo make install     # Install binary and desktop entry
+make run              # Dev build + run against quickshell/ with hot reload
+make dev              # Fast Go build without embedded UI
+make fmt vet test     # Format, vet, and unit test (CGO_ENABLED=0)
+make lint             # Run golangci-lint
+make build            # Release build with embedded QML
+make QTRUNTIME=1      # Release build with embedded dux-qt-runtime (cmake + ninja)
+sudo make install     # Install binary, icon, and desktop entry under PREFIX (/usr/local)
 ```
+
+Prebuilt Linux binaries (`amd64`, `arm64`), shell completions, and vendored source tarballs are published via GitHub Releases (`.github/workflows/release.yml`).
