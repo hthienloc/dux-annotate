@@ -42,6 +42,8 @@ PanelWindow {
     property bool portalActive: false
     property bool _portalDelayedPending: false
     property bool _destroyed: false
+    property bool _awaitingWindowMap: false
+    property bool _sourceReady: false
     property int dndGeneration: 0
 
     readonly property int dragThreshold: 6
@@ -155,8 +157,8 @@ PanelWindow {
     signal closeRequested
     signal editRequested
 
-    color: (ConfigService.pref("pinTransparentBg", true) || edgePressure > 0) ? "transparent" : Style.surface
-    visible: imageLoaded
+    color: (!imageLoaded || ConfigService.pref("pinTransparentBg", true) || edgePressure > 0) ? "transparent" : Style.surface
+    visible: true
     WlrLayershell.namespace: "dux-annotate-pin"
     WlrLayershell.layer: alwaysOnTop ? WlrLayer.Top : WlrLayer.Bottom
     // Overlay without reserving screen space or stealing keyboard focus from the active window.
@@ -274,6 +276,22 @@ PanelWindow {
         const maxY = Math.max(minY, workY + workH - targetHeight - margin);
         xPos = Math.max(minX, Math.min(maxX, Math.round(xPos)));
         yPos = Math.max(minY, Math.min(maxY, Math.round(yPos)));
+    }
+
+    onVisibleChanged: {
+        if (!visible || _sourceReady)
+            return;
+        if (width > 0)
+            _sourceReady = true;
+        else
+            _awaitingWindowMap = true;
+    }
+
+    onWidthChanged: {
+        if (!_sourceReady && _awaitingWindowMap && visible && width > 0) {
+            _awaitingWindowMap = false;
+            _sourceReady = true;
+        }
     }
 
     Component.onCompleted: {
@@ -481,6 +499,7 @@ PanelWindow {
         id: dragArea
         anchors.fill: parent
         z: 0
+        enabled: pinWindow.imageLoaded
         hoverEnabled: true
         preventStealing: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
@@ -730,7 +749,8 @@ PanelWindow {
             id: img
             anchors.fill: parent
             anchors.margins: pinWindow.borderSize + ((pinWindow.hasFrame && !pinWindow.isMinimized) ? Math.round(pinWindow.framePad * pinWindow.frameScale) : 0)
-            source: pinWindow.imageSource
+            source: pinWindow._sourceReady ? pinWindow.imageSource : ""
+            asynchronous: true
             fillMode: Image.PreserveAspectFit
             smooth: true
             mipmap: true
@@ -826,7 +846,7 @@ PanelWindow {
                     data["application/vnd.portal.filetransfer"] = pinWindow.portalKey;
                 return data;
             }
-            Drag.imageSource: pinWindow.imageSource
+            Drag.imageSource: (pinWindow.dndArmed || pinWindow.isExternalDragging) ? pinWindow.imageSource : ""
             Drag.imageSourceSize: Qt.size(
                 Math.min(pinWindow.dragPreviewMaxSize, Math.max(64, Math.round(pinWindow.targetWidth))),
                 Math.min(pinWindow.dragPreviewMaxSize, Math.max(64, Math.round(pinWindow.targetHeight)))
