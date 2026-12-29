@@ -74,7 +74,6 @@ FloatingWindow {
 
     // Keep dialog Loaders active through their close animation until onActiveChanged clears the flag.
     property bool historyKeepAlive: false
-    property bool settingsKeepAlive: false
     property bool scanDialogKeepAlive: false
     property bool shortcutsKeepAlive: false
 
@@ -85,9 +84,7 @@ FloatingWindow {
             focusScope.forceActiveFocus();
     }
     onSettingsOpenChanged: {
-        if (settingsOpen)
-            settingsKeepAlive = true;
-        else
+        if (!settingsOpen)
             focusScope.forceActiveFocus();
     }
     onScanDialogOpenChanged: {
@@ -1219,22 +1216,10 @@ FloatingWindow {
 
             Loader {
                 id: settingsModalLoader
-                active: window.settingsOpen || window.settingsKeepAlive
+                active: window.settingsOpen
                 sourceComponent: SettingsModal {
-                    onCloseRequested: {
-                        window.settingsOpen = false;
-                        window.settingsKeepAlive = false;
-                    }
+                    onCloseRequested: window.settingsOpen = false
                     Component.onCompleted: if (window.settingsOpen) show()
-                    Connections {
-                        target: window
-                        function onSettingsOpenChanged() {
-                            if (window.settingsOpen)
-                                show();
-                            else if (visible)
-                                hide();
-                        }
-                    }
                 }
             }
 
