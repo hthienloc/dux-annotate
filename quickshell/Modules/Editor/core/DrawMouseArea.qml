@@ -149,6 +149,16 @@ MouseArea {
         };
     }
 
+    function clampPointToCanvas(pt, stroke) {
+        const bounds = strokeCanvasBounds(stroke);
+        if (!bounds)
+            return pt;
+        return Qt.point(
+            Math.max(bounds.minX, Math.min(bounds.maxX, pt.x)),
+            Math.max(bounds.minY, Math.min(bounds.maxY, pt.y))
+        );
+    }
+
     function clampPointToBounds(pt, origPt, bounds) {
         if (!bounds)
             return pt;
@@ -537,18 +547,19 @@ MouseArea {
 
         const tool = window.currentTool;
         const shiftHeld = !!(mouse.modifiers & Qt.ShiftModifier);
+        const clampedPt = clampPointToCanvas(absPt, window.currentStroke);
 
         if (tool === "pen") {
             if (shiftHeld) {
                 if (window.currentStroke.points.length > 1)
-                    window.currentStroke.points = [window.currentStroke.points[0], absPt];
+                    window.currentStroke.points = [window.currentStroke.points[0], clampedPt];
                 else
-                    window.currentStroke.points.push(absPt);
+                    window.currentStroke.points.push(clampedPt);
             } else {
                 const prevPt = window.currentStroke.points[window.currentStroke.points.length - 1];
                 const alpha = Math.min(1, Math.max(0, window.penSmoothingAlpha));
-                penSmoothX = alpha * absPt.x + (1 - alpha) * penSmoothX;
-                penSmoothY = alpha * absPt.y + (1 - alpha) * penSmoothY;
+                penSmoothX = alpha * clampedPt.x + (1 - alpha) * penSmoothX;
+                penSmoothY = alpha * clampedPt.y + (1 - alpha) * penSmoothY;
                 if (prevPt && Math.hypot(penSmoothX - prevPt.x, penSmoothY - prevPt.y) < 2.5)
                     return;
                 window.currentStroke.points.push(Qt.point(penSmoothX, penSmoothY));
@@ -562,11 +573,11 @@ MouseArea {
         if (tool === "stamp") {
             const p0 = window.currentStroke.points[0];
             if (p0) {
-                const dist = Helpers.distance(p0, absPt);
+                const dist = Helpers.distance(p0, clampedPt);
                 if (dist > Constants.textBubbleDragThreshold / window.editScale) {
                     window.currentStroke.hasLeaderLine = true;
                     isDraggingStampLeader = true;
-                    const finalPt = shiftHeld ? snapPointToAngle(absPt, p0) : absPt;
+                    const finalPt = shiftHeld ? clampPointToCanvas(snapPointToAngle(clampedPt, p0), window.currentStroke) : clampedPt;
                     if (window.currentStroke.points.length > 1)
                         window.currentStroke.points[1] = finalPt;
                     else
@@ -582,13 +593,14 @@ MouseArea {
             return;
         }
 
-        let finalPt = absPt;
+        let finalPt = clampedPt;
         const p0 = window.currentStroke.points[0];
         if (shiftHeld && p0) {
             if (tool === "line" || tool === "arrow" || tool === "highlighter")
-                finalPt = snapPointToAngle(absPt, p0);
+                finalPt = snapPointToAngle(clampedPt, p0);
             else if (tool === "redact" || tool === "ellipse" || tool === "rect" || tool === "pixelate" || tool === "spotlight" || tool === "callout")
-                finalPt = Helpers.constrainSquarePoint(p0, absPt, Qt);
+                finalPt = Helpers.constrainSquarePoint(p0, clampedPt, Qt);
+            finalPt = clampPointToCanvas(finalPt, window.currentStroke);
         }
 
         updateCurrentStrokeEndpoint(finalPt);
@@ -814,12 +826,11 @@ MouseArea {
     function beginDrawStroke(absPt) {
         const tool = window.currentTool;
         if (tool === "text") {
-            window.pressCoords = absPt;
-            window.currentStroke = {
+            const stroke = {
                 tool: "text",
                 color: window.currentColor.toString(),
                 width: window.scaledWidth ? window.scaledWidth(window.textFontSize, "text") : window.textFontSize,
-                points: [absPt],
+                points: [],
                 isSpeechBubble: false,
                 text: "",
                 isBold: window.textBold,
@@ -830,40 +841,49 @@ MouseArea {
                 fontFamily: window.textFontFamily,
                 rotation: 0
             };
+            const startPt = clampPointToCanvas(absPt, stroke);
+            stroke.points = [startPt];
+            window.pressCoords = startPt;
+            window.currentStroke = stroke;
             return;
         }
 
         if (tool === "stamp") {
-            window.currentStroke = {
+            const stroke = {
                 id: window.stampIdCounter++,
                 tool: "stamp",
                 color: window.currentColor.toString(),
                 width: window.scaledWidth ? window.scaledWidth(window.strokeWidth, "stamp") : window.strokeWidth,
-                points: [absPt],
+                points: [],
                 counter: window.stampCounter,
                 format: window.stampCounterFormat,
                 hasLeaderLine: false
             };
-            window.pressCoords = absPt;
+            const startPt = clampPointToCanvas(absPt, stroke);
+            stroke.points = [startPt];
+            window.pressCoords = startPt;
+            window.currentStroke = stroke;
             requestLivePaint(window.currentStroke);
             return;
         }
 
-        if (tool === "pen") {
-            penSmoothX = absPt.x;
-            penSmoothY = absPt.y;
-        }
-
-        window.currentStroke = {
+        const stroke = {
             tool: tool,
             color: window.currentColor.toString(),
             width: window.scaledWidth ? window.scaledWidth(window.activeIntensity, tool) : window.activeIntensity,
-            points: [absPt],
+            points: [],
             calloutShape: tool === "callout" ? window.calloutShape : "rect",
             borderWidth: tool === "callout" ? window.calloutBorderWidth : undefined,
             randomize: tool === "pixelate",
             randomSeed: tool === "pixelate" ? Math.floor(Math.random() * Constants.pixelateRandomSeedMax) : 0
         };
+        const startPt = clampPointToCanvas(absPt, stroke);
+        stroke.points = [startPt];
+        if (tool === "pen") {
+            penSmoothX = startPt.x;
+            penSmoothY = startPt.y;
+        }
+        window.currentStroke = stroke;
         requestLivePaint(window.currentStroke);
     }
 
