@@ -431,6 +431,34 @@ func TestFilenameTemplateAndStrip(t *testing.T) {
 	assert.Equal(t, filepath.Join(dir, "x-"+time.Now().Format("2006-01-02")+".png"), res["path"])
 }
 
+func TestNormalizeSaveDirAndFallback(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	assert.Equal(t, "", normalizeSaveDir(""))
+	assert.Equal(t, "", normalizeSaveDir("   "))
+	assert.Equal(t, home, normalizeSaveDir("~"))
+	assert.Equal(t, filepath.Join(home, "MyShots"), normalizeSaveDir("  ~/MyShots  "))
+	assert.Equal(t, "/tmp/custom", normalizeSaveDir(" /tmp/custom "))
+
+	b := startBackend(t)
+	assert.Equal(t, "", call(t, b, "config.get", nil)["saveDir"])
+
+	// Whitespace normalizes to "" and falls back to defaultSaveDir().
+	cfg := call(t, b, "config.set", map[string]any{"saveDir": "   "})
+	assert.Equal(t, "", cfg["saveDir"])
+
+	// Leading "~/" expands cleanly and is used by export.save.
+	cfg = call(t, b, "config.set", map[string]any{"saveDir": "~/CustomShots", "filenameTemplate": "t"})
+	assert.Equal(t, filepath.Join(home, "CustomShots"), cfg["saveDir"])
+
+	res := call(t, b, "export.save", map[string]any{
+		"dataUrl": "data:image/png;base64," + base64.StdEncoding.EncodeToString(makeTestPNG(t, 4, 4)),
+		"format":  "png",
+	})
+	assert.Equal(t, filepath.Join(home, "CustomShots", "t.png"), res["path"])
+}
+
 func TestEditorSamplePixelTransformsAndCacheInvalidation(t *testing.T) {
 	b := startBackend(t)
 	img := image.NewRGBA(image.Rect(0, 0, 2, 2))

@@ -40,9 +40,26 @@ func defaultSaveDir() string {
 	return filepath.Join(home, "Pictures", "Screenshots")
 }
 
+// normalizeSaveDir trims whitespace and expands a leading "~" or "~/".
+func normalizeSaveDir(raw string) string {
+	dir := strings.TrimSpace(raw)
+	if dir == "" {
+		return ""
+	}
+	if dir == "~" || strings.HasPrefix(dir, "~/") {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			if dir == "~" {
+				return home
+			}
+			return filepath.Join(home, dir[2:])
+		}
+	}
+	return dir
+}
+
 func defaultConfig() Config {
 	return Config{
-		SaveDir:          defaultSaveDir(),
+		SaveDir:          "",
 		DefaultFormat:    defaultFormat,
 		JpegQuality:      defaultJPEGQuality,
 		WebpQuality:      defaultWebPQuality,
@@ -84,6 +101,7 @@ func (s *configStore) load() {
 		log.Warnf("config parse failed (%s): %v", s.path, err)
 		return
 	}
+	cfg.SaveDir = normalizeSaveDir(cfg.SaveDir)
 	cfg.DefaultFormat = normalizeFormat(cfg.DefaultFormat)
 	if !isSupportedFormat(cfg.DefaultFormat) {
 		cfg.DefaultFormat = defaultFormat
@@ -140,6 +158,7 @@ func (s *configStore) update(patch map[string]any) (Config, error) {
 	if next.WebpQuality < minImageQuality || next.WebpQuality > maxImageQuality {
 		return s.data, fmt.Errorf("webpQuality must be between %d and %d", minImageQuality, maxImageQuality)
 	}
+	next.SaveDir = normalizeSaveDir(next.SaveDir)
 	next.DefaultFormat = normalizeFormat(next.DefaultFormat)
 	if !isSupportedFormat(next.DefaultFormat) {
 		return s.data, fmt.Errorf("unsupported defaultFormat: %s", next.DefaultFormat)

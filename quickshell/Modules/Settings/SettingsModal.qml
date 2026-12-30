@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Widgets
 import qs.DCommon.Common
+import qs.DCommon.FileBrowser
 import qs.DCommon.Widgets
 import qs.Services
 
@@ -17,6 +18,10 @@ FocusScope {
     property int currentTabIndex: 0
     property bool isCompactMode: surface.width < 680
     property bool menuVisible: false
+    property bool folderPickerOpen: false
+    property string folderPickerTitle: ""
+    property string folderPickerStartPath: ""
+    property var folderPickerCallback: null
     readonly property bool compactSearch: isCompactMode && menuVisible && sidebar.query.trim() !== ""
 
     readonly property var categoryGroups: [
@@ -158,7 +163,19 @@ FocusScope {
         return counts;
     }
 
+    function resetFolderPicker() {
+        folderPickerOpen = false;
+        folderPickerCallback = null;
+    }
+
+    function closeFolderPicker() {
+        resetFolderPicker();
+        if (opened)
+            contentScope.forceActiveFocus();
+    }
+
     function hide() {
+        resetFolderPicker();
         sidebar.clearSearch();
         closeRequested();
     }
@@ -177,8 +194,13 @@ FocusScope {
             if (!isCompactMode)
                 sidebar.focusSearch();
         } else {
+            resetFolderPicker();
             sidebar.clearSearch();
         }
+    }
+    onCurrentTabIndexChanged: {
+        if (folderPickerOpen)
+            closeFolderPicker();
     }
     onIsCompactModeChanged: menuVisible = false
 
@@ -217,8 +239,11 @@ FocusScope {
         if (event.isAutoRepeat || !settingsModal.opened)
             return;
         if (event.key === Qt.Key_Escape) {
-            if (!sidebar.clearSearch() && !sidebar.clearHighlight())
+            if (settingsModal.folderPickerOpen) {
+                settingsModal.closeFolderPicker();
+            } else if (!sidebar.clearSearch() && !sidebar.clearHighlight()) {
                 settingsModal.hide();
+            }
             event.accepted = true;
             return;
         }
@@ -250,7 +275,7 @@ FocusScope {
         anchors.centerIn: parent
         width: Math.max(0, Math.min(920, parent.width - Style.spacingL * 2))
         height: Math.max(0, Math.min(640, parent.height - Style.spacingL * 2))
-        enabled: settingsModal.opened
+        enabled: settingsModal.opened && !settingsModal.folderPickerOpen
         property real entryScale: settingsModal.opened ? 1 : Style.popupEnterScale
         scale: Math.min(1, entryScale)
         opacity: settingsModal.opened ? 1 : 0
@@ -367,6 +392,18 @@ FocusScope {
                             source: settingsModal.categories[settingsModal.currentTabIndex]?.page ?? "GeneralPage.qml"
                         }
 
+                        Connections {
+                            target: pageLoader.item
+                            ignoreUnknownSignals: true
+
+                            function onFolderPickerRequested(title, startPath, callback) {
+                                settingsModal.folderPickerTitle = title;
+                                settingsModal.folderPickerStartPath = startPath;
+                                settingsModal.folderPickerCallback = callback;
+                                settingsModal.folderPickerOpen = true;
+                            }
+                        }
+
                         Binding {
                             target: pageLoader.item
                             property: "searchQuery"
@@ -427,6 +464,56 @@ FocusScope {
                 iconColor: Style.onSurfaceVariant
                 Accessible.name: I18n.tr("Close")
                 onClicked: settingsModal.hide()
+            }
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        z: 20
+        active: settingsModal.folderPickerOpen
+        sourceComponent: Item {
+            Rectangle {
+                anchors.fill: parent
+                color: Style.backdropColor
+                opacity: Style.scrimAlpha
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: settingsModal.closeFolderPicker()
+            }
+
+            DCard {
+                anchors.centerIn: parent
+                width: Math.max(0, Math.min(parent.width - Style.spacingXL * 2, 920))
+                height: Math.max(0, Math.min(parent.height - Style.spacingXL * 2, 580))
+                pad: 0
+                radius: Style.cornerRadiusXL
+                color: Style.surfaceContainerHigh
+                border.width: Style.layerOutlineWidth
+                border.color: Style.outlineMedium
+
+                // Absorb clicks inside the card so empty space does not dismiss via scrim.
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                }
+
+                FilePicker {
+                    anchors.fill: parent
+                    mode: "openFolder"
+                    title: settingsModal.folderPickerTitle || I18n.tr("Choose Directory")
+                    startPath: settingsModal.folderPickerStartPath
+                    onAccepted: paths => {
+                        const cb = settingsModal.folderPickerCallback;
+                        settingsModal.closeFolderPicker();
+                        if (cb && paths && paths.length > 0)
+                            cb(paths[0]);
+                    }
+                    onRejected: settingsModal.closeFolderPicker()
+                }
             }
         }
     }

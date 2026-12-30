@@ -433,7 +433,7 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 
 	outPath, _ := req.Params["outputPath"].(string)
 	if outPath == "" {
-		dir := cfg.SaveDir
+		dir := normalizeSaveDir(cfg.SaveDir)
 		if dir == "" {
 			dir = defaultSaveDir()
 		}

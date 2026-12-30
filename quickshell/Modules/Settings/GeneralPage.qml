@@ -10,6 +10,8 @@ SettingsPage {
 
     title: I18n.tr("General")
 
+    signal folderPickerRequested(string title, string startPath, var callback)
+
     function commitConfig(key, raw, fallback) {
         const next = raw.trim() || fallback;
         if (next !== (ConfigService.config[key] || fallback)) {
@@ -73,15 +75,33 @@ SettingsPage {
         }
 
         SettingsTextFieldRow {
+            id: saveDirRow
+            // Re-sync text after typing breaks the declarative binding (reset, picker, IPC config.set).
+            readonly property string savedDir: ConfigService.config.saveDir || ""
             labelText: I18n.tr("Save Directory")
-            placeholderText: I18n.tr("Default Pictures folder")
+            placeholderText: "~/Pictures/Screenshots"
+            alwaysFloatLabel: true
+            actionIconName: "folder_open"
+            actionTooltip: I18n.tr("Choose directory")
             keywords: "save directory folder pictures path output"
             searchQuery: root.searchQuery
-            modified: Boolean(ConfigService.config.saveDir) && ConfigService.config.saveDir !== (ConfigService.config.defaultSaveDir || "")
-            onResetRequested: root.commitConfig("saveDir", "", "")
-            text: ConfigService.config.saveDir || ""
+            modified: Boolean(savedDir)
+            text: savedDir
+            onSavedDirChanged: text = savedDir
+            onResetRequested: {
+                root.commitConfig("saveDir", "", "");
+                text = "";
+            }
             onEditingFinished: val => root.commitConfig("saveDir", val, "")
             onAccepted: val => root.commitConfig("saveDir", val, "")
+            onActionClicked: root.folderPickerRequested(
+                I18n.tr("Save Directory"),
+                savedDir || (FilesService.home + "/Pictures/Screenshots"),
+                path => {
+                    root.commitConfig("saveDir", path, "");
+                    saveDirRow.text = path;
+                }
+            )
         }
 
         SettingsTextFieldRow {

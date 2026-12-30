@@ -564,6 +564,10 @@ FloatingWindow {
         }
 
         function handleEscapeAction() {
+            if (window.settingsOpen && settingsModalLoader.item?.folderPickerOpen) {
+                settingsModalLoader.item.closeFolderPicker();
+                return;
+            }
             const modalFlags = ["filePickerOpen", "scanDialogOpen", "shortcutsOpen", "menuOpen", "historyOpen", "settingsOpen", "framePopoverOpen", "watermarkPopoverOpen"];
             for (let i = 0; i < modalFlags.length; i++) {
                 if (window[modalFlags[i]]) {

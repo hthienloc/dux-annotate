@@ -60,7 +60,7 @@ Backend defaults (`core/internal/backend/config.go`, `constants.go`), mirrored i
 
 | Key | Default | Notes |
 |---|---|---|
-| `saveDir` | `~/Pictures/Screenshots` | Fallback: `os.TempDir()` |
+| `saveDir` | `""` | Trims whitespace and expands `~/`; empty resolves to `~/Pictures/Screenshots` (fallback: `os.TempDir()`) |
 | `defaultFormat` | `"png"` | `png`, `jpg` (`jpeg` normalized), `webp`, `pdf` |
 | `jpegQuality` / `webpQuality` | `92` / `80` | Bounds: `1–100` |
 | `closeOnCopy` / `closeOnSave` | `true` / `true` | Hide/close after export |
