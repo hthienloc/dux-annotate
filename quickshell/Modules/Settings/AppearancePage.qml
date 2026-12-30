@@ -28,19 +28,6 @@ SettingsPage {
             value: ConfigService.pref("themeMode", "auto")
             onValueSelected: val => ConfigService.setPref("themeMode", val)
         }
-
-        SettingsButtonGroupRow {
-            title: I18n.tr("Color Source")
-            keywords: "color source palette dms preset accent"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("colorSource", "auto")
-            onResetRequested: ConfigService.resetPref("colorSource")
-            values: ["auto", "preset"]
-            fallbackValue: "auto"
-            model: [I18n.tr("Auto (DMS)"), I18n.tr("Preset")]
-            value: ConfigService.pref("colorSource", "auto")
-            onValueSelected: val => ConfigService.setPref("colorSource", val)
-        }
     }
 
     SettingsCard {
@@ -78,7 +65,14 @@ SettingsPage {
             optionValues: PalettePresets.PresetOrder
             options: PalettePresets.PresetOrder.map(k => I18n.tr(PalettePresets.PresetLabels[k]))
             currentValue: paletteCard.preset
-            onValueChanged: val => ConfigService.setPref("palettePreset", val)
+            onValueChanged: val => {
+                ConfigService.setConfig({
+                    "prefs": ({
+                        "palettePreset": val,
+                        "colorSource": val === "adaptive" ? "auto" : "preset"
+                    })
+                }, null);
+            }
         }
 
         SettingsButtonGroupRow {

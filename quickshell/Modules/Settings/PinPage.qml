@@ -15,20 +15,6 @@ SettingsPage {
         leadsPage: true
         title: I18n.tr("Floating Pin Window")
 
-        SettingsSliderRow {
-            title: I18n.tr("Default Pin Opacity")
-            keywords: "pin opacity transparency floating window"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("pinOpacity", 100)
-            onResetRequested: ConfigService.resetPref("pinOpacity")
-            value: ConfigService.pref("pinOpacity", 100)
-            minimum: 20
-            maximum: 100
-            step: 5
-            unit: "%"
-            onSliderValueChanged: val => ConfigService.setPref("pinOpacity", Math.round(val))
-        }
-
         SettingsToggleRow {
             title: I18n.tr("Always on Top")
             keywords: "always on top floating pin layer"

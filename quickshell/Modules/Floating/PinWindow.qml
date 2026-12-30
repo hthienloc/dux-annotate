@@ -32,7 +32,7 @@ PanelWindow {
     readonly property bool frameActive: showFrame && imageLoaded
     readonly property real effectiveFrameRadius: frameRadius * frameScale
     readonly property real innerCornerRadius: Math.max(0, container.radius - borderSize)
-    property real imageOpacity: ConfigService.pref("pinOpacity", 100) / 100.0
+    property real imageOpacity: 1.0
     property bool alwaysOnTop: ConfigService.pref("pinAlwaysOnTop", true)
     property var getOpenPins: null
     property bool isMinimized: false

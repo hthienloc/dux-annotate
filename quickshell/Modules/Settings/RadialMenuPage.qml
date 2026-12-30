@@ -88,7 +88,6 @@ SettingsPage {
                     anchors.horizontalCenter: parent.horizontalCenter
                     presets: root.presets
                     activeIndex: root.activeSlot
-                    menuOpacity: ConfigService.pref("radialOpacity", 100) / 100.0
                     onActiveIndexChanged: root.activeSlot = activeIndex
                 }
             }
@@ -180,20 +179,6 @@ SettingsPage {
 
     SettingsCard {
         title: I18n.tr("Behavior")
-
-        SettingsSliderRow {
-            title: I18n.tr("Menu Opacity")
-            keywords: "radial menu opacity transparency right click"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("radialOpacity", 100)
-            onResetRequested: ConfigService.resetPref("radialOpacity")
-            value: ConfigService.pref("radialOpacity", 100)
-            minimum: 10
-            maximum: 100
-            step: 5
-            unit: "%"
-            onSliderValueChanged: val => ConfigService.setPref("radialOpacity", Math.round(val))
-        }
 
         SettingsToggleRow {
             title: I18n.tr("Trigger on Hover")

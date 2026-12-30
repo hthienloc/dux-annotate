@@ -12,7 +12,6 @@ Item {
 
     property var presets: []
     property int activeIndex: 0
-    property real menuOpacity: 1
 
     readonly property real outerRadius: 110
     readonly property real innerRadius: 40
@@ -38,7 +37,6 @@ Item {
     implicitHeight: 240
     width: implicitWidth
     height: implicitHeight
-    opacity: menuOpacity
 
     onActiveIndexChanged: sectors.requestPaint()
     onPresetsChanged: sectors.requestPaint()

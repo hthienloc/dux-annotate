@@ -14,7 +14,7 @@ Item {
     width: outerRadius * 2
     height: width
     visible: opacity > 0
-    opacity: visibleState ? menuOpacity : 0
+    opacity: visibleState ? 1.0 : 0
     scale: visibleState ? 1.0 : 0.84
 
     Behavior on opacity {
@@ -42,7 +42,6 @@ Item {
     // Hover trigger configuration
     property bool hoverTrigger: ConfigService.pref("radialHoverTrigger", true)
     property int hoverDelay: ConfigService.pref("radialHoverDelay", 220)
-    property real menuOpacity: ConfigService.pref("radialOpacity", 100) / 100.0
 
     // Material 3 Expressive radial geometry
     readonly property real outerRadius: 136
