@@ -103,7 +103,7 @@ ShellRoot {
     }
 
     Component.onCompleted: {
-        Quickshell.watchFiles = Quickshell.env("DUX_ANNOTATE_DISABLE_HOT_RELOAD") !== "1";
+        Quickshell.watchFiles = Quickshell.env("DUX_ANNOTATE_HOT_RELOAD") === "1";
         DC.Style.theme = ThemeService;
         DC.Style.settings = ThemeService.styleSettings;
         DC.Host.files = FilesService;

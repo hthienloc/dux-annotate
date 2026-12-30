@@ -22,7 +22,7 @@ dev:
 	@$(MAKE) -C $(CORE_DIR) dev
 
 run: dev
-	@$(BUILD_DIR)/$(BINARY_NAME) run -c $(CURDIR)/$(SHELL_DIR)
+	@DUX_ANNOTATE_HOT_RELOAD=1 $(BUILD_DIR)/$(BINARY_NAME) run -c $(CURDIR)/$(SHELL_DIR)
 
 clean:
 	@$(MAKE) -C $(CORE_DIR) clean

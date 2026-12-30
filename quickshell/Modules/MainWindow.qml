@@ -279,8 +279,10 @@ FloatingWindow {
             editorState.watermarkEnabled = true;
     }
 
+    readonly property var editorCanvas: editorLoader.item ? editorLoader.item.canvas : null
+
     function withCompositeFile(onReady, onError, ext, prefix, cropOverride) {
-        if (!CaptureService.hasImage) {
+        if (!CaptureService.hasImage || !editorCanvas) {
             if (onError)
                 onError();
             return;
@@ -298,13 +300,15 @@ FloatingWindow {
 
     function viewportCenterFocusPoint() {
         const board = editorState.boardContainerItem;
-        if (!board)
+        if (!board || !editorCanvas)
             return Qt.point(0, 0);
         const pt = editorCanvas.mapToItem(board, editorCanvas.width / 2, editorCanvas.height / 2);
         return Qt.point(pt.x - board.width / 2, pt.y - board.height / 2);
     }
 
     function exportComposite(shouldClose, invokeAction, successMessage) {
+        if (!editorCanvas)
+            return;
         const notify = shouldClose && Boolean(ConfigService.pref("exportToast", true));
         const frame = editorCanvas.frameParams();
         // Export cropped BMP without frame so Canvas.save() returns fast; Go composites frame/shadow in parallel and encodes once.
@@ -343,6 +347,8 @@ FloatingWindow {
     }
 
     function pinComposite() {
+        if (!editorCanvas)
+            return;
         const frame = editorCanvas.frameParams();
         // Always export raw BMP with the pin prefix; PinWindow renders frames on GPU and Go composites lazily on copy/save/DnD.
         withCompositeFile(srcPath => {
@@ -1201,63 +1207,72 @@ FloatingWindow {
                 }
             }
 
-            // Editor Canvas
-            EditorCanvas {
-                id: editorCanvas
-                visible: CaptureService.hasImage
-                anchors.fill: parent
-                topInset: Style.spacingL
-                bottomInset: editorToolbar.visible ? (editorToolbar.implicitHeight + Style.spacingL * 2) : Style.spacingL
-                horizontalInset: Style.spacingXL
-                editorState: editorState
-                focusTarget: focusScope
-            }
-
-            // Floating Material 3 Expressive Toolbar
-            EditorToolbar {
-                id: editorToolbar
-                visible: CaptureService.hasImage
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: Style.spacingL
-                editorState: editorState
-                frameOpen: window.framePopoverOpen
-                scanBusy: window.scanBusy
-                onScanRequested: window.runScanMode()
-                onFrameToggled: window.toggleFramePopover()
-                onWatermarkToggled: window.toggleWatermarkPopover()
-            }
-
-            MouseArea {
-                visible: (window.framePopoverOpen || window.watermarkPopoverOpen) && CaptureService.hasImage
-                anchors.fill: parent
-                z: 54
-                hoverEnabled: true
-                onClicked: {
-                    window.framePopoverOpen = false;
-                    window.watermarkPopoverOpen = false;
-                }
-            }
-
+            // Lazily load the full editor layer only once an image is open.
             Loader {
-                active: window.framePopoverOpen && CaptureService.hasImage
-                anchors.right: editorToolbar.right
-                anchors.bottom: editorToolbar.top
-                anchors.bottomMargin: Style.spacingS
-                z: 55
-                sourceComponent: BackgroundPopover {
-                    editorState: editorState
-                }
-            }
+                id: editorLoader
+                active: CaptureService.hasImage
+                asynchronous: false
+                anchors.fill: parent
+                sourceComponent: Item {
+                    readonly property alias canvas: editorCanvas
+                    anchors.fill: parent
 
-            Loader {
-                active: window.watermarkPopoverOpen && CaptureService.hasImage
-                anchors.right: editorToolbar.right
-                anchors.bottom: editorToolbar.top
-                anchors.bottomMargin: Style.spacingS
-                z: 55
-                sourceComponent: WatermarkPopover {
-                    editorState: editorState
+                    EditorCanvas {
+                        id: editorCanvas
+                        anchors.fill: parent
+                        topInset: Style.spacingL
+                        bottomInset: editorToolbar.visible ? (editorToolbar.implicitHeight + Style.spacingL * 2) : Style.spacingL
+                        horizontalInset: Style.spacingXL
+                        editorState: editorState
+                        focusTarget: focusScope
+                    }
+
+                    // Floating Material 3 Expressive Toolbar
+                    EditorToolbar {
+                        id: editorToolbar
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: Style.spacingL
+                        editorState: editorState
+                        frameOpen: window.framePopoverOpen
+                        scanBusy: window.scanBusy
+                        onScanRequested: window.runScanMode()
+                        onFrameToggled: window.toggleFramePopover()
+                        onWatermarkToggled: window.toggleWatermarkPopover()
+                    }
+
+                    MouseArea {
+                        visible: window.framePopoverOpen || window.watermarkPopoverOpen
+                        anchors.fill: parent
+                        z: 54
+                        hoverEnabled: true
+                        onClicked: {
+                            window.framePopoverOpen = false;
+                            window.watermarkPopoverOpen = false;
+                        }
+                    }
+
+                    Loader {
+                        active: window.framePopoverOpen
+                        anchors.right: editorToolbar.right
+                        anchors.bottom: editorToolbar.top
+                        anchors.bottomMargin: Style.spacingS
+                        z: 55
+                        sourceComponent: BackgroundPopover {
+                            editorState: editorState
+                        }
+                    }
+
+                    Loader {
+                        active: window.watermarkPopoverOpen
+                        anchors.right: editorToolbar.right
+                        anchors.bottom: editorToolbar.top
+                        anchors.bottomMargin: Style.spacingS
+                        z: 55
+                        sourceComponent: WatermarkPopover {
+                            editorState: editorState
+                        }
+                    }
                 }
             }
 
