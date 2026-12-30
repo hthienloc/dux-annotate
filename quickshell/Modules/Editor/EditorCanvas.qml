@@ -923,8 +923,8 @@ Item {
             readonly property color sampled: root.editorState.hoveredColor
             readonly property bool isLightSample: Helpers.getLuminance(sampled) > Constants.luminanceLightThreshold
             readonly property color swatchTextColor: isLightSample ? ThemeService.contrastDark : ThemeService.contrastLight
-            readonly property string hexStr: Helpers.formatHexColor(sampled).toUpperCase()
-            readonly property string rgbStr: Math.round(sampled.r * 255) + ", " + Math.round(sampled.g * 255) + ", " + Math.round(sampled.b * 255)
+            readonly property string hexStr: activeInspect ? Helpers.formatHexColor(sampled).toUpperCase() : ""
+            readonly property string rgbStr: activeInspect ? (Math.round(sampled.r * 255) + ", " + Math.round(sampled.g * 255) + ", " + Math.round(sampled.b * 255)) : ""
             readonly property real loupeZoom: 6.0
 
             visible: activeInspect
@@ -1000,8 +1000,10 @@ Item {
                         live: magnifierItem.activeInspect
                         smooth: false
                         hideSource: false
-                        sourceItem: canvasViewport
+                        sourceItem: magnifierItem.activeInspect ? canvasViewport : null
                         sourceRect: {
+                            if (!magnifierItem.activeInspect)
+                                return Qt.rect(0, 0, 0, 0);
                             const effZoom = magnifierItem.loupeZoom * Math.max(0.01, root.editorState.zoomScale);
                             const srcW = zoomPreview.width / effZoom;
                             const srcH = zoomPreview.height / effZoom;
@@ -1169,6 +1171,14 @@ Item {
         property var pendingCropOverride: null
         property var exportQueue: []
         property real exportDpr: 1.0
+        property string _loadedUrl: ""
+
+        function _syncLoadedImage(url) {
+            if (_loadedUrl && _loadedUrl !== url) {
+                unloadImage(_loadedUrl);
+                _loadedUrl = "";
+            }
+        }
 
         function enqueueExport(savePath, callback, cropOverride) {
             exportQueue.push({
@@ -1200,15 +1210,23 @@ Item {
                 : (Screen.devicePixelRatio || 1.0));
             width = Math.max(1, outW / exportDpr);
             height = Math.max(1, outH / exportDpr);
-            if (isImageLoaded(root.imageUrl))
+            _syncLoadedImage(root.imageUrl);
+            if (isImageLoaded(root.imageUrl)) {
+                _loadedUrl = root.imageUrl;
                 requestPaint();
-            else
+            } else {
                 loadImage(root.imageUrl);
+            }
         }
 
         function _finishExport(cb, result) {
             if (cb)
                 cb(result);
+            if (exportQueue.length === 0) {
+                width = 1;
+                height = 1;
+                return;
+            }
             // Defer next drain out of onPaint so Canvas.requestPaint() is not coalesced/dropped.
             Qt.callLater(_drainNext);
         }
@@ -1222,6 +1240,7 @@ Item {
             if (!pendingCallback)
                 return;
             if (isImageLoaded(root.imageUrl)) {
+                _loadedUrl = root.imageUrl;
                 requestPaint();
             } else {
                 const cb = pendingCallback;

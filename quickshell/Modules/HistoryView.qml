@@ -32,10 +32,9 @@ DDialog {
     }
 
     Component.onCompleted: {
-        if (!_lastOpened) {
-            _lastOpened = opened;
+        _lastOpened = opened;
+        if (opened)
             HistoryService.refresh();
-        }
     }
     onOpenedChanged: {
         if (opened && !_lastOpened)

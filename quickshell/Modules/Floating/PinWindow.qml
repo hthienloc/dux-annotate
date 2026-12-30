@@ -791,7 +791,7 @@ PanelWindow {
             anchors.margins: pinWindow.borderSize
             visible: pinWindow.frameActive && pinWindow.frameParams.mode === "gradient"
             readonly property real angleRad: (pinWindow.hasFrame ? (Number(pinWindow.frameParams.gradientAngle) || 0) : 0) * Math.PI / 180
-            layer.enabled: visible
+            layer.enabled: visible && pinWindow.innerCornerRadius > 0
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: pinFrameGradMask
@@ -823,19 +823,20 @@ PanelWindow {
             radius: pinWindow.innerCornerRadius
             visible: false
             antialiasing: true
-            layer.enabled: pinFrameGradient.visible
+            layer.enabled: pinFrameGradient.visible && pinWindow.innerCornerRadius > 0
         }
 
         RectangularShadow {
-            readonly property var shadowParams: Helpers.getFrameShadowParams(pinWindow.frameShadow, img.width, img.height, 1.0)
+            readonly property bool active: pinWindow.frameActive && pinWindow.frameShadow > 0
+            readonly property var shadowParams: active ? Helpers.getFrameShadowParams(pinWindow.frameShadow, img.width, img.height, 1.0) : null
             anchors.fill: img
-            visible: pinWindow.frameActive && pinWindow.frameShadow > 0
+            visible: active
             radius: pinWindow.effectiveFrameRadius
-            blur: shadowParams.blur
+            blur: shadowParams ? shadowParams.blur : 0
             spread: 0
             offset.x: 0
-            offset.y: shadowParams.offsetY
-            color: Qt.rgba(0, 0, 0, shadowParams.opacity)
+            offset.y: shadowParams ? shadowParams.offsetY : 0
+            color: shadowParams ? Qt.rgba(0, 0, 0, shadowParams.opacity) : "transparent"
         }
 
         Image {
@@ -851,7 +852,7 @@ PanelWindow {
             opacity: (!pinWindow.isMinimized && pinWindow.imageLoaded) ? pinWindow.imageOpacity : 0
             visible: opacity > 0
 
-            layer.enabled: true
+            layer.enabled: !pinWindow.isMinimized && imgMask.radius > 0
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: imgMask
@@ -877,7 +878,7 @@ PanelWindow {
                 : pinWindow.innerCornerRadius
             visible: false
             antialiasing: true
-            layer.enabled: true
+            layer.enabled: !pinWindow.isMinimized && radius > 0
         }
 
         // Progressive collapse indicator shown while pushing past a screen edge.

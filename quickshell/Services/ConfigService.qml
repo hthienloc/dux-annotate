@@ -113,7 +113,12 @@ Singleton {
         if (!prefs || prefs[key] === undefined || prefs[key] === null)
             return false;
         const defVal = fallback !== undefined ? fallback : root.prefDefaults[key];
-        return JSON.stringify(prefs[key]) !== JSON.stringify(defVal);
+        const val = prefs[key];
+        if (val === defVal)
+            return false;
+        if (typeof val !== "object" || typeof defVal !== "object" || !val || !defVal)
+            return true;
+        return JSON.stringify(val) !== JSON.stringify(defVal);
     }
 
     function isConfigModified(key) {
