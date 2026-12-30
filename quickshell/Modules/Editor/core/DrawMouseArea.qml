@@ -1029,6 +1029,8 @@ MouseArea {
             return;
         }
         if (mouse.button === Qt.MiddleButton) {
+            if (window.cancelPastePreview())
+                return;
             removeStrokeAt(window.findStrokeAt(absPt.x, absPt.y));
             return;
         }
