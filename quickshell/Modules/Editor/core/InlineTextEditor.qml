@@ -1,4 +1,5 @@
 import QtQuick
+import qs.DCommon.Common
 import qs.Services
 
 Item {
@@ -97,6 +98,18 @@ Item {
             if (editor.window)
                 Qt.callLater(() => editor.window.focusModalAfterToolbarAction());
         }
+    }
+
+    Text {
+        x: textEdit.x
+        y: textEdit.y
+        scale: textEdit.scale
+        transformOrigin: Item.TopLeft
+        visible: editor.editing && textEdit.length === 0 && !textEdit.inputMethodComposing
+        text: I18n.tr("Type here")
+        font: textEdit.font
+        color: textEdit.color
+        opacity: 0.4
     }
 
     TextEdit {
