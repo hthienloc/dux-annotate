@@ -150,12 +150,12 @@ SettingsPage {
             title: I18n.tr("Backdrop Shadow Strength")
             keywords: "backdrop shadow strength elevation"
             searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("defaultBackdropShadow", 35)
+            modified: ConfigService.isPrefModified("defaultBackdropShadow", 50)
             onResetRequested: ConfigService.resetPref("defaultBackdropShadow")
-            value: ConfigService.pref("defaultBackdropShadow", 35)
+            value: ConfigService.pref("defaultBackdropShadow", 50)
             minimum: 0
             maximum: 100
-            step: 5
+            step: 10
             unit: "%"
             onSliderValueChanged: val => ConfigService.setPref("defaultBackdropShadow", Math.round(val))
         }

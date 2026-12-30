@@ -43,7 +43,7 @@ Singleton {
         "defaultBackdropMode": "gradient",
         "defaultBackdropPadding": 5,
         "defaultBackdropRadius": 2,
-        "defaultBackdropShadow": 35,
+        "defaultBackdropShadow": 50,
         "defaultBackdropAngle": 45,
         "watermarkEnabled": false,
         "watermarkText": "{date}",

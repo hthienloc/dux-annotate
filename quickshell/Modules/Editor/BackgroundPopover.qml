@@ -117,7 +117,7 @@ DCard {
                 width: parent.width
                 minimum: 0
                 maximum: 100
-                step: 5
+                step: 10
                 onSliderValueChanged: val => root.editorState.backgroundShadow = Math.round(val)
 
                 Binding {

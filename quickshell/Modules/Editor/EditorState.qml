@@ -172,7 +172,7 @@ Item {
     property real backgroundGradientAngle: Constants.defaultFrameGradientAngle
     property real backgroundPadding: 5
     property real backgroundRadius: 2
-    property real backgroundShadow: 35
+    property real backgroundShadow: 50
 
     // Strokes & undo/redo
     property var strokes: []
