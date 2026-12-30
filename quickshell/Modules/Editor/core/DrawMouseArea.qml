@@ -64,10 +64,8 @@ MouseArea {
             if (!target)
                 return;
             _altTargetStroke = target;
-            if (window.currentTool === "select" && window.selectedStroke !== target) {
-                window.selectedStroke = target;
-                requestHandles();
-            }
+            if (window.currentTool === "select" && window.selectedStroke !== target)
+                window.selectStrokeForEditing(target, false);
             window.activeHandle = "move";
             window.pressCoords = absPt;
             window.originalPoints = window.copyStrokePoints(target.points);
