@@ -73,6 +73,7 @@ Status: **Done** (shipped) · **Open** (remaining bottleneck) · **Rejected** (d
 | Cached `getPastePreviewStroke()` | **Done** | Avoids cloning/bbox recomputation across paint calls at the same cursor position. |
 | `editor.samplePixel` | **Done** | Warm Unix-socket IPC `p50` `0.057–0.078 ms` (cold 4K PNG decode `434 ms`; cached until next `editor.open`). |
 | Direct `jpg` / `pdf` / frameless `webp` | **Done** | Skips PNG round-trip: 4K complex `JPG` `3.55×`, `PDF` `3.73×`, `WebP` `1.54×` faster. Go `jpeg.Encode` always omits EXIF/ICC. |
+| `Up`-filter PNG encoder + streaming BMP decode | **Done** | `encodePNGFast` (`Up` filter + `zlib.BestSpeed`) `2.66×–8.12×` faster than stdlib `png.Encoder` (1080p `113 → 43 ms`, 4K UI `292 → 86 ms`, 4K noise `1,208 → 149 ms`); `bufio` streaming `bmp.Decode` `84.4 → 48.9 ms` without the extra 24–32 MiB copy. |
 | Downsampled shadow (`frame.go`) | **Done** | `2×` (`sigma >= 4`) / `4×` (`sigma >= 8`) mask: `4.6×–24.4×` faster at 4K (`max alpha diff < 0.59/255`). |
 | Chunk-level PNG metadata strip | **Done** | Drops ancillary chunks without decode/encode: 4K complex `2,076.9 → 2.54 ms` (`818×`). |
 | Direct file path for `tools.*` | **Done** | `prepareToolImagePath()` feeds `.bmp` straight to `tesseract` / `zbarimg` / `magick` (used by `tools.ocr`, `tools.qr`, `tools.scan`). |

@@ -22,10 +22,10 @@ make clean                                    # Remove build and embedded artifa
 
 ## Go Test Suites
 
-37 tests total under `core/`:
+38 tests total under `core/`:
 
 - **`cmd/dux-annotate/main_test.go` (3)**: IPC param parsing, `DUX_ANNOTATE_SOCKET` override, stdin temp-file handling.
-- **`internal/backend/backend_test.go` (28)**: editor open/replay/pixel sampling/transforms, config load/validation/normalization, export copy/save (PNG/JPEG/WebP/PDF/BMP transcode/`stripExif`/temp cleanup), PNG chunk stripping, history prune/delete/clear, files lazy init/list/stat, theme reload, `pin.cleanup` safety, `tools.qr` / `tools.scan` fallbacks, `prepareToolImagePath`.
+- **`internal/backend/backend_test.go` (29)**: editor open/replay/pixel sampling/transforms, config load/validation/normalization, export copy/save (PNG/JPEG/WebP/PDF/BMP transcode/`stripExif`/temp cleanup), `encodePNGFast` parity, PNG chunk stripping, history prune/delete/clear, files lazy init/list/stat, theme reload, `pin.cleanup` safety, `tools.qr` / `tools.scan` fallbacks, `prepareToolImagePath`.
 - **`internal/backend/dms_test.go` (1)**: DMS preferred service behavior.
 - **`internal/backend/frame_test.go` (5)**: hex color parsing, solid/gradient frames, non-finite option handling, downsampled shadow.
 
