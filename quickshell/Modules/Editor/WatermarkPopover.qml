@@ -28,10 +28,11 @@ DCard {
         { "value": "center", "icon": "circle", "label": I18n.tr("Center") }
     ]
 
-    // Absorb clicks inside the popover (including card padding) so they don't dismiss via the backdrop MouseArea.
+    // Absorb clicks and hover inside the popover (including card padding) so they don't reach items behind it.
     MouseArea {
         anchors.fill: parent
         anchors.margins: -root.pad
+        hoverEnabled: true
     }
 
     Column {

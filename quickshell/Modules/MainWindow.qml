@@ -1233,6 +1233,7 @@ FloatingWindow {
                 visible: (window.framePopoverOpen || window.watermarkPopoverOpen) && CaptureService.hasImage
                 anchors.fill: parent
                 z: 54
+                hoverEnabled: true
                 onClicked: {
                     window.framePopoverOpen = false;
                     window.watermarkPopoverOpen = false;

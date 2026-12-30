@@ -35,10 +35,11 @@ DCard {
         Constants.defaultFrameSolidColor, "#2b2930", Constants.defaultFrameGradientStart, "#ff758c", "#43e97b", "#4facfe", "#ffffff"
     ]
 
-    // Absorb clicks inside the popover (including card padding) so they don't dismiss via the backdrop MouseArea.
+    // Absorb clicks and hover inside the popover (including card padding) so they don't reach items behind it.
     MouseArea {
         anchors.fill: parent
         anchors.margins: -root.pad
+        hoverEnabled: true
     }
 
     Column {
