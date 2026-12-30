@@ -76,7 +76,7 @@ Status: **Done** (shipped) · **Open** (remaining bottleneck) · **Rejected** (d
 | Downsampled shadow (`frame.go`) | **Done** | `2×` (`sigma >= 4`) / `4×` (`sigma >= 8`) mask: `4.6×–24.4×` faster at 4K (`max alpha diff < 0.59/255`). |
 | Chunk-level PNG metadata strip | **Done** | Drops ancillary chunks without decode/encode: 4K complex `2,076.9 → 2.54 ms` (`818×`). |
 | Direct file path for `tools.*` | **Done** | `prepareToolImagePath()` feeds `.bmp` straight to `tesseract` / `zbarimg` / `magick` (used by `tools.ocr`, `tools.qr`, `tools.scan`). |
-| Cold `exportCanvas.loadImage` / `.bmp` write | **Open** | First export per 4K image: `~136–165 ms` `loadImage` + `~85–109 ms` writing ~31.5 MB `.bmp`. |
+| Cold `exportCanvas.loadImage` / `.bmp` write | **Open** | First export per 4K image: `~136–165 ms` `loadImage` + `~85–109 ms` writing ~31.5 MB `.bmp`. Preloading `loadImage` on idle/first stroke hides decode cost at the expense of an extra RGBA copy (`~32 MiB` 4K, `~127 MiB` 8K); `.bmp` write is near the practical floor for QML → `CGO_ENABLED=0` Go without a C++ helper. |
 | Raw `.bmp` `PinWindow` + GPU frame | **Done** | `dux-annotate-pin-*.bmp` + lazy `Drag.imageSource` + mapped `img.source`: warm 4K total `2,347 → 385 ms` (frameless) / `1,114 → 401–417 ms` (framed); `createObject` `244–285 → 6–8 ms`. |
 | Lazy portal DnD PNG + `pin.cleanup` | **Done** | Transcodes on drag start; deletes temp DnD PNG after `5 min` (`dndTempCleanupDelay`); `pin.cleanup` removes unused closed pin BMPs. |
 | `pin.insets` / `theme.reload` / `history` / `config` | **Done** | All sub-millisecond (`0.002–0.351 ms` `p50`); no extra caching or `fsnotify` needed. |
