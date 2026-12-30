@@ -3,7 +3,6 @@ package backend
 import (
 	"bufio"
 	"bytes"
-	"compress/zlib"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
@@ -23,6 +22,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/duxlabs-dev/dux-go/wlclipboard"
+	"github.com/klauspost/compress/zlib"
 	"golang.org/x/image/bmp"
 )
 

@@ -6,6 +6,7 @@ require (
 	github.com/duxlabs-dev/dux-go v1.6.3-0.20261227142709-7f516ed7904a
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/godbus/dbus/v5 v5.2.2
+	github.com/klauspost/compress v1.21.0
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/image v0.46.0

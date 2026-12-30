@@ -50,7 +50,7 @@ Registered on `mux` in `core/internal/backend/backend.go` (38 methods):
 3. Go `export.save` branches by format:
    - `jpg` / `pdf`: decodes raw image, applies frame if present, encodes directly via `image/jpeg` (single-page PDF embeds a DCTDecode stream; omits EXIF/ICC tags).
    - `webp`: frameless passes `srcPath` straight to `magick`; framed runs `transcodePNGWithFrame` then `magick`. Honors `stripExif` (`-strip`).
-   - `png`: streams BMP/frame and encodes via `encodePNGFast` (`Up` filter + `zlib.BestSpeed`, stdlib fallback for non-opaque `RGBA`). If `stripExif` is set on a non-fresh PNG, strips ancillary chunks without re-encoding (`stripImageMetadata`).
+   - `png`: streams BMP/frame and encodes via `encodePNGFast` (`Up` filter + `klauspost/compress/zlib` `BestSpeed`, stdlib fallback for non-opaque `RGBA`). If `stripExif` is set on a non-fresh PNG, strips ancillary chunks without re-encoding (`stripImageMetadata`).
 4. `export.copy` tries DMS clipboard first, then native Wayland `wlclipboard`, then `wl-copy`.
 5. When `closeOnCopy` / `closeOnSave` is enabled, QML hides the window before calling IPC and requests a D-Bus notification (`exportToast` pref); PDF saves omit the preview image.
 6. `PinWindow` renders frames on GPU; Go composites frame/shadow lazily on `export.copy`, `export.save`, or portal DnD.
