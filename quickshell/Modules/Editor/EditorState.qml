@@ -635,6 +635,15 @@ Item {
         return Helpers.findStrokeAt(x, y, strokes, measureTextBounds);
     }
 
+    function _requestSelectionPaint(prevSel, nextSel) {
+        const affectsBaked = currentTool === "select" && !pastePreviewActive
+            && (Helpers.isOverlaySafe(prevSel) || Helpers.isOverlaySafe(nextSel));
+        if (affectsBaked)
+            requestAnnotationPaintAll();
+        else
+            handlesPaintRequested();
+    }
+
     function selectStrokeForEditing(stroke, pushUndo) {
         const prevSel = selectedStroke;
         const selectionChanged = prevSel !== stroke;
@@ -662,14 +671,8 @@ Item {
                 textBackground = Boolean(stroke.hasBackground);
             }
         }
-        if (selectionChanged || pushUndo) {
-            const affectsBaked = currentTool === "select" && !pastePreviewActive
-                && (Helpers.isOverlaySafe(prevSel) || Helpers.isOverlaySafe(stroke));
-            if (affectsBaked)
-                requestAnnotationPaintAll();
-            else
-                handlesPaintRequested();
-        }
+        if (selectionChanged || pushUndo)
+            _requestSelectionPaint(prevSel, stroke);
     }
 
     function deselectStrokeForEditing() {
@@ -683,11 +686,7 @@ Item {
         showSizeRing = false;
         if (!prevSel)
             return;
-        const affectsBaked = currentTool === "select" && !pastePreviewActive && Helpers.isOverlaySafe(prevSel);
-        if (affectsBaked)
-            requestAnnotationPaintAll();
-        else
-            handlesPaintRequested();
+        _requestSelectionPaint(prevSel, null);
     }
 
     function getHoveredHandle(x, y) {

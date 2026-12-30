@@ -1221,7 +1221,7 @@ FloatingWindow {
                         id: editorCanvas
                         anchors.fill: parent
                         topInset: Style.spacingL
-                        bottomInset: editorToolbar.visible ? (editorToolbar.implicitHeight + Style.spacingL * 2) : Style.spacingL
+                        bottomInset: editorToolbar.implicitHeight + Style.spacingL * 2
                         horizontalInset: Style.spacingXL
                         editorState: editorState
                         focusTarget: focusScope

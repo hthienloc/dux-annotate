@@ -823,7 +823,7 @@ PanelWindow {
             radius: pinWindow.innerCornerRadius
             visible: false
             antialiasing: true
-            layer.enabled: pinFrameGradient.visible && pinWindow.innerCornerRadius > 0
+            layer.enabled: pinFrameGradient.layer.enabled
         }
 
         RectangularShadow {
@@ -852,7 +852,7 @@ PanelWindow {
             opacity: (!pinWindow.isMinimized && pinWindow.imageLoaded) ? pinWindow.imageOpacity : 0
             visible: opacity > 0
 
-            layer.enabled: !pinWindow.isMinimized && imgMask.radius > 0
+            layer.enabled: img.visible && imgMask.radius > 0
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: imgMask
@@ -878,7 +878,7 @@ PanelWindow {
                 : pinWindow.innerCornerRadius
             visible: false
             antialiasing: true
-            layer.enabled: !pinWindow.isMinimized && radius > 0
+            layer.enabled: img.layer.enabled
         }
 
         // Progressive collapse indicator shown while pushing past a screen edge.

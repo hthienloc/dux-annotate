@@ -498,18 +498,28 @@ Item {
             root.requestHandlesPaint();
     }
 
+    function _canPaintHandles() {
+        return root.editorState.showAnnotations
+            && (root.editorState.currentTool === "select" || drawMouseArea.isAltGpuMove)
+            && !(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight");
+    }
+
+    onImageUrlChanged: {
+        if (!exportCanvas.pendingCallback)
+            exportCanvas._syncLoadedImage(root.imageUrl);
+    }
+
     Connections {
         target: root.editorState
         function onPaintRequested() {
             drawingCanvas.requestPaint();
             if (overlayCanvas._hasContent || (root.editorState.showAnnotations && Helpers.isOverlaySafe(root.editorState.currentStroke)))
                 root.requestOverlayPaint();
-            if (root.editorState.showAnnotations && (root.editorState.currentTool === "select" || drawMouseArea.isAltGpuMove)
-                && !(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight"))
+            if (root._canPaintHandles())
                 root.requestHandlesPaint();
         }
         function onHandlesPaintRequested() {
-            if (root.editorState.showAnnotations && (root.editorState.currentTool === "select" || drawMouseArea.isAltGpuMove))
+            if (root._canPaintHandles())
                 root.requestHandlesPaint();
         }
         function onImageReset() {
@@ -623,15 +633,16 @@ Item {
 
             // GPU SDF RectangularShadow (Qt 6.9+) for zero-lag live shadow preview
             RectangularShadow {
-                readonly property var shadowParams: Helpers.getFrameShadowParams(root.editorState.backgroundShadow, canvasViewport.width, canvasViewport.height, 1.0)
+                readonly property bool active: root.editorState.effectiveBackgroundMode !== "none" && root.editorState.backgroundShadow > 0
+                readonly property var shadowParams: active ? Helpers.getFrameShadowParams(root.editorState.backgroundShadow, canvasViewport.width, canvasViewport.height, 1.0) : null
                 anchors.fill: canvasViewport
-                visible: root.editorState.effectiveBackgroundMode !== "none" && root.editorState.backgroundShadow > 0
+                visible: active
                 radius: root.fitInnerRadius
-                blur: shadowParams.blur
+                blur: shadowParams ? shadowParams.blur : 0
                 spread: 0
                 offset.x: 0
-                offset.y: shadowParams.offsetY
-                color: Qt.rgba(0, 0, 0, shadowParams.opacity)
+                offset.y: shadowParams ? shadowParams.offsetY : 0
+                color: shadowParams ? Qt.rgba(0, 0, 0, shadowParams.opacity) : "transparent"
             }
 
             Rectangle {
@@ -1226,7 +1237,7 @@ Item {
         function _finishExport(cb, result) {
             if (cb)
                 cb(result);
-            if (exportQueue.length === 0) {
+            if (!pendingCallback && exportQueue.length === 0) {
                 width = 1;
                 height = 1;
                 return;

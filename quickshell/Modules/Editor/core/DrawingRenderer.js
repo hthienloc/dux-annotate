@@ -224,12 +224,12 @@ function measureTextLayout(ctx, stroke, Theme) {
 
     const pt = (stroke.isSpeechBubble && stroke.points.length >= 2) ? stroke.points[1] : stroke.points[0];
     const fontSize = stroke.width;
+    const lineHeight = textLineHeight(stroke);
     const textStr = String(stroke.text || "");
-    const cacheKey = (stroke.fontFamily || "") + "\0" + fontSize + "\0" + (stroke.isBold ? 1 : 0) + "\0" + (stroke.isItalic ? 1 : 0) + "\0" + textStr;
+    const cacheKey = textFontFamily(stroke, Theme) + "\0" + Math.round(fontSize) + "\0" + (stroke.isBold ? 1 : 0) + "\0" + (stroke.isItalic ? 1 : 0) + "\0" + textStr;
     let cached = _textMeasureCache[cacheKey];
     if (!cached) {
         const lines = textStr.split("\n");
-        const lineHeight = textLineHeight(stroke);
         const lineWidths = new Array(lines.length);
         let maxAdvanceWidth = 0;
         ctx.save();
@@ -245,13 +245,12 @@ function measureTextLayout(ctx, stroke, Theme) {
             _textMeasureCache = {};
             _textMeasureCacheCount = 0;
         }
-        cached = { lines: lines, lineHeight: lineHeight, lineWidths: lineWidths, maxAdvanceWidth: maxAdvanceWidth };
+        cached = { lines: lines, lineWidths: lineWidths, maxAdvanceWidth: maxAdvanceWidth };
         _textMeasureCache[cacheKey] = cached;
         _textMeasureCacheCount++;
     }
 
     const lines = cached.lines;
-    const lineHeight = cached.lineHeight;
     const lineWidths = cached.lineWidths;
     const maxAdvanceWidth = cached.maxAdvanceWidth;
     let minX = pt.x;
