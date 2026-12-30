@@ -499,13 +499,15 @@ function getStrokeBBox(stroke, measureTextBoundsFn) {
  */
 function findStrokeAt(mx, my, strokes, measureTextBoundsFn) {
     // Background effects cover large areas. Search regular annotations first (tier 0),
-    // then pixelate (tier 1), and use Spotlight as the lowest-priority fallback (tier 2).
-    for (let tier = 0; tier < 3; tier++) {
+    // then redact (tier 1), pixelate (tier 2), and use Spotlight as the lowest-priority fallback (tier 3).
+    for (let tier = 0; tier < 4; tier++) {
     for (let i = strokes.length - 1; i >= 0; i--) {
         const stroke = strokes[i];
         if (tier === 0) {
-            if (stroke.tool === "spotlight" || stroke.tool === "pixelate") continue;
+            if (stroke.tool === "spotlight" || stroke.tool === "pixelate" || stroke.tool === "redact") continue;
         } else if (tier === 1) {
+            if (stroke.tool !== "redact") continue;
+        } else if (tier === 2) {
             if (stroke.tool !== "pixelate") continue;
         } else if (stroke.tool !== "spotlight") {
             continue;

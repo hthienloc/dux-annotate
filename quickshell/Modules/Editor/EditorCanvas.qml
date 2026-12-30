@@ -264,6 +264,7 @@ Item {
             : root.editorState.selectedStroke;
 
         const pixelates = [];
+        const redacts = [];
         const spotlights = [];
         const rest = [];
         for (let i = 0; i < strokes.length; i++) {
@@ -272,6 +273,10 @@ Item {
                 pixelates.push(stroke);
             } else if (stroke.tool === "spotlight") {
                 spotlights.push(stroke);
+            } else if (stroke.tool === "redact") {
+                if (skipDragged && stroke === skippedStroke)
+                    continue;
+                redacts.push(stroke);
             } else {
                 if (skipEditing && root.editorState.isTyping && stroke === root.editorState.editingStroke)
                     continue;
@@ -285,6 +290,8 @@ Item {
                 pixelates.push(cur);
             else if (cur.tool === "spotlight")
                 spotlights.push(cur);
+            else if (cur.tool === "redact")
+                redacts.push(cur);
             else
                 rest.push(cur);
         }
@@ -293,10 +300,12 @@ Item {
                 pixelates.push(pastePreview);
             else if (pastePreview.tool === "spotlight")
                 spotlights.push(pastePreview);
+            else if (pastePreview.tool === "redact")
+                redacts.push(pastePreview);
             else
                 rest.push(pastePreview);
         }
-        return { pixelates: pixelates, spotlights: spotlights, rest: rest };
+        return { pixelates: pixelates, redacts: redacts, spotlights: spotlights, rest: rest };
     }
 
     function drawAnnotations(ctx, renderConfig, skipEditing, cropOverride) {
@@ -306,6 +315,8 @@ Item {
         const layers = _collectAnnotationLayers(skipEditing);
         for (let i = 0; i < layers.pixelates.length; i++)
             DrawingRenderer.drawStroke(ctx, layers.pixelates[i], Helpers, Qt, Style, renderConfig);
+        for (let i = 0; i < layers.redacts.length; i++)
+            DrawingRenderer.drawStroke(ctx, layers.redacts[i], Helpers, Qt, Style, renderConfig);
 
         const deferForLiveSpotlight = skipEditing && root.useLiveSpotlightOverlay;
         if (layers.spotlights.length > 0 && !deferForLiveSpotlight)
