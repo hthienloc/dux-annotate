@@ -505,8 +505,7 @@ function drawHoverOutline(ctx, stroke, Theme, Helpers, viewScale) {
         stroke.tool === "spotlight" || stroke.tool === "ellipse" || stroke.tool === "image") &&
         stroke.points.length >= 2) {
         const b = Helpers.getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
-        const sw = (stroke.tool === "rect" || stroke.tool === "ellipse") ? (stroke.width || 0) : 0;
-        const pad = sw * 0.5 + 4 * inv;
+        const pad = 4 * inv;
         ctx.strokeRect(b.x1 - pad, b.y1 - pad, (b.x2 - b.x1) + pad * 2, (b.y2 - b.y1) + pad * 2);
         ctx.restore();
         return;
@@ -523,8 +522,7 @@ function drawHoverOutline(ctx, stroke, Theme, Helpers, viewScale) {
     }
 
     const b = Helpers.getPointsBounds(stroke.points);
-    const visualWidth = stroke.tool === "highlighter" ? (stroke.width || 0) * Constants.highlighterScale : (stroke.width || 0);
-    const pad = visualWidth * 0.5 + 6 * inv;
+    const pad = 6 * inv;
     ctx.strokeRect(b.minX - pad, b.minY - pad, (b.maxX - b.minX) + pad * 2, (b.maxY - b.minY) + pad * 2);
     ctx.restore();
 }
@@ -706,6 +704,7 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
 
     } else if (stroke.tool === "rect") {
         ctx.strokeStyle = stroke.color;
+        ctx.fillStyle = stroke.color;
         ctx.lineWidth = stroke.width;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
@@ -716,26 +715,46 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
         const ry = bounds.y1;
         const rw = bounds.x2 - bounds.x1;
         const rh = bounds.y2 - bounds.y1;
-        const innerRadius = Math.max(Theme.cornerRadius, stroke.width * 1.15);
-        const baseRadius = config.roundRect ? (innerRadius + (stroke.width / 2)) : 0;
-        const radius = Math.min(baseRadius, Math.min(rw, rh) / 2);
+        const minDim = Math.min(rw, rh);
+        const baseRadius = config.roundRect ? Math.max(Theme.cornerRadius, stroke.width * 1.15) : 0;
 
-        ctx.beginPath();
-        appendRoundedRectPath(ctx, rx, ry, rw, rh, radius);
-        ctx.stroke();
+        if (rw > 0 && rh > 0) {
+            if (stroke.width >= minDim) {
+                const outerRadius = Math.min(baseRadius + stroke.width * 0.5, minDim * 0.5);
+                ctx.beginPath();
+                appendRoundedRectPath(ctx, rx, ry, rw, rh, outerRadius);
+                ctx.fill();
+            } else {
+                const inset = stroke.width * 0.5;
+                const innerW = rw - stroke.width;
+                const innerH = rh - stroke.width;
+                const radius = Math.min(baseRadius, Math.min(innerW, innerH) * 0.5);
+                ctx.beginPath();
+                appendRoundedRectPath(ctx, rx + inset, ry + inset, innerW, innerH, radius);
+                ctx.stroke();
+            }
+        }
 
     } else if (stroke.tool === "ellipse") {
         ctx.strokeStyle = stroke.color;
+        ctx.fillStyle = stroke.color;
         ctx.lineWidth = stroke.width;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         const bounds = Helpers.getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
         const rw = bounds.x2 - bounds.x1;
         const rh = bounds.y2 - bounds.y1;
+        const minDim = Math.min(rw, rh);
 
         if (rw > 0 && rh > 0) {
-            drawEllipsePath(ctx, bounds.x1 + rw / 2, bounds.y1 + rh / 2, rw / 2, rh / 2);
-            ctx.stroke();
+            if (stroke.width >= minDim) {
+                drawEllipsePath(ctx, bounds.x1 + rw / 2, bounds.y1 + rh / 2, rw / 2, rh / 2);
+                ctx.fill();
+            } else {
+                const inset = stroke.width * 0.5;
+                drawEllipsePath(ctx, bounds.x1 + rw / 2, bounds.y1 + rh / 2, rw / 2 - inset, rh / 2 - inset);
+                ctx.stroke();
+            }
         }
 
     } else if (stroke.tool === "arrow") {
@@ -1354,8 +1373,7 @@ function drawSelectionHandles(ctx, stroke, Theme, Helpers, viewScale) {
         stroke.tool === "pixelate" || stroke.tool === "spotlight" || stroke.tool === "image") {
         if (stroke.points.length < 2) return;
         const bounds = Helpers.getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
-        const sw = (stroke.tool === "rect" || stroke.tool === "ellipse") ? (stroke.width || 0) : 0;
-        const outPad = sw * 0.5 + 4 * inv;
+        const outPad = 4 * inv;
         const x1 = bounds.x1 - outPad;
         const y1 = bounds.y1 - outPad;
         const x2 = bounds.x2 + outPad;
@@ -1384,8 +1402,7 @@ function drawSelectionHandles(ctx, stroke, Theme, Helpers, viewScale) {
         if (stroke.points.length < 2) return;
         const p0 = stroke.points[0];
         const p1 = stroke.points[stroke.points.length - 1];
-        const visualWidth = stroke.tool === "highlighter" ? (stroke.width || 0) * Constants.highlighterScale : (stroke.width || 0);
-        const outPad = visualWidth * 0.5 + 6 * inv;
+        const outPad = 6 * inv;
         const bx1 = Math.min(p0.x, p1.x) - outPad;
         const by1 = Math.min(p0.y, p1.y) - outPad;
         const bx2 = Math.max(p0.x, p1.x) + outPad;

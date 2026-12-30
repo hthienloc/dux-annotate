@@ -738,7 +738,7 @@ Item {
         const visW = hasActiveCropSelection ? cropRect.width : screenshotWidth;
         const visH = hasActiveCropSelection ? cropRect.height : screenshotHeight;
         const t = stroke ? stroke.tool : "";
-        const pad = (!stroke || t === "stamp" || t === "text" || t === "pixelate" || t === "redact" || t === "spotlight" || t === "image")
+        const pad = (!stroke || t === "rect" || t === "ellipse" || t === "stamp" || t === "text" || t === "pixelate" || t === "redact" || t === "spotlight" || t === "image")
             ? 0
             : Helpers.getStrokeVisualWidth(stroke) * 0.5;
         const padX = Math.min(pad, visW * 0.5);

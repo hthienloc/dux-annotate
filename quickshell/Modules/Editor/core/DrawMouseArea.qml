@@ -128,7 +128,7 @@ MouseArea {
         if (!stroke)
             return 0;
         const t = stroke.tool;
-        if (t === "stamp" || t === "text" || t === "pixelate" || t === "redact" || t === "spotlight" || t === "image")
+        if (t === "rect" || t === "ellipse" || t === "stamp" || t === "text" || t === "pixelate" || t === "redact" || t === "spotlight" || t === "image")
             return 0;
         return Helpers.getStrokeVisualWidth(stroke) * 0.5;
     }

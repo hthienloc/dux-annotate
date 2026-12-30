@@ -696,8 +696,7 @@ function getStrokeHandleAt(mx, my, stroke, measureTextBoundsFn, viewScale) {
         if (stroke.points.length < 2)
             return "none";
         const bounds = getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
-        const sw = (stroke.tool === "rect" || stroke.tool === "ellipse") ? (stroke.width || 0) : 0;
-        const outPad = sw * 0.5 + 4 * inv;
+        const outPad = 4 * inv;
         return firstNearBoxHandle(bounds.x1 - outPad, bounds.y1 - outPad, bounds.x2 + outPad, bounds.y2 + outPad, "");
     }
 
