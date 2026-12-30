@@ -14,7 +14,7 @@ Singleton {
     readonly property string tempPrefixClipboard: "dux-annotate-clipboard-"
 
     readonly property var configDefaults: ({
-        "filenameTemplate": "dux-annotate-{date}-{time}",
+        "filenameTemplate": "screenshot_{date}_{time}",
         "defaultFormat": "png",
         "jpegQuality": 92,
         "webpQuality": 80,

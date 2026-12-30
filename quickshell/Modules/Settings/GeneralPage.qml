@@ -87,7 +87,7 @@ SettingsPage {
 
         SettingsTextFieldRow {
             labelText: I18n.tr("Filename Template")
-            supportingText: I18n.tr("Tokens: {date}, {time}")
+            supportingText: I18n.tr("Tokens: {date}, {time}, {year}, {month}, {day}, {hour}, {minute}, {second}")
             placeholderText: ConfigService.configDefaults.filenameTemplate
             keywords: "filename template pattern naming date time"
             searchQuery: root.searchQuery

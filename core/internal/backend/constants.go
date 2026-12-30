@@ -22,7 +22,7 @@ const (
 	TempPrefixOutHidden = "." + AppID + "-out-"
 
 	// Config defaults and validation bounds (keep in sync with ConfigService.qml).
-	defaultFilenameTemplate = AppID + "-{date}-{time}"
+	defaultFilenameTemplate = "screenshot_{date}_{time}"
 	defaultFormat           = "png"
 	defaultJPEGQuality      = 92
 	defaultWebPQuality      = 80

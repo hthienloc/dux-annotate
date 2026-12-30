@@ -64,7 +64,7 @@ Backend defaults (`core/internal/backend/config.go`, `constants.go`), mirrored i
 | `defaultFormat` | `"png"` | `png`, `jpg` (`jpeg` normalized), `webp`, `pdf` |
 | `jpegQuality` / `webpQuality` | `92` / `80` | Bounds: `1–100` |
 | `closeOnCopy` / `closeOnSave` | `true` / `true` | Hide/close after export |
-| `filenameTemplate` | `"dux-annotate-{date}-{time}"` | Supports `{date}`, `{time}` |
+| `filenameTemplate` | `"screenshot_{date}_{time}"` | Supports `{date}`, `{time}`, `{year}`, `{month}`, `{day}`, `{hour}`, `{minute}`, `{second}` |
 | `ocrLang` | `"eng"` | Passed to `tesseract -l` |
 | `stripExif` | `false` | Strips PNG ancillary chunks (pure-Go `go-webp/v2` always omits EXIF/XMP/ICC) |
 | `defaultTool` (pref) | `"arrow"` | Stored under `config.prefs` |

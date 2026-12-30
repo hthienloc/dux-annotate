@@ -415,8 +415,9 @@ func TestConfigValidation(t *testing.T) {
 
 func TestFilenameTemplateAndStrip(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	assert.Equal(t, "shot-20260102-030405", expandFilenameTemplate("shot-{date}-{time}", now))
-	assert.Equal(t, "dux-annotate-20260102-030405", expandFilenameTemplate("", now))
+	assert.Equal(t, "shot-2026-01-02-03-04-05", expandFilenameTemplate("shot-{date}-{time}", now))
+	assert.Equal(t, "2026-01-02_03-04-05", expandFilenameTemplate("{year}-{month}-{day}_{hour}-{minute}-{second}", now))
+	assert.Equal(t, "screenshot_2026-01-02_03-04-05", expandFilenameTemplate("", now))
 	assert.Equal(t, "a_b", expandFilenameTemplate("a/b", now))
 
 	b := startBackend(t)
@@ -427,7 +428,7 @@ func TestFilenameTemplateAndStrip(t *testing.T) {
 		"dataUrl": "data:image/png;base64," + base64.StdEncoding.EncodeToString(makeTestPNG(t, 4, 4)),
 		"format":  "png",
 	})
-	assert.Equal(t, filepath.Join(dir, "x-"+time.Now().Format("20060102")+".png"), res["path"])
+	assert.Equal(t, filepath.Join(dir, "x-"+time.Now().Format("2006-01-02")+".png"), res["path"])
 }
 
 func TestEditorSamplePixelTransformsAndCacheInvalidation(t *testing.T) {

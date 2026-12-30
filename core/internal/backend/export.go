@@ -617,12 +617,21 @@ func writeTempFile(pattern string, data []byte) (string, error) {
 
 var unsafeFilenameChars = regexp.MustCompile(`[/\\\x00]`)
 
-// expandFilenameTemplate replaces {date} and {time} and sanitizes path separators.
+// expandFilenameTemplate replaces date/time tokens and sanitizes path separators.
 func expandFilenameTemplate(tmpl string, now time.Time) string {
 	if strings.TrimSpace(tmpl) == "" {
 		tmpl = defaultFilenameTemplate
 	}
-	name := strings.NewReplacer("{date}", now.Format("20060102"), "{time}", now.Format("150405")).Replace(tmpl)
+	name := strings.NewReplacer(
+		"{date}", now.Format("2006-01-02"),
+		"{time}", now.Format("15-04-05"),
+		"{year}", now.Format("2006"),
+		"{month}", now.Format("01"),
+		"{day}", now.Format("02"),
+		"{hour}", now.Format("15"),
+		"{minute}", now.Format("04"),
+		"{second}", now.Format("05"),
+	).Replace(tmpl)
 	name = strings.TrimSpace(unsafeFilenameChars.ReplaceAllString(name, "_"))
 	if name == "" || name == "." || name == ".." {
 		return expandFilenameTemplate("", now)
