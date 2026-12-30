@@ -900,3 +900,60 @@ func TestToolsScanQRFirstAndOCRFallback(t *testing.T) {
 	assert.Contains(t, errMsg, "zbarimg")
 	assert.Contains(t, errMsg, "tesseract")
 }
+
+func TestEncodePNGFastMatchesStdlib(t *testing.T) {
+	verify := func(name string, src image.Image) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			encoded, err := encodePNGFast(src)
+			require.NoError(t, err)
+			decoded, err := png.Decode(bytes.NewReader(encoded))
+			require.NoError(t, err)
+			var stdBuf bytes.Buffer
+			require.NoError(t, (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&stdBuf, src))
+			expected, err := png.Decode(bytes.NewReader(stdBuf.Bytes()))
+			require.NoError(t, err)
+			eb, db := expected.Bounds(), decoded.Bounds()
+			require.Equal(t, eb.Dx(), db.Dx())
+			require.Equal(t, eb.Dy(), db.Dy())
+			for y := 0; y < eb.Dy(); y++ {
+				for x := 0; x < eb.Dx(); x++ {
+					er, eg, ebv, ea := expected.At(eb.Min.X+x, eb.Min.Y+y).RGBA()
+					dr, dg, dbv, da := decoded.At(db.Min.X+x, db.Min.Y+y).RGBA()
+					require.Equal(t, [4]uint32{er, eg, ebv, ea}, [4]uint32{dr, dg, dbv, da})
+				}
+			}
+		})
+	}
+
+	nrgba := image.NewNRGBA(image.Rect(0, 0, 19, 13))
+	for y := 0; y < 13; y++ {
+		for x := 0; x < 19; x++ {
+			nrgba.SetNRGBA(x, y, color.NRGBA{
+				R: uint8((x * 13) % 256),
+				G: uint8((y * 19) % 256),
+				B: uint8(((x + y) * 11) % 256),
+				A: uint8((x*7 + y*17) % 256),
+			})
+		}
+	}
+	verify("nrgba-alpha", nrgba)
+	verify("nrgba-subimage", nrgba.SubImage(image.Rect(3, 2, 15, 10)))
+
+	opaqueRGBA := image.NewRGBA(image.Rect(0, 0, 17, 11))
+	for y := 0; y < 11; y++ {
+		for x := 0; x < 17; x++ {
+			opaqueRGBA.SetRGBA(x, y, color.RGBA{
+				R: uint8((x * 15) % 256),
+				G: uint8((y * 23) % 256),
+				B: uint8((x ^ y) * 17),
+				A: 255,
+			})
+		}
+	}
+	verify("rgba-opaque", opaqueRGBA)
+
+	alphaRGBA := image.NewRGBA(image.Rect(0, 0, 5, 5))
+	alphaRGBA.SetRGBA(2, 2, color.RGBA{R: 50, G: 0, B: 0, A: 128})
+	verify("rgba-alpha-fallback", alphaRGBA)
+}
