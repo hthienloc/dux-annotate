@@ -605,13 +605,6 @@ func TestToolsQRInvertedFallback(t *testing.T) {
 		"#!/bin/sh\ncase \"$3\" in *.inv.bmp) echo 'https://example.com/qr'; exit 0;; *) exit 4;; esac\n",
 	), 0o755))
 
-	// Stub magick: record args and create the output file (last arg).
-	magickArgs := filepath.Join(binDir, "magick.args")
-	magick := filepath.Join(binDir, "magick")
-	require.NoError(t, os.WriteFile(magick, []byte(
-		"#!/bin/sh\nprintf '%s' \"$*\" > \""+magickArgs+"\"\nfor last; do :; done\n: > \"$last\"\n",
-	), 0o755))
-
 	t.Setenv("PATH", binDir)
 	srcDir := t.TempDir()
 	srcPath := filepath.Join(srcDir, "shot.png")
@@ -628,10 +621,6 @@ func TestToolsQRInvertedFallback(t *testing.T) {
 	kept, err := os.ReadFile(preexistingInv)
 	require.NoError(t, err)
 	assert.Equal(t, "keep-me", string(kept))
-
-	gotArgs, err := os.ReadFile(magickArgs)
-	require.NoError(t, err)
-	assert.Contains(t, string(gotArgs), "-colorspace Gray -negate -threshold 50%")
 }
 
 func TestToolsQREmptyWithoutMagick(t *testing.T) {

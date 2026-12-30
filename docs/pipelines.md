@@ -77,7 +77,7 @@ flowchart TD
     Pin -->|"Drag start"| DnD["portal_transfer: stream BMP -> lazy PNG (5 min TTL)"]
     Pin -->|"Close"| Clean["pin.cleanup"]
 
-    Export -->|"T (scan)"| Scan["tools.scan: zbarimg -> magick *.inv.bmp -> tesseract"]
+    Export -->|"T (scan)"| Scan["tools.scan: zbarimg -> Go *.inv.bmp -> tesseract"]
 ```
 
 ## Performance & Design Decisions
@@ -100,7 +100,7 @@ Status: **Done** (shipped) · **Open** (remaining bottleneck) · **Rejected** (d
 | Downsampled shadow (`frame.go`) | **Done** | `2×` (`sigma >= 4`) / `4×` (`sigma >= 8`) mask: `4.6×–24.4×` faster at 4K (`max alpha diff < 0.59/255`). |
 | `applyFrame` RGBA fast-path + async notify | **Done** | Direct `*image.RGBA` slice read + opaque interior row `copy()` eliminates per-pixel `src.At`/`NRGBAModel.Convert`; background goroutine removes D-Bus `notify` wait from IPC response (`998×716` framed gradient save IPC `148 → 77 ms`). |
 | Chunk-level PNG metadata strip | **Done** | Drops ancillary chunks without decode/encode: 4K complex `2,076.9 → 2.54 ms` (`818×`). |
-| Direct file path for `tools.*` | **Done** | `prepareToolImagePath()` feeds `.bmp` straight to `tesseract` / `zbarimg` / `magick`; dark-mode QR retry uses `*.inv.bmp` instead of `*.inv.png` (`600×200` `-41 ms`, `1080p` `-107 ms`, `4K` `-397 ms`). `4K` `magick BMP→WebP` is `~943 ms` (`libwebp` floor). |
+| Direct file path for `tools.*` | **Done** | `prepareToolImagePath()` feeds `.bmp` straight to `tesseract` / `zbarimg`; dark-mode QR retry uses pure-Go `writeInvertedThresholdBMP` (`*.inv.bmp`, no `magick` dependency): `640×480` `10.8 vs 46.5 ms` (`4.3×`), `1080p` `46.8 vs 126.9 ms` (`2.7×`), `4K` `166.5 vs 449.4 ms` (`2.7×`). `4K` `magick BMP→WebP` is `~943 ms` (`libwebp` floor). |
 | Cold `exportCanvas.loadImage` / `.bmp` write | **Open** | First export per 4K image: `~136–165 ms` `loadImage` + `~85–109 ms` writing ~31.5 MB `.bmp`. Preloading `loadImage` on idle/first stroke hides decode cost at the expense of an extra RGBA copy (`~32 MiB` 4K, `~127 MiB` 8K); `.bmp` write is near the practical floor for QML → `CGO_ENABLED=0` Go without a C++ helper. |
 | Raw `.bmp` `PinWindow` + GPU frame | **Done** | `dux-annotate-pin-*.bmp` + lazy `Drag.imageSource` + mapped `img.source`: warm 4K total `2,347 → 385 ms` (frameless) / `1,114 → 401–417 ms` (framed); `createObject` `244–285 → 6–8 ms`. |
 | Lazy portal DnD PNG + `pin.cleanup` | **Done** | Transcodes on drag start via streaming `decodeImagePayloadWithFrame` (avoids extra 24–32 MiB `os.ReadFile` copy at 4K); deletes temp DnD PNG after `5 min` (`dndTempCleanupDelay`); `pin.cleanup` removes unused closed pin BMPs. |

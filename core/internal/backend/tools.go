@@ -2,8 +2,10 @@ package backend
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"image"
 	"os"
 	"os/exec"
 	"strings"
@@ -11,7 +13,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/ipc"
 )
 
-// prepareToolImagePath returns a file path Tesseract/Leptonica or zbarimg/magick can read directly.
+// prepareToolImagePath returns a file path Tesseract/Leptonica or zbarimg can read directly.
 // Passing an existing srcPath (including .bmp) skips Go read/decode/PNG-reencode and temp-file writes.
 func prepareToolImagePath(params map[string]any) (string, func(), error) {
 	if srcPath, _ := params["srcPath"].(string); srcPath != "" {
@@ -106,6 +108,83 @@ func runZbarimg(ctx context.Context, imgPath string) ([]string, error) {
 	return codes, nil
 }
 
+// writeInvertedThresholdBMP decodes imgPath in Go and writes a bottom-up 8-bit
+// grayscale BMP (inverted and thresholded at 50% luminance).
+func writeInvertedThresholdBMP(imgPath string) (string, error) {
+	img, _, err := decodeImageFromParams(map[string]any{"srcPath": imgPath})
+	if err != nil {
+		return "", err
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 {
+		return "", fmt.Errorf("empty image")
+	}
+
+	const headerSize = 14 + 40
+	const paletteSize = 256 * 4
+	const offBits = headerSize + paletteSize
+	rowStride := (w + 3) &^ 3
+	pixSize := rowStride * h
+	buf := make([]byte, offBits+pixSize)
+
+	// BITMAPFILEHEADER
+	buf[0], buf[1] = 'B', 'M'
+	binary.LittleEndian.PutUint32(buf[2:6], uint32(len(buf)))
+	binary.LittleEndian.PutUint32(buf[10:14], offBits)
+
+	// BITMAPINFOHEADER
+	binary.LittleEndian.PutUint32(buf[14:18], 40)
+	binary.LittleEndian.PutUint32(buf[18:22], uint32(w))
+	binary.LittleEndian.PutUint32(buf[22:26], uint32(h))
+	binary.LittleEndian.PutUint16(buf[26:28], 1)
+	binary.LittleEndian.PutUint16(buf[28:30], 8)
+	binary.LittleEndian.PutUint32(buf[34:38], uint32(pixSize))
+	binary.LittleEndian.PutUint32(buf[46:50], 256)
+
+	// 256-entry grayscale palette
+	for i := 0; i < 256; i++ {
+		p := headerSize + i*4
+		buf[p], buf[p+1], buf[p+2] = byte(i), byte(i), byte(i)
+	}
+
+	var pix []byte
+	var stride, baseOff int
+	baseX, baseY := b.Min.X, b.Min.Y
+	switch v := img.(type) {
+	case *image.RGBA:
+		pix, stride, baseOff = v.Pix, v.Stride, v.PixOffset(baseX, baseY)
+	case *image.NRGBA:
+		pix, stride, baseOff = v.Pix, v.Stride, v.PixOffset(baseX, baseY)
+	}
+
+	parallelRows(h, func(y0, y1 int) {
+		for y := y0; y < y1; y++ {
+			dstRow := offBits + (h-1-y)*rowStride
+			if pix != nil {
+				srcRow := baseOff + y*stride
+				for x := 0; x < w; x++ {
+					si := srcRow + x*4
+					lum := (299*int(pix[si]) + 587*int(pix[si+1]) + 114*int(pix[si+2]) + 500) / 1000
+					if lum <= 127 {
+						buf[dstRow+x] = 255
+					}
+				}
+			} else {
+				for x := 0; x < w; x++ {
+					r, g, bl, _ := img.At(baseX+x, baseY+y).RGBA()
+					lum := (299*int(r>>8) + 587*int(g>>8) + 114*int(bl>>8) + 500) / 1000
+					if lum <= 127 {
+						buf[dstRow+x] = 255
+					}
+				}
+			}
+		}
+	})
+
+	return writeTempFile(TempPrefixGeneric+"*.inv.bmp", buf)
+}
+
 func scanQR(ctx context.Context, imgPath string) ([]string, error) {
 	codes, err := runZbarimg(ctx, imgPath)
 	if err != nil {
@@ -114,17 +193,11 @@ func scanQR(ctx context.Context, imgPath string) ([]string, error) {
 
 	// Retry with grayscale + negated threshold for dark-mode / light-on-dark QR codes.
 	if len(codes) == 0 {
-		if _, lookErr := exec.LookPath("magick"); lookErr == nil {
-			if f, err := os.CreateTemp("", TempPrefixGeneric+"*.inv.bmp"); err == nil {
-				invBMP := f.Name()
-				_ = f.Close()
-				defer func() { _ = os.Remove(invBMP) }()
-				prep := exec.CommandContext(ctx, "magick", imgPath, "-colorspace", "Gray", "-negate", "-threshold", "50%", invBMP)
-				if prep.Run() == nil {
-					if retryCodes, retryErr := runZbarimg(ctx, invBMP); retryErr == nil && len(retryCodes) > 0 {
-						codes = retryCodes
-					}
-				}
+		invPath, invErr := writeInvertedThresholdBMP(imgPath)
+		if invErr == nil {
+			defer func() { _ = os.Remove(invPath) }()
+			if retryCodes, retryErr := runZbarimg(ctx, invPath); retryErr == nil && len(retryCodes) > 0 {
+				return retryCodes, nil
 			}
 		}
 	}
