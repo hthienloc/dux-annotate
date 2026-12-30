@@ -4,13 +4,12 @@ import QtQuick
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.Services
-import "../Editor/core/PalettePresets.js" as PalettePresets
 
 SettingsPage {
     id: root
 
     title: I18n.tr("Appearance")
-    subtitle: I18n.tr("Theme, palette, surface shape, typography, and window opacity")
+    subtitle: I18n.tr("Theme, surface shape, typography, and window opacity")
 
     SettingsCard {
         leadsPage: true
@@ -27,164 +26,6 @@ SettingsPage {
             model: [I18n.tr("Auto"), I18n.tr("Light"), I18n.tr("Dark")]
             value: ConfigService.pref("themeMode", "auto")
             onValueSelected: val => ConfigService.setPref("themeMode", val)
-        }
-    }
-
-    SettingsCard {
-        id: paletteCard
-        title: I18n.tr("Toolbar Palette")
-
-        readonly property string preset: ConfigService.pref("palettePreset", "adaptive")
-        readonly property string variant: ConfigService.pref("paletteVariant", "dark")
-        readonly property string catFlavor: ConfigService.pref("catppuccinVariant", "mocha")
-        readonly property var customSlots: {
-            const saved = ConfigService.pref("customPaletteSlots", null);
-            return (Array.isArray(saved) && saved.length === 8) ? saved : PalettePresets.DefaultCustomSlots;
-        }
-        readonly property var resolvedSlots: PalettePresets.resolvePalette(preset, variant, catFlavor, customSlots, Style.primary.toString())
-        property int selectedCustomSlot: 0
-        readonly property var quickColors: PalettePresets.QuickColors
-
-        function setCustomSlot(index, hex) {
-            const next = paletteCard.customSlots.slice();
-            next[index] = hex;
-            ConfigService.setPref("customPaletteSlots", next);
-        }
-
-        SettingsDropdownRow {
-            title: I18n.tr("Palette Preset")
-            keywords: "palette preset adaptive classic nord dracula gruvbox catppuccin everforest rose pine kanagawa tokyo night synthwave dux violet custom"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("palettePreset", "adaptive")
-            onResetRequested: ConfigService.resetPref("palettePreset")
-            dropdownWidth: 180
-            optionValues: PalettePresets.PresetOrder
-            options: PalettePresets.PresetOrder.map(k => I18n.tr(PalettePresets.PresetLabels[k]))
-            currentValue: paletteCard.preset
-            onValueChanged: val => {
-                ConfigService.setConfig({
-                    "prefs": ({
-                        "palettePreset": val,
-                        "colorSource": val === "adaptive" ? "auto" : "preset"
-                    })
-                }, null);
-            }
-        }
-
-        SettingsButtonGroupRow {
-            visible: PalettePresets.isRegistryPalette(paletteCard.preset)
-            title: I18n.tr("Variant")
-            keywords: "palette variant dark light"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("paletteVariant", "dark")
-            onResetRequested: ConfigService.resetPref("paletteVariant")
-            values: ["dark", "light"]
-            fallbackValue: "dark"
-            model: [I18n.tr("Dark"), I18n.tr("Light")]
-            value: paletteCard.variant
-            onValueSelected: val => ConfigService.setPref("paletteVariant", val)
-        }
-
-        SettingsDropdownRow {
-            visible: paletteCard.preset === "catppuccin"
-            title: I18n.tr("Flavor")
-            keywords: "catppuccin latte frappe macchiato mocha"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("catppuccinVariant", "mocha")
-            onResetRequested: ConfigService.resetPref("catppuccinVariant")
-            dropdownWidth: 180
-            optionValues: ["latte", "frappe", "macchiato", "mocha"]
-            options: ["Latte", "Frappé", "Macchiato", "Mocha"]
-            currentValue: paletteCard.catFlavor
-            onValueChanged: val => ConfigService.setPref("catppuccinVariant", val)
-        }
-
-        SettingsRow {
-            title: ""
-            description: ""
-            paddingV: Style.spacingS
-
-            body: Rectangle {
-                width: parent.width
-                height: Style.buttonHeightS
-                radius: Style.cornerRadiusM
-                color: Style.surfaceContainer
-                border.width: Style.layerOutlineWidth
-                border.color: Style.outlineMedium
-
-                Row {
-                    anchors.fill: parent
-                    anchors.margins: Style.spacingXS
-                    spacing: Style.spacingXXS
-
-                    Repeater {
-                        model: paletteCard.resolvedSlots
-                        delegate: Item {
-                            id: slotItem
-                            required property int index
-                            required property string modelData
-                            readonly property bool editable: paletteCard.preset === "custom"
-                            readonly property bool isSelected: editable && paletteCard.selectedCustomSlot === index
-
-                            width: (parent.width - Style.spacingXXS * 7) / 8
-                            height: parent.height
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: Style.cornerRadiusS
-                                color: slotItem.modelData
-                                border.width: slotItem.isSelected ? Style.outlineWidthFocused : Style.outlineWidth
-                                border.color: slotItem.isSelected ? Style.primary : Style.withAlpha(Style.outline, 0.35)
-                            }
-
-                            Rectangle {
-                                visible: slotItem.isSelected
-                                width: 6
-                                height: 6
-                                radius: 3
-                                color: Style.primary
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: -Style.spacingXXS
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                enabled: slotItem.editable
-                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: paletteCard.selectedCustomSlot = slotItem.index
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        SettingsRow {
-            visible: paletteCard.preset === "custom"
-            title: I18n.tr("Slot %1 Color").arg(paletteCard.selectedCustomSlot + 1)
-            keywords: "custom slot color swatch"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("customPaletteSlots", null)
-            onResetRequested: ConfigService.resetPref("customPaletteSlots")
-
-            Row {
-                spacing: Style.spacingXXS
-                anchors.verticalCenter: parent.verticalCenter
-
-                Repeater {
-                    model: paletteCard.quickColors
-                    delegate: DColorButton {
-                        required property string modelData
-                        implicitWidth: Style.buttonHeightXS
-                        implicitHeight: Style.buttonHeightXS
-                        swatchColor: modelData
-                        selected: (paletteCard.customSlots[paletteCard.selectedCustomSlot] || "").toLowerCase() === modelData.toLowerCase()
-                        tooltipText: modelData.toUpperCase()
-                        onClicked: paletteCard.setCustomSlot(paletteCard.selectedCustomSlot, modelData)
-                    }
-                }
-            }
         }
     }
 
