@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/ipc"
+	kwebp "github.com/kolesa-team/go-webp/v2/webp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/image/bmp"
@@ -634,6 +635,30 @@ func TestToolsQREmptyWithoutMagick(t *testing.T) {
 	pngB64 := base64.StdEncoding.EncodeToString(makeTestPNG(t, 8, 8))
 	res := call(t, b, "tools.qr", map[string]any{"dataBase64": pngB64})
 	assert.Empty(t, res["codes"].([]any))
+}
+
+func TestExportSaveWebPPureGo(t *testing.T) {
+	b := startBackend(t)
+	t.Setenv("PATH", t.TempDir())
+
+	outPath := filepath.Join(t.TempDir(), "out.webp")
+	pngB64 := base64.StdEncoding.EncodeToString(makeTestPNG(t, 16, 12))
+	res := call(t, b, "export.save", map[string]any{
+		"dataBase64": pngB64,
+		"format":     "webp",
+		"outputPath": outPath,
+	})
+	assert.Equal(t, true, res["ok"])
+	assert.Equal(t, "webp", res["format"])
+	assert.Equal(t, float64(16), res["width"])
+	assert.Equal(t, float64(12), res["height"])
+
+	f, err := os.Open(outPath)
+	require.NoError(t, err)
+	defer f.Close()
+	img, err := kwebp.Decode(f, nil)
+	require.NoError(t, err)
+	assert.Equal(t, image.Rect(0, 0, 16, 12), img.Bounds())
 }
 
 func TestExportSaveTranscodesBMPToPNG(t *testing.T) {

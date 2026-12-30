@@ -23,6 +23,8 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/duxlabs-dev/dux-go/wlclipboard"
 	"github.com/klauspost/compress/zlib"
+	"github.com/kolesa-team/go-webp/v2/encoder"
+	kwebp "github.com/kolesa-team/go-webp/v2/webp"
 	"golang.org/x/image/bmp"
 )
 
@@ -419,8 +421,8 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 
 	var width, height int
 	switch format {
-	case "jpg", "pdf":
-		// Encode directly from image.Image to skip PNG encode + decode/magick round-trip.
+	case "jpg", "pdf", "webp":
+		// Encode directly from image.Image to skip PNG encode + external process round-trip.
 		img, _, err := decodeImageFromParams(req.Params)
 		if err != nil {
 			w.RespondError(req.ID, err.Error())
@@ -431,40 +433,17 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 		}
 		bounds := img.Bounds()
 		width, height = bounds.Dx(), bounds.Dy()
-		if format == "jpg" {
+		switch format {
+		case "jpg":
 			err = writeJPEGImage(img, outPath, quality)
-		} else {
+		case "pdf":
 			err = writeSinglePagePDFImage(img, outPath, quality)
+		default: // "webp"
+			err = writeWebPImage(ctx, img, outPath, quality)
 		}
 		if err != nil {
 			w.RespondError(req.ID, err.Error())
 			return
-		}
-	case "webp":
-		if frameOpts == nil {
-			// Pass BMP/image directly to magick to skip Go decode and PNG encode.
-			imgPath, cleanup, err := prepareToolImagePath(req.Params)
-			if err != nil {
-				w.RespondError(req.ID, err.Error())
-				return
-			}
-			defer cleanup()
-			if err := runMagickConvertFile(ctx, imgPath, outPath, format, quality, cfg.StripExif); err != nil {
-				w.RespondError(req.ID, err.Error())
-				return
-			}
-			width, height = probeImageSize(outPath)
-		} else {
-			rawBytes, _, err := decodeImagePayloadWithFrame(req.Params)
-			if err != nil {
-				w.RespondError(req.ID, err.Error())
-				return
-			}
-			if err := runMagickConvert(ctx, rawBytes, outPath, format, quality, cfg.StripExif); err != nil {
-				w.RespondError(req.ID, err.Error())
-				return
-			}
-			width, height = probeImageSizeBytes(rawBytes)
 		}
 	default: // "png"
 		rawBytes, freshPNG, err := decodeImagePayloadWithFrame(req.Params)
@@ -569,53 +548,18 @@ func writeSinglePagePDFImage(img image.Image, outPath string, quality int) error
 	return atomicfile.WriteFile(outPath, pdf.Bytes(), 0o644)
 }
 
-func runMagickConvert(ctx context.Context, pngBytes []byte, outPath, format string, quality int, stripExif bool) error {
-	tmpPNG, err := writeTempFile(TempPrefixGeneric+"*.png", pngBytes)
+// writeWebPImage encodes img directly in pure Go via go-webp (lossy VP8 with alpha),
+// omitting EXIF/XMP/ICC metadata and eliminating the external magick dependency.
+func writeWebPImage(ctx context.Context, img image.Image, outPath string, quality int) error {
+	opts, err := encoder.NewLossyEncoderOptions(encoder.PresetDefault, float32(quality))
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(tmpPNG) }()
-	return runMagickConvertFile(ctx, tmpPNG, outPath, format, quality, stripExif)
-}
-
-func runMagickConvertFile(ctx context.Context, inPath, outPath, format string, quality int, stripExif bool) error {
-	coder := normalizeFormat(format)
-	if coder == "jpg" {
-		coder = "jpeg"
-	}
-	if coder != "jpeg" && coder != "webp" {
-		return fmt.Errorf("unsupported magick output format: %s", format)
-	}
-	tmpOutFile, err := os.CreateTemp(filepath.Dir(outPath), TempPrefixOutHidden+"*")
-	if err != nil {
+	var buf bytes.Buffer
+	if err := kwebp.EncodeContext(ctx, &buf, img, opts); err != nil {
 		return err
 	}
-	tmpOut := tmpOutFile.Name()
-	_ = tmpOutFile.Close()
-	cleanupTmpOut := true
-	defer func() {
-		if cleanupTmpOut {
-			_ = os.Remove(tmpOut)
-		}
-	}()
-
-	args := []string{inPath}
-	if stripExif {
-		args = append(args, "-strip")
-	}
-	args = append(args, "-quality", fmt.Sprintf("%d", quality), coder+":"+tmpOut)
-	cmd := exec.CommandContext(ctx, "magick", args...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("magick failed: %v (%s)", err, strings.TrimSpace(string(out)))
-	}
-	if err := os.Chmod(tmpOut, 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpOut, outPath); err != nil {
-		return err
-	}
-	cleanupTmpOut = false
-	return nil
+	return atomicfile.WriteFile(outPath, buf.Bytes(), 0o644)
 }
 
 func writeTempFile(pattern string, data []byte) (string, error) {

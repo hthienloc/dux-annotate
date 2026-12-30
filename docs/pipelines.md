@@ -67,10 +67,8 @@ flowchart TD
 
     Export -->|"Ctrl+S (save)"| SaveGo{"Format branch"}
     SaveGo -->|"PNG"| PNG["encodePNGFast / chunk strip"]
-    SaveGo -->|"JPG / PDF"| JPG["Go jpeg.Encode / DCTDecode PDF"]
-    SaveGo -->|"WebP (frameless)"| WebP0["BMP -> magick libwebp"]
-    SaveGo -->|"WebP (framed)"| WebP1["applyFrame -> encodePNGFast -> magick"]
-    PNG & JPG & WebP0 & WebP1 --> Disk["atomicfile -> SaveDir + history.json"]
+    SaveGo -->|"JPG / PDF / WebP"| JPG["Go jpeg.Encode / DCTDecode PDF / go-webp"]
+    PNG & JPG --> Disk["atomicfile -> SaveDir + history.json"]
     Disk -.->|"async goroutine"| Notify
 
     Export -->|"Ctrl+F (pin)"| Pin["PinWindow (raw pin BMP + GPU frame)"]
@@ -95,7 +93,7 @@ Status: **Done** (shipped) · **Open** (remaining bottleneck) · **Rejected** (d
 | Bucketed `128 px` canvas sizing | **Done** | Idle `overlayCanvas`/`handlesCanvas` shrink to `1×1`; arrow `overlayCanvas` `~16.5 ms`. |
 | Cached `getPastePreviewStroke()` | **Done** | Avoids cloning/bbox recomputation across paint calls at the same cursor position. |
 | `editor.samplePixel` | **Done** | Warm Unix-socket IPC `p50` `0.057–0.078 ms` (cold 4K PNG decode `434 ms`; cached until next `editor.open`). |
-| Direct `jpg` / `pdf` / frameless `webp` | **Done** | Skips PNG round-trip: 4K complex `JPG` `3.55×`, `PDF` `3.73×`, `WebP` `1.54×` faster. Go `jpeg.Encode` always omits EXIF/ICC. |
+| Direct `jpg` / `pdf` / `webp` | **Done** | Skips PNG round-trip and external `magick`: 4K complex `JPG` `3.55×`, `PDF` `3.73×` faster; pure-Go `kolesa-team/go-webp/v2` (`q=80`, same output size) vs `magick`: `640×480` `28.4 vs 65.2 ms` (`2.3×`), `1080p` `147.9 vs 261.2 ms` (`1.8×`), `4K` `528.3 vs 931.3 ms` (`1.8×`). All omit EXIF/ICC. |
 | `Up`-filter PNG encoder + streaming BMP decode | **Done** | `encodePNGFast` (`Up` filter + `klauspost/compress/zlib` `BestSpeed`) `2.66×–8.12×` faster than stdlib `png.Encoder`; `klauspost/zlib` cuts raw deflate latency vs stdlib `zlib` by `5.9%` (`640×480` `3.21→3.02 ms`), `15.2%` (`1080p` `13.97→11.84 ms`), `22.5%` (`4K` `55.10→42.72 ms`). `bufio` streaming `bmp.Decode` `84.4 → 48.9 ms` without the extra 24–32 MiB copy. |
 | Downsampled shadow (`frame.go`) | **Done** | `2×` (`sigma >= 4`) / `4×` (`sigma >= 8`) mask: `4.6×–24.4×` faster at 4K (`max alpha diff < 0.59/255`). |
 | `applyFrame` RGBA fast-path + async notify | **Done** | Direct `*image.RGBA` slice read + opaque interior row `copy()` eliminates per-pixel `src.At`/`NRGBAModel.Convert`; background goroutine removes D-Bus `notify` wait from IPC response (`998×716` framed gradient save IPC `148 → 77 ms`). |
