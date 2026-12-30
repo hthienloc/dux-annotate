@@ -508,6 +508,10 @@ Item {
                 && !(root.editorState.currentStroke && root.editorState.currentStroke.tool === "spotlight"))
                 root.requestHandlesPaint();
         }
+        function onHandlesPaintRequested() {
+            if (root.editorState.showAnnotations && (root.editorState.currentTool === "select" || drawMouseArea.isAltGpuMove))
+                root.requestHandlesPaint();
+        }
         function onImageReset() {
             drawMouseArea.hoveredStrokeIdx = -1;
             root.requestHandlesPaint();

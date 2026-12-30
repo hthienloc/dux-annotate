@@ -156,7 +156,8 @@ Item {
     }
 
     onSelectedIndexChanged: {
-        radialCanvas.requestPaint();
+        if (root.visibleState)
+            radialCanvas.requestPaint();
         if (root.hoverTrigger) {
             hoverTimer.stop();
             if (root.selectedIndex >= 0 && root.presets && root.selectedIndex < root.presets.length)
@@ -164,10 +165,15 @@ Item {
         }
     }
 
-    onPresetsChanged: radialCanvas.requestPaint()
+    onPresetsChanged: {
+        if (root.visibleState)
+            radialCanvas.requestPaint();
+    }
 
     onVisibleStateChanged: {
-        if (!root.visibleState)
+        if (root.visibleState)
+            radialCanvas.requestPaint();
+        else
             hoverTimer.stop();
     }
 

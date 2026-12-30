@@ -216,46 +216,54 @@ function textLineHeight(stroke) {
  * @param {object} Theme - The Theme object.
  * @returns {object|null} Text bounds and line metrics, or null when unavailable.
  */
+let _textMeasureCache = {};
+let _textMeasureCacheCount = 0;
+
 function measureTextLayout(ctx, stroke, Theme) {
     if (!ctx || !stroke || !stroke.points || stroke.points.length === 0) return null;
 
     const pt = (stroke.isSpeechBubble && stroke.points.length >= 2) ? stroke.points[1] : stroke.points[0];
     const fontSize = stroke.width;
-    const lines = String(stroke.text || "").split("\n");
-    const lineHeight = textLineHeight(stroke);
-    const lineWidths = new Array(lines.length);
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    let maxAdvanceWidth = 0;
-
-    ctx.save();
-    configureTextContext(ctx, stroke, Theme);
-
-    for (let i = 0; i < lines.length; i++) {
-        const metrics = ctx.measureText(lines[i]);
-        const advance = metrics.width || 0;
-        lineWidths[i] = advance;
-        const left = pt.x;
-        const right = pt.x + advance;
-        const top = pt.y + i * lineHeight;
-        const bottom = top + fontSize;
-
-        minX = Math.min(minX, left);
-        minY = Math.min(minY, top);
-        maxX = Math.max(maxX, right);
-        maxY = Math.max(maxY, bottom);
-        maxAdvanceWidth = Math.max(maxAdvanceWidth, advance);
-
-        if (stroke.isUnderline) {
-            const underlineY = pt.y + i * lineHeight + fontSize * 1.1;
-            const halfWidth = Math.max(1.5, Math.round(fontSize * 0.08)) / 2;
-            minX = Math.min(minX, pt.x);
-            maxX = Math.max(maxX, pt.x + advance);
-            minY = Math.min(minY, underlineY - halfWidth);
-            maxY = Math.max(maxY, underlineY + halfWidth);
+    const textStr = String(stroke.text || "");
+    const cacheKey = (stroke.fontFamily || "") + "\0" + fontSize + "\0" + (stroke.isBold ? 1 : 0) + "\0" + (stroke.isItalic ? 1 : 0) + "\0" + textStr;
+    let cached = _textMeasureCache[cacheKey];
+    if (!cached) {
+        const lines = textStr.split("\n");
+        const lineHeight = textLineHeight(stroke);
+        const lineWidths = new Array(lines.length);
+        let maxAdvanceWidth = 0;
+        ctx.save();
+        configureTextContext(ctx, stroke, Theme);
+        for (let i = 0; i < lines.length; i++) {
+            const advance = ctx.measureText(lines[i]).width || 0;
+            lineWidths[i] = advance;
+            if (advance > maxAdvanceWidth)
+                maxAdvanceWidth = advance;
         }
+        ctx.restore();
+        if (_textMeasureCacheCount >= 128) {
+            _textMeasureCache = {};
+            _textMeasureCacheCount = 0;
+        }
+        cached = { lines: lines, lineHeight: lineHeight, lineWidths: lineWidths, maxAdvanceWidth: maxAdvanceWidth };
+        _textMeasureCache[cacheKey] = cached;
+        _textMeasureCacheCount++;
+    }
+
+    const lines = cached.lines;
+    const lineHeight = cached.lineHeight;
+    const lineWidths = cached.lineWidths;
+    const maxAdvanceWidth = cached.maxAdvanceWidth;
+    let minX = pt.x;
+    let minY = pt.y;
+    let maxX = pt.x + maxAdvanceWidth;
+    let maxY = pt.y + (lines.length - 1) * lineHeight + fontSize;
+
+    if (stroke.isUnderline) {
+        const underlineHalf = Math.max(1.5, Math.round(fontSize * 0.08)) / 2;
+        const lastUnderlineBottom = pt.y + (lines.length - 1) * lineHeight + fontSize * 1.1 + underlineHalf;
+        if (lastUnderlineBottom > maxY)
+            maxY = lastUnderlineBottom;
     }
 
     if (stroke.hasBackground || stroke.isSpeechBubble) {
@@ -269,7 +277,6 @@ function measureTextLayout(ctx, stroke, Theme) {
         maxY = Math.max(maxY, pt.y + lineBoxHeight + padY);
     }
 
-    ctx.restore();
     return {
         minX: minX,
         minY: minY,

@@ -197,6 +197,7 @@ Item {
     property int typingCursorIndex: 0
 
     signal paintRequested
+    signal handlesPaintRequested
     signal toastRequested(string message, string color)
     signal regionScanRequested(string mode, rect scanRect)
 
@@ -632,7 +633,8 @@ Item {
     }
 
     function selectStrokeForEditing(stroke, pushUndo) {
-        const selectionChanged = selectedStroke !== stroke;
+        const prevSel = selectedStroke;
+        const selectionChanged = prevSel !== stroke;
         if (pushUndo && stroke)
             pushUndoSnapshot();
         selectedStroke = stroke;
@@ -657,11 +659,18 @@ Item {
                 textBackground = Boolean(stroke.hasBackground);
             }
         }
-        if (selectionChanged || pushUndo)
-            requestAnnotationPaintAll();
+        if (selectionChanged || pushUndo) {
+            const affectsBaked = currentTool === "select" && !pastePreviewActive
+                && (Helpers.isOverlaySafe(prevSel) || Helpers.isOverlaySafe(stroke));
+            if (affectsBaked)
+                requestAnnotationPaintAll();
+            else
+                handlesPaintRequested();
+        }
     }
 
     function deselectStrokeForEditing() {
+        const prevSel = selectedStroke;
         selectedStroke = null;
         activeHandle = "none";
         originalPoints = [];
@@ -669,7 +678,13 @@ Item {
         calloutDestDragging = false;
         showSizePreview = false;
         showSizeRing = false;
-        requestAnnotationPaintAll();
+        if (!prevSel)
+            return;
+        const affectsBaked = currentTool === "select" && !pastePreviewActive && Helpers.isOverlaySafe(prevSel);
+        if (affectsBaked)
+            requestAnnotationPaintAll();
+        else
+            handlesPaintRequested();
     }
 
     function getHoveredHandle(x, y) {
