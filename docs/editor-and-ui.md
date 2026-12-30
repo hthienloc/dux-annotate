@@ -43,6 +43,12 @@ The `eraser` tool was removed; use `Del`/`Backspace` or middle-click on a stroke
 
 ## Controls & Shortcuts
 
+### Mouse Button Conventions
+
+- **Left-click**: primary action (draw, select/drag, place pasted stroke).
+- **Right-click**: secondary / expand actions (open radial menu, `Shift`+right-click tool options, context menus).
+- **Middle-click**: destructive actions (delete stroke under cursor, cancel active paste preview).
+
 | Input | Action |
 |---|---|
 | `1–4`, `Q/W/E/R`, `A/S/D/Z` | Select drawing tool (see table above) |
@@ -59,7 +65,7 @@ The `eraser` tool was removed; use `Del`/`Backspace` or middle-click on a stroke
 | `Ctrl+D` | Duplicate selected stroke |
 | `C` | Copy selected stroke for paste preview |
 | `Arrow` / `Shift+Arrow` | Nudge selection (`1 px` / `10 px`) |
-| `Del` / `Backspace` / Middle-click | Delete selection or middle-clicked stroke |
+| `Del` / `Backspace` / Middle-click | Delete selection or middle-clicked stroke (cancels active paste preview) |
 | `Ctrl+Drag` | Pan canvas |
 | Hold `Alt` | Move stroke with cursor (GPU translate for overlay-safe strokes) |
 | Hold `Space` | Peek original image (hides annotations) |
