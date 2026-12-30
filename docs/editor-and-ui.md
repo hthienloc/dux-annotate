@@ -29,7 +29,7 @@ The `eraser` tool was removed; use `Del`/`Backspace` or middle-click on a stroke
 | `spotlight` | `D` | `10–100 %` (step `5`) | `50` | Dimming (no color) |
 | `callout` | `Z` | `100–400 %` (step `10`) | `150` | Zoom (border `1–10 px`) |
 | `crop` | `Ctrl+X` | `1–40 px` | `8` | No color; shared with scan region |
-| `colorpicker` | `5`, `F` | `1–40 px` | `8` | Not in `ToolbarToolOrder`; copies hex |
+| `colorpicker` | `5` | `1–40 px` | `8` | Not in `ToolbarToolOrder`; copies hex |
 
 ## Rendering Notes
 
@@ -47,11 +47,11 @@ The `eraser` tool was removed; use `Del`/`Backspace` or middle-click on a stroke
 |---|---|
 | `1–4`, `Q/W/E/R`, `A/S/D/Z` | Select drawing tool (see table above) |
 | `V` / `Tab` | Select tool (`Tab` toggles `select` / `lastActiveTool`) |
-| `5`, `F` | Color Picker (copy hex) |
+| `5` | Color Picker (copy hex) |
 | `T` | Scan QR / OCR (select region) |
 | `Ctrl+1..4`, `Ctrl+Q/W/E/R` | Color slots 1–8 |
 | `[` / `]` | Tool size / intensity (`±2`); scroll adjusts step (`Shift+Scroll` `±1`) |
-| Hold `G` | Magnifier Loupe |
+| Hold `F` | Magnifier Loupe |
 | `B` / `M` / `X` | Toggle backdrop popover / watermark overlay / annotations |
 | `Ctrl+Z` / `Ctrl+Shift+Z`, `Ctrl+Y` | Undo / Redo |
 | `Ctrl+B` / `Ctrl+I` / `Ctrl+U` | Bold / Italic / Underline text |

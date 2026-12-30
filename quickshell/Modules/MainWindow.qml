@@ -511,8 +511,7 @@ FloatingWindow {
             [Qt.Key_S]: "highlighter",
             [Qt.Key_D]: "spotlight",
             [Qt.Key_Z]: "callout",
-            [Qt.Key_V]: "select",
-            [Qt.Key_F]: "colorpicker"
+            [Qt.Key_V]: "select"
         })
 
         readonly property var nudgeDirectionMap: ({
@@ -674,7 +673,7 @@ FloatingWindow {
             const actionMap = {
                 [Qt.Key_Delete]: deleteStroke,
                 [Qt.Key_Backspace]: deleteStroke,
-                [Qt.Key_G]: () => {
+                [Qt.Key_F]: () => {
                     if (event.isAutoRepeat)
                         return false;
                     editorState.enableMagnifier = true;
@@ -718,7 +717,7 @@ FloatingWindow {
         }
 
         Keys.onReleased: event => {
-            if (event.key === Qt.Key_G && !event.isAutoRepeat)
+            if (event.key === Qt.Key_F && !event.isAutoRepeat)
                 editorState.enableMagnifier = false;
             else if (event.key === Qt.Key_Alt && !event.isAutoRepeat)
                 editorState.altMoveActive = false;

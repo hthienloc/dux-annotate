@@ -9,11 +9,11 @@ function sections(i18n) {
                 { "label": i18n.tr("Ellipse / Text / Pixelate / Redact"), "desc": "", "keys": ["Q", "W", "E", "R"] },
                 { "label": i18n.tr("Step Stamp / Highlighter / Spotlight / Callout"), "desc": "", "keys": ["A", "S", "D", "Z"] },
                 { "label": i18n.tr("Select Tool"), "desc": "", "keys": ["V", "Tab"] },
-                { "label": i18n.tr("Color Picker (Copy Hex)"), "desc": "", "keys": ["5", "F"] },
+                { "label": i18n.tr("Color Picker (Copy Hex)"), "desc": "", "keys": ["5"] },
                 { "label": i18n.tr("Scan QR / Text"), "desc": i18n.tr("Select region to scan"), "keys": ["T"] },
                 { "label": i18n.tr("Color Slots 1–8"), "desc": "", "keys": ["Ctrl", "1 2 3 4 Q W E R"] },
                 { "label": i18n.tr("Tool Size / Intensity"), "desc": i18n.tr("Scroll adjusts step; Shift+Scroll adjusts ±1"), "keys": ["[", "]"] },
-                { "label": i18n.tr("Magnifier Loupe"), "desc": i18n.tr("Hold to inspect pixels"), "keys": ["G"] },
+                { "label": i18n.tr("Magnifier Loupe"), "desc": i18n.tr("Hold to inspect pixels"), "keys": ["F"] },
                 { "label": i18n.tr("Backdrop Frame"), "desc": "", "keys": ["B"] },
                 { "label": i18n.tr("Watermark Overlay"), "desc": "", "keys": ["M"] },
                 { "label": i18n.tr("Toggle Annotations"), "desc": "", "keys": ["X"] }

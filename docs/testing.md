@@ -34,7 +34,7 @@ make clean                                    # Remove build and embedded artifa
 - **Export & HiDPI**: `Ctrl+C` / `Ctrl+S` hides immediately (when `closeOn*` is on), removes `/tmp/dux-annotate-export-*.bmp`, sends a notification with preview (except PDF), and preserves exact 1:1 pixel dimensions.
 - **Frame composite**: solid/gradient + shadow match the editor preview across PNG/JPEG/WebP/PDF.
 - **PinWindow**: `Ctrl+F` opens immediately; wheel zooms, `Ctrl`/`Shift`+wheel changes opacity, edge-drag docks to pill, portal DnD works, closed pin BMPs are cleaned up.
-- **Tools & scan**: `5`/`F` copies hex; `T` scans region (QR first, OCR fallback); `B`/`M`/`X` toggle backdrop/watermark/annotations; `Del`/`Backspace`/middle-click deletes strokes.
+- **Tools & scan**: `5` copies hex; hold `F` opens loupe; `T` scans region (QR first, OCR fallback); `B`/`M`/`X` toggle backdrop/watermark/annotations; `Del`/`Backspace`/middle-click deletes strokes.
 - **Paste preview & select**: `C` copies stroke while keeping the original visible; style/size edits affect only the preview; `Alt`-move drags smoothly without jumping.
 - **Zoom**: `Ctrl+Scroll`, `Ctrl+Double-click`, and zoom chip scroll (with `Shift` fine step) all zoom cleanly.
 - **Runtime logs**: `make run` emits no `WARN scene`, `TypeError`, `ReferenceError`, or binding loops.

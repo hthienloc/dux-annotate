@@ -194,7 +194,7 @@ const ToolMetadata = {
         icon: "colorize",
         label: "Color Picker",
         shortLabel: "Picker",
-        shortcut: "5 / F",
+        shortcut: "5",
         min: 1,
         max: 40,
         step: 1,
