@@ -18,16 +18,16 @@ const PresetOrder = [
 
 const PresetLabels = {
     "adaptive": "Adaptive",
-    "classic": "Classic (Tailwind)",
+    "classic": "Classic",
     "nord": "Nord",
     "dracula": "Dracula",
-    "gruvbox": "Gruvbox Material",
+    "gruvbox": "Gruvbox",
     "catppuccin": "Catppuccin",
     "everforest": "Everforest",
     "rosePine": "Rosé Pine",
     "kanagawaWl": "Kanagawa",
     "tokyoNight": "Tokyo Night",
-    "synthwaveElectric": "Synthwave Electric",
+    "synthwaveElectric": "Synthwave",
     "duxViolet": "Dux Violet",
     "custom": "Custom"
 };

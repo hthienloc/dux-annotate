@@ -51,10 +51,6 @@ SettingsPage {
             ConfigService.setPref("customPaletteSlots", next);
         }
 
-        SettingsNoteRow {
-            text: I18n.tr("Pick a palette preset for the 8 toolbar color slots, or select Custom to edit individual slots.")
-        }
-
         SettingsDropdownRow {
             title: I18n.tr("Palette Preset")
             keywords: "palette preset adaptive classic nord dracula gruvbox catppuccin everforest rose pine kanagawa tokyo night synthwave dux violet custom"
@@ -91,7 +87,7 @@ SettingsPage {
 
         SettingsDropdownRow {
             visible: paletteCard.preset === "catppuccin"
-            title: I18n.tr("Catppuccin Variant")
+            title: I18n.tr("Flavor")
             keywords: "catppuccin latte frappe macchiato mocha"
             searchQuery: root.searchQuery
             modified: ConfigService.isPrefModified("catppuccinVariant", "mocha")
@@ -106,64 +102,58 @@ SettingsPage {
         SettingsRow {
             title: ""
             description: ""
-            paddingV: Style.spacingM
+            paddingV: Style.spacingS
 
-            body: Grid {
+            body: Rectangle {
                 width: parent.width
-                columns: 4
-                columnSpacing: Style.spacingS
-                rowSpacing: Style.spacingS
+                height: Style.buttonHeightS
+                radius: Style.cornerRadiusM
+                color: Style.surfaceContainer
+                border.width: Style.layerOutlineWidth
+                border.color: Style.outlineMedium
 
-                Repeater {
-                    model: paletteCard.resolvedSlots
-                    delegate: Rectangle {
-                        id: slotItem
-                        required property int index
-                        required property string modelData
-                        readonly property bool isSelected: paletteCard.preset === "custom" && paletteCard.selectedCustomSlot === index
+                Row {
+                    anchors.fill: parent
+                    anchors.margins: Style.spacingXS
+                    spacing: Style.spacingXXS
 
-                        width: (parent.width - Style.spacingS * 3) / 4
-                        height: 44
-                        radius: Style.cornerRadiusM
-                        color: isSelected ? Style.withAlpha(Style.primary, 0.14) : Style.surfaceContainerHigh
-                        border.width: isSelected ? 2 : 1
-                        border.color: isSelected ? Style.primary : Style.withAlpha(Style.outline, 0.25)
+                    Repeater {
+                        model: paletteCard.resolvedSlots
+                        delegate: Item {
+                            id: slotItem
+                            required property int index
+                            required property string modelData
+                            readonly property bool editable: paletteCard.preset === "custom"
+                            readonly property bool isSelected: editable && paletteCard.selectedCustomSlot === index
 
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: Style.spacingXS
+                            width: (parent.width - Style.spacingXXS * 7) / 8
+                            height: parent.height
 
-                            DColorSwatch {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 22
-                                height: 22
-                                swatchColor: slotItem.modelData
-                                ringColor: Style.outlineVariant
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Style.cornerRadiusS
+                                color: slotItem.modelData
+                                border.width: slotItem.isSelected ? Style.outlineWidthFocused : Style.outlineWidth
+                                border.color: slotItem.isSelected ? Style.primary : Style.withAlpha(Style.outline, 0.35)
                             }
 
-                            Column {
-                                anchors.verticalCenter: parent.verticalCenter
-
-                                StyledText {
-                                    text: I18n.tr("Slot %1").arg(slotItem.index + 1)
-                                    font.pixelSize: Style.fontSizeXSmall
-                                    font.weight: Style.fontWeightMedium
-                                    color: Style.onSurface
-                                }
-
-                                StyledText {
-                                    text: slotItem.modelData.toUpperCase()
-                                    font.pixelSize: Style.fontSizeXSmall
-                                    color: Style.onSurfaceVariant
-                                }
+                            Rectangle {
+                                visible: slotItem.isSelected
+                                width: 6
+                                height: 6
+                                radius: 3
+                                color: Style.primary
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: -Style.spacingXXS
                             }
-                        }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: paletteCard.preset === "custom"
-                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: paletteCard.selectedCustomSlot = slotItem.index
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: slotItem.editable
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: paletteCard.selectedCustomSlot = slotItem.index
+                            }
                         }
                     }
                 }
