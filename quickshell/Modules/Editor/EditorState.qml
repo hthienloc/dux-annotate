@@ -582,8 +582,11 @@ Item {
     function nudgeSelectedStroke(dx, dy) {
         if (!selectedStroke || !selectedStroke.points)
             return;
+        const clamped = clampDeltaToCanvas(selectedStroke, dx, dy, null, null, true);
+        if (clamped.dx === 0 && clamped.dy === 0)
+            return;
         pushUndoSnapshot();
-        selectedStroke.points = selectedStroke.points.map(p => Qt.point(p.x + dx, p.y + dy));
+        selectedStroke.points = selectedStroke.points.map(p => Qt.point(p.x + clamped.dx, p.y + clamped.dy));
         if (selectedStroke.tool === "redact")
             selectedStroke.cachedCleanColor = undefined;
         requestAnnotationPaintAll();
@@ -748,6 +751,22 @@ Item {
         };
     }
 
+    function clampDeltaToCanvas(stroke, dx, dy, bounds, bbox, preserveOutside) {
+        const b = bounds || visibleCanvasBounds(stroke);
+        const box = bbox || Helpers.getStrokeBBox(stroke, measureTextBounds);
+        const clampAxis = (lo, hi, boundLo, boundHi, delta) => {
+            const effLo = preserveOutside ? Math.min(boundLo, lo) : boundLo;
+            const effHi = preserveOutside ? Math.max(boundHi, hi) : boundHi;
+            return (hi - lo) <= (effHi - effLo)
+                ? Math.max(effLo - lo, Math.min(effHi - hi, delta))
+                : Math.max(effHi - hi, Math.min(effLo - lo, delta));
+        };
+        return {
+            dx: (isFinite(box.minX) && isFinite(box.maxX)) ? clampAxis(box.minX, box.maxX, b.minX, b.maxX, dx) : dx,
+            dy: (isFinite(box.minY) && isFinite(box.maxY)) ? clampAxis(box.minY, box.maxY, b.minY, b.maxY, dy) : dy
+        };
+    }
+
     function getPastePreviewStroke() {
         if (!copiedStroke) {
             _pastePreviewCache.entry = null;
@@ -769,14 +788,8 @@ Item {
 
         const rawDx = absPt.x - (isFinite(centerX) ? centerX : 0);
         const rawDy = absPt.y - (isFinite(centerY) ? centerY : 0);
-        const clampAxis = (lo, hi, boundLo, boundHi, delta) => {
-            return (hi - lo) <= (boundHi - boundLo)
-                ? Math.max(boundLo - lo, Math.min(boundHi - hi, delta))
-                : Math.max(boundHi - hi, Math.min(boundLo - lo, delta));
-        };
-        const dx = (isFinite(bbox.minX) && isFinite(bbox.maxX)) ? clampAxis(bbox.minX, bbox.maxX, bounds.minX, bounds.maxX, rawDx) : rawDx;
-        const dy = (isFinite(bbox.minY) && isFinite(bbox.maxY)) ? clampAxis(bbox.minY, bbox.maxY, bounds.minY, bounds.maxY, rawDy) : rawDy;
-        const newPoints = (copiedStroke.points || []).map(p => Qt.point(p.x + dx, p.y + dy));
+        const clamped = clampDeltaToCanvas(copiedStroke, rawDx, rawDy, bounds, bbox, false);
+        const newPoints = (copiedStroke.points || []).map(p => Qt.point(p.x + clamped.dx, p.y + clamped.dy));
 
         const pasted = Helpers.cloneStroke(copiedStroke, colorStr, newPoints);
         prepareStampCopyForPaste(pasted);
