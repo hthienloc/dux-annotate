@@ -8,6 +8,7 @@ require (
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/klauspost/compress v1.21.0
 	github.com/kolesa-team/go-webp/v2 v2.1.0
+	github.com/piglig/go-qr/v2 v2.7.0
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/image v0.46.0

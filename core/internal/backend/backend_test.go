@@ -19,6 +19,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/ipc"
 	kwebp "github.com/kolesa-team/go-webp/v2/webp"
+	qr "github.com/piglig/go-qr/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/image/bmp"
@@ -596,41 +597,42 @@ func TestStripImageMetadataChunks(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestToolsQRInvertedFallback(t *testing.T) {
-	b := startBackend(t)
-	binDir := t.TempDir()
-
-	// Stub zbarimg: exit 4 (no code found) for normal images, print decoded URL for *.inv.bmp.
-	zbar := filepath.Join(binDir, "zbarimg")
-	require.NoError(t, os.WriteFile(zbar, []byte(
-		"#!/bin/sh\ncase \"$3\" in *.inv.bmp) echo 'https://example.com/qr'; exit 0;; *) exit 4;; esac\n",
-	), 0o755))
-
-	t.Setenv("PATH", binDir)
-	srcDir := t.TempDir()
-	srcPath := filepath.Join(srcDir, "shot.png")
-	require.NoError(t, os.WriteFile(srcPath, makeTestPNG(t, 8, 8), 0o600))
-	preexistingInv := srcPath + ".inv.png"
-	require.NoError(t, os.WriteFile(preexistingInv, []byte("keep-me"), 0o600))
-
-	res := call(t, b, "tools.qr", map[string]any{"srcPath": srcPath})
-	codes := res["codes"].([]any)
-	require.Len(t, codes, 1)
-	assert.Equal(t, "https://example.com/qr", codes[0])
-
-	// Ensure inverted retry never overwrites or removes files adjacent to user srcPath.
-	kept, err := os.ReadFile(preexistingInv)
+func makeTestQRPNG(t *testing.T, text string, inverted bool) []byte {
+	t.Helper()
+	code, err := qr.Encode(text)
 	require.NoError(t, err)
-	assert.Equal(t, "keep-me", string(kept))
+	opts := []qr.RenderOption{qr.WithScale(6), qr.WithQuietZone(4)}
+	if inverted {
+		opts = append(opts, qr.WithForeground(color.White), qr.WithBackground(color.Black))
+	}
+	data, err := code.PNG(opts...)
+	require.NoError(t, err)
+	return data
 }
 
-func TestToolsQREmptyWithoutMagick(t *testing.T) {
+func TestToolsQRPureGoNormalAndInverted(t *testing.T) {
 	b := startBackend(t)
-	binDir := t.TempDir()
+	t.Setenv("PATH", t.TempDir())
 
-	zbar := filepath.Join(binDir, "zbarimg")
-	require.NoError(t, os.WriteFile(zbar, []byte("#!/bin/sh\nexit 4\n"), 0o755))
-	t.Setenv("PATH", binDir)
+	for _, tc := range []struct {
+		name     string
+		inverted bool
+	}{
+		{"normal", false},
+		{"inverted", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srcPath := filepath.Join(t.TempDir(), "qr.png")
+			require.NoError(t, os.WriteFile(srcPath, makeTestQRPNG(t, "https://example.com/qr", tc.inverted), 0o600))
+			res := call(t, b, "tools.qr", map[string]any{"srcPath": srcPath})
+			assert.Equal(t, []any{"https://example.com/qr"}, res["codes"])
+		})
+	}
+}
+
+func TestToolsQREmpty(t *testing.T) {
+	b := startBackend(t)
+	t.Setenv("PATH", t.TempDir())
 
 	pngB64 := base64.StdEncoding.EncodeToString(makeTestPNG(t, 8, 8))
 	res := call(t, b, "tools.qr", map[string]any{"dataBase64": pngB64})
@@ -868,8 +870,10 @@ func TestProbeImageSizeBytesInvalid(t *testing.T) {
 }
 
 func TestToolsScanQRFirstAndOCRFallback(t *testing.T) {
-	imgPath := filepath.Join(t.TempDir(), "sample.png")
-	require.NoError(t, os.WriteFile(imgPath, makeTestPNG(t, 8, 8), 0o600))
+	blankPath := filepath.Join(t.TempDir(), "sample.png")
+	require.NoError(t, os.WriteFile(blankPath, makeTestPNG(t, 8, 8), 0o600))
+	qrPath := filepath.Join(t.TempDir(), "qr.png")
+	require.NoError(t, os.WriteFile(qrPath, makeTestQRPNG(t, "https://example.com", false), 0o600))
 
 	writeStub := func(dir, name, body string) {
 		t.Helper()
@@ -879,39 +883,28 @@ func TestToolsScanQRFirstAndOCRFallback(t *testing.T) {
 
 	b := startBackend(t)
 
-	// 1. QR hit returns kind="qr" without invoking tesseract.
-	binQRHit := t.TempDir()
+	// 1. Pure-Go QR hit returns kind="qr" without invoking tesseract or zbarimg.
+	binOCR := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "ocr-called")
-	writeStub(binQRHit, "zbarimg", "echo https://example.com")
-	writeStub(binQRHit, "tesseract", "touch "+marker+"\necho should-not-run")
-	t.Setenv("PATH", binQRHit)
-	res := call(t, b, "tools.scan", map[string]any{"srcPath": imgPath})
+	writeStub(binOCR, "tesseract", "touch "+marker+"\necho should-not-run")
+	t.Setenv("PATH", binOCR)
+	res := call(t, b, "tools.scan", map[string]any{"srcPath": qrPath})
 	assert.Equal(t, "qr", res["kind"])
 	assert.Equal(t, []any{"https://example.com"}, res["codes"])
 	_, err := os.Stat(marker)
 	assert.True(t, os.IsNotExist(err))
 
-	// 2. QR miss (exit 4) falls back to OCR.
+	// 2. QR miss falls back to OCR.
 	binMiss := t.TempDir()
-	writeStub(binMiss, "zbarimg", "exit 4")
 	writeStub(binMiss, "tesseract", "echo Hello OCR")
 	t.Setenv("PATH", binMiss)
-	res = call(t, b, "tools.scan", map[string]any{"srcPath": imgPath})
+	res = call(t, b, "tools.scan", map[string]any{"srcPath": blankPath})
 	assert.Equal(t, "ocr", res["kind"])
 	assert.Equal(t, "Hello OCR", res["text"])
 
-	// 3. Missing zbarimg still runs OCR.
-	binOCROnly := t.TempDir()
-	writeStub(binOCROnly, "tesseract", "echo Only OCR")
-	t.Setenv("PATH", binOCROnly)
-	res = call(t, b, "tools.scan", map[string]any{"srcPath": imgPath})
-	assert.Equal(t, "ocr", res["kind"])
-	assert.Equal(t, "Only OCR", res["text"])
-
-	// 4. Both missing returns a combined error.
+	// 3. Missing tesseract returns OCR error when no QR code is present.
 	t.Setenv("PATH", t.TempDir())
-	errMsg := callError(t, b, "tools.scan", map[string]any{"srcPath": imgPath})
-	assert.Contains(t, errMsg, "zbarimg")
+	errMsg := callError(t, b, "tools.scan", map[string]any{"srcPath": blankPath})
 	assert.Contains(t, errMsg, "tesseract")
 }
 

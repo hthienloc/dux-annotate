@@ -12,7 +12,7 @@ Annotate, crop, redact, pixelate, spotlight, callout, backdrop, watermark, pin, 
 
 ## Install
 
-Requires Go and `dux-qt-runtime` at runtime (unless embedded). Optional: `tesseract` (OCR), `zbarimg` (QR), `wl-clipboard` (clipboard fallback when DMS and native Wayland clipboard are unavailable). WebP export is built in via pure Go.
+Requires Go and `dux-qt-runtime` at runtime (unless embedded). Optional: `tesseract` (OCR), `wl-clipboard` (clipboard fallback when DMS and native Wayland clipboard are unavailable). WebP export and QR scan (including inverted/dark-mode codes) are built in via pure Go.
 
 ### GitHub Releases
 
