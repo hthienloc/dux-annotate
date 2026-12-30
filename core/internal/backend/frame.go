@@ -402,6 +402,41 @@ func applyFrame(src image.Image, opts *frameOptions) image.Image {
 
 	dst := image.NewNRGBA(image.Rect(0, 0, totalW, totalH))
 	srcNRGBA, srcIsNRGBA := src.(*image.NRGBA)
+	srcRGBA, srcIsRGBA := src.(*image.RGBA)
+	var srcPix []byte
+	var srcStride int
+	srcOpaque := false
+	if srcIsNRGBA {
+		srcPix, srcStride = srcNRGBA.Pix, srcNRGBA.Stride
+		srcOpaque = srcNRGBA.Opaque()
+	} else if srcIsRGBA {
+		srcPix, srcStride = srcRGBA.Pix, srcRGBA.Stride
+		srcOpaque = srcRGBA.Opaque()
+	}
+	readSrc := func(srcX, srcY int) (uint8, uint8, uint8, uint8) {
+		if srcIsNRGBA {
+			si := (srcY-sb.Min.Y)*srcStride + (srcX-sb.Min.X)*4
+			return srcPix[si], srcPix[si+1], srcPix[si+2], srcPix[si+3]
+		}
+		if srcIsRGBA {
+			si := (srcY-sb.Min.Y)*srcStride + (srcX-sb.Min.X)*4
+			a := srcPix[si+3]
+			if a == 255 || a == 0 {
+				return srcPix[si], srcPix[si+1], srcPix[si+2], a
+			}
+			// Match Go's color.NRGBAModel.Convert for non-opaque premultiplied RGBA.
+			r16 := uint32(srcPix[si]) * 0x101
+			g16 := uint32(srcPix[si+1]) * 0x101
+			b16 := uint32(srcPix[si+2]) * 0x101
+			a16 := uint32(a) * 0x101
+			return uint8(((r16 * 0xffff) / a16) >> 8),
+				uint8(((g16 * 0xffff) / a16) >> 8),
+				uint8(((b16 * 0xffff) / a16) >> 8),
+				a
+		}
+		c := color.NRGBAModel.Convert(src.At(srcX, srcY)).(color.NRGBA)
+		return c.R, c.G, c.B, c.A
+	}
 
 	// Precompute linear gradient projection matching EditorCanvas.drawBackgroundFill.
 	isGrad := opts.Mode == "gradient"
@@ -441,21 +476,24 @@ func applyFrame(src image.Image, opts *frameOptions) image.Image {
 			srcY := sb.Min.Y + (y - pad)
 			dstRow := y * dst.Stride
 
+			// Single memcpy for opaque interior rows, skipping per-pixel branching.
+			copyInterior := srcOpaque && inY && y >= innerY0 && y < innerY1 && innerX1 > innerX0
+			if copyInterior {
+				di0 := dstRow + innerX0*4
+				si0 := (srcY-sb.Min.Y)*srcStride + (innerX0-pad)*4
+				n := (innerX1 - innerX0) * 4
+				copy(dst.Pix[di0:di0+n], srcPix[si0:si0+n])
+			}
+
 			for x := 0; x < totalW; x++ {
+				if copyInterior && x == innerX0 {
+					x = innerX1 - 1
+					continue
+				}
 				// Fast path: strictly inside the rounded rect with an opaque source pixel.
-				if inY && x >= innerX0 && x < innerX1 && y >= innerY0 && y < innerY1 {
+				if !copyInterior && inY && x >= innerX0 && x < innerX1 && y >= innerY0 && y < innerY1 {
 					srcX := sb.Min.X + (x - pad)
-					var sr, sg, sbVal, sa uint8
-					if srcIsNRGBA {
-						si := (srcY-sb.Min.Y)*srcNRGBA.Stride + (srcX-sb.Min.X)*4
-						sr = srcNRGBA.Pix[si]
-						sg = srcNRGBA.Pix[si+1]
-						sbVal = srcNRGBA.Pix[si+2]
-						sa = srcNRGBA.Pix[si+3]
-					} else {
-						c := color.NRGBAModel.Convert(src.At(srcX, srcY)).(color.NRGBA)
-						sr, sg, sbVal, sa = c.R, c.G, c.B, c.A
-					}
+					sr, sg, sbVal, sa := readSrc(srcX, srcY)
 					if sa == 255 {
 						di := dstRow + x*4
 						dst.Pix[di] = sr
@@ -506,17 +544,7 @@ func applyFrame(src image.Image, opts *frameOptions) image.Image {
 					cov := roundedRectCoverage(float64(x)+0.5, py, cx, cy, hx, hy, r)
 					if cov > 0 {
 						srcX := sb.Min.X + (x - pad)
-						var sr, sg, sbVal, sa uint8
-						if srcIsNRGBA {
-							si := (srcY-sb.Min.Y)*srcNRGBA.Stride + (srcX-sb.Min.X)*4
-							sr = srcNRGBA.Pix[si]
-							sg = srcNRGBA.Pix[si+1]
-							sbVal = srcNRGBA.Pix[si+2]
-							sa = srcNRGBA.Pix[si+3]
-						} else {
-							c := color.NRGBAModel.Convert(src.At(srcX, srcY)).(color.NRGBA)
-							sr, sg, sbVal, sa = c.R, c.G, c.B, c.A
-						}
+						sr, sg, sbVal, sa := readSrc(srcX, srcY)
 						fgA := (float64(sa) / 255.0) * cov
 						if fgA > 0 {
 							inv := 1.0 - fgA

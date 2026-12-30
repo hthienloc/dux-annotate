@@ -347,16 +347,18 @@ func (b *Backend) handleExportCopy(ctx context.Context, w *ipc.ConnWriter, req i
 		return
 	}
 	if notify, _ := req.Params["notify"].(bool); notify {
-		previewPath := ""
-		if tmpPreview, err := writeTempFile(TempPrefixPreview+"*.png", pngBytes); err == nil {
-			previewPath = tmpPreview
-			time.AfterFunc(copyPreviewCleanupDelay, func() { _ = os.Remove(tmpPreview) })
-		}
-		body := ""
-		if width, height := probeImageSizeBytes(pngBytes); width > 0 && height > 0 {
-			body = fmt.Sprintf("%d × %d PNG", width, height)
-		}
-		sendDesktopNotification(ctx, "Copied to clipboard", body, previewPath)
+		go func(data []byte) {
+			previewPath := ""
+			if tmpPreview, err := writeTempFile(TempPrefixPreview+"*.png", data); err == nil {
+				previewPath = tmpPreview
+				time.AfterFunc(copyPreviewCleanupDelay, func() { _ = os.Remove(tmpPreview) })
+			}
+			body := ""
+			if width, height := probeImageSizeBytes(data); width > 0 && height > 0 {
+				body = fmt.Sprintf("%d × %d PNG", width, height)
+			}
+			sendDesktopNotification(context.Background(), "Copied to clipboard", body, previewPath)
+		}(pngBytes)
 	}
 	w.Respond(req.ID, map[string]any{"ok": true})
 }
@@ -501,7 +503,7 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 		if format == "pdf" {
 			previewPath = ""
 		}
-		sendDesktopNotification(ctx, "Saved screenshot", outPath, previewPath)
+		go sendDesktopNotification(context.Background(), "Saved screenshot", outPath, previewPath)
 	}
 	w.Respond(req.ID, map[string]any{
 		"ok":     true,
