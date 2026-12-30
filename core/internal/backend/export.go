@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"image"
@@ -210,40 +211,108 @@ func transcodePNGWithFrame(raw []byte, frameOpts *frameOptions) ([]byte, bool, e
 	return encoded, true, nil
 }
 
+func hasInlineImagePayload(params map[string]any) bool {
+	if dataURL, _ := params["dataUrl"].(string); dataURL != "" {
+		return true
+	}
+	b64, _ := params["dataBase64"].(string)
+	return b64 != ""
+}
+
+func decodeImageBuffered(br *bufio.Reader, fileIsBMP bool) (image.Image, error) {
+	if fileIsBMP {
+		img, err := bmp.Decode(br)
+		if err != nil {
+			return nil, fmt.Errorf("failed to decode BMP payload: %w", err)
+		}
+		return img, nil
+	}
+	img, _, err := image.Decode(br)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode image payload: %w", err)
+	}
+	return img, nil
+}
+
+// decodeImageFile streams BMP/image files directly through a buffered reader
+// without deleting the file.
+func decodeImageFile(path string) (image.Image, bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, false, err
+	}
+	defer f.Close()
+	br := bufio.NewReaderSize(f, 1<<20)
+	hdr, peekErr := br.Peek(2)
+	fileIsBMP := peekErr == nil && isBMP(hdr)
+	img, err := decodeImageBuffered(br, fileIsBMP)
+	if err != nil {
+		return nil, false, err
+	}
+	return img, fileIsBMP, nil
+}
+
+// encodeImageFilePNG reads absPath once, preserving raw non-BMP bytes when no
+// frame is requested and encoding BMP or framed images as PNG.
+func encodeImageFilePNG(absPath string, frameOpts *frameOptions) ([]byte, bool, error) {
+	f, err := os.Open(absPath)
+	if err != nil {
+		return nil, false, err
+	}
+	defer f.Close()
+	br := bufio.NewReaderSize(f, 1<<20)
+	hdr, peekErr := br.Peek(2)
+	fileIsBMP := peekErr == nil && isBMP(hdr)
+	if frameOpts == nil && !fileIsBMP {
+		var buf bytes.Buffer
+		if info, err := f.Stat(); err == nil && info.Mode().IsRegular() && info.Size() > 0 && info.Size() <= 512<<20 {
+			buf.Grow(int(info.Size()))
+		}
+		if _, err := buf.ReadFrom(br); err != nil {
+			return nil, false, err
+		}
+		return buf.Bytes(), false, nil
+	}
+	img, err := decodeImageBuffered(br, fileIsBMP)
+	if err != nil {
+		return nil, false, err
+	}
+	if frameOpts != nil {
+		encoded, err := encodePNGFast(applyFrame(img, frameOpts))
+		if err != nil {
+			return nil, false, fmt.Errorf("failed to encode framed PNG: %w", err)
+		}
+		return encoded, true, nil
+	}
+	encoded, err := encodePNGFast(img)
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to encode PNG from BMP: %w", err)
+	}
+	return encoded, true, nil
+}
+
+func shouldRemoveTempExport(safePath string, params map[string]any, err error) bool {
+	deleteTemp, _ := params["deleteTemp"].(bool)
+	if !isTempExportFile(safePath, deleteTemp) {
+		return false
+	}
+	var pathErr *os.PathError
+	return !errors.As(err, &pathErr) || pathErr.Op != "open"
+}
+
 // decodeImageFromParams streams BMP files directly through a buffered reader
 // to avoid allocating an extra full-size []byte copy alongside image.Image.
 func decodeImageFromParams(params map[string]any) (image.Image, bool, error) {
-	if srcPath, _ := params["srcPath"].(string); srcPath != "" {
-		if _, hasDataURL := params["dataUrl"].(string); !hasDataURL {
-			if _, hasB64 := params["dataBase64"].(string); !hasB64 {
-				safePath, err := resolveExistingFile(srcPath)
-				if err != nil {
-					return nil, false, err
-				}
-				deleteTemp, _ := params["deleteTemp"].(bool)
-				if isTempExportFile(safePath, deleteTemp) {
-					defer func() { _ = os.Remove(safePath) }()
-				}
-				f, err := os.Open(safePath)
-				if err != nil {
-					return nil, false, err
-				}
-				defer f.Close()
-				br := bufio.NewReaderSize(f, 1<<20)
-				if hdr, err := br.Peek(2); err == nil && isBMP(hdr) {
-					img, err := bmp.Decode(br)
-					if err != nil {
-						return nil, false, fmt.Errorf("failed to decode BMP payload: %w", err)
-					}
-					return img, true, nil
-				}
-				img, _, err := image.Decode(br)
-				if err != nil {
-					return nil, false, fmt.Errorf("failed to decode image payload: %w", err)
-				}
-				return img, false, nil
-			}
+	if srcPath, _ := params["srcPath"].(string); srcPath != "" && !hasInlineImagePayload(params) {
+		safePath, err := resolveExistingFile(srcPath)
+		if err != nil {
+			return nil, false, err
 		}
+		img, wasBMP, err := decodeImageFile(safePath)
+		if shouldRemoveTempExport(safePath, params, err) {
+			_ = os.Remove(safePath)
+		}
+		return img, wasBMP, err
 	}
 	raw, err := decodeRawImagePayload(params)
 	if err != nil {
@@ -258,50 +327,16 @@ func decodeImagePayloadWithFrame(params map[string]any) ([]byte, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	if srcPath, _ := params["srcPath"].(string); srcPath != "" && frameOpts == nil {
-		if _, hasDataURL := params["dataUrl"].(string); !hasDataURL {
-			if _, hasB64 := params["dataBase64"].(string); !hasB64 {
-				safePath, err := resolveExistingFile(srcPath)
-				if err != nil {
-					return nil, false, err
-				}
-				f, err := os.Open(safePath)
-				if err != nil {
-					return nil, false, err
-				}
-				var hdr [2]byte
-				_, peekErr := f.Read(hdr[:])
-				_ = f.Close()
-				if peekErr != nil || !isBMP(hdr[:]) {
-					// Non-BMP without frame: preserve raw bytes (and skip decode) for chunk-level stripping.
-					raw, err := decodeRawImagePayload(params)
-					if err != nil {
-						return nil, false, err
-					}
-					return raw, false, nil
-				}
-				img, _, err := decodeImageFromParams(params)
-				if err != nil {
-					return nil, false, err
-				}
-				encoded, err := encodePNGFast(img)
-				if err != nil {
-					return nil, false, fmt.Errorf("failed to encode PNG from BMP: %w", err)
-				}
-				return encoded, true, nil
-			}
-		}
-	}
-	if srcPath, _ := params["srcPath"].(string); srcPath != "" && frameOpts != nil {
-		img, _, err := decodeImageFromParams(params)
+	if srcPath, _ := params["srcPath"].(string); srcPath != "" && !hasInlineImagePayload(params) {
+		safePath, err := resolveExistingFile(srcPath)
 		if err != nil {
 			return nil, false, err
 		}
-		encoded, err := encodePNGFast(applyFrame(img, frameOpts))
-		if err != nil {
-			return nil, false, fmt.Errorf("failed to encode framed PNG: %w", err)
+		data, writePNG, err := encodeImageFilePNG(safePath, frameOpts)
+		if shouldRemoveTempExport(safePath, params, err) {
+			_ = os.Remove(safePath)
 		}
-		return encoded, true, nil
+		return data, writePNG, err
 	}
 	raw, err := decodeRawImagePayload(params)
 	if err != nil {
@@ -549,7 +584,7 @@ func writeSinglePagePDFImage(img image.Image, outPath string, quality int) error
 }
 
 // writeWebPImage encodes img directly in pure Go via go-webp (lossy VP8 with alpha),
-// omitting EXIF/XMP/ICC metadata and eliminating the external magick dependency.
+// always omitting EXIF/XMP/ICC metadata.
 func writeWebPImage(ctx context.Context, img image.Image, outPath string, quality int) error {
 	opts, err := encoder.NewLossyEncoderOptions(encoder.PresetDefault, float32(quality))
 	if err != nil {

@@ -102,7 +102,7 @@ Status: **Done** (shipped) · **Open** (remaining bottleneck) · **Rejected** (d
 | Cold `exportCanvas.loadImage` / `.bmp` write | **Open** | First export per 4K image: `~136–165 ms` `loadImage` + `~85–109 ms` writing ~31.5 MB `.bmp`. Preloading `loadImage` on idle/first stroke hides decode cost at the expense of an extra RGBA copy (`~32 MiB` 4K, `~127 MiB` 8K); `.bmp` write is near the practical floor for QML → `CGO_ENABLED=0` Go without a C++ helper. |
 | Raw `.bmp` `PinWindow` + GPU frame | **Done** | `dux-annotate-pin-*.bmp` + lazy `Drag.imageSource` + mapped `img.source`: warm 4K total `2,347 → 385 ms` (frameless) / `1,114 → 401–417 ms` (framed); `createObject` `244–285 → 6–8 ms`. |
 | Lazy portal DnD PNG + `pin.cleanup` | **Done** | Transcodes on drag start via streaming `decodeImagePayloadWithFrame` (avoids extra 24–32 MiB `os.ReadFile` copy at 4K); deletes temp DnD PNG after `5 min` (`dndTempCleanupDelay`); `pin.cleanup` removes unused closed pin BMPs. |
-| `pin.insets` / `theme.reload` / `history` / `config` | **Done** | All sub-millisecond (`0.002–0.351 ms` `p50`); no extra caching or `fsnotify` needed. |
+| `pin.insets` / `theme.reload` / `history` / `config` | **Done** | All sub-millisecond (`0.002–0.351 ms` `p50`); `theme.go` watches `dms-colors.json` via `fsnotify` (with `2s` poll fallback when the dir is absent), and the others need no extra caching. |
 
 **Rejected approaches:**
 - Exponential backoff in `dux-go` and lazy QML `Loader`s for small overlays/canvases (overshoot / first-pin blank regression).

@@ -66,7 +66,7 @@ Backend defaults (`core/internal/backend/config.go`, `constants.go`), mirrored i
 | `closeOnCopy` / `closeOnSave` | `true` / `true` | Hide/close after export |
 | `filenameTemplate` | `"dux-annotate-{date}-{time}"` | Supports `{date}`, `{time}` |
 | `ocrLang` | `"eng"` | Passed to `tesseract -l` |
-| `stripExif` | `false` | Strips PNG ancillary chunks / WebP `-strip` |
+| `stripExif` | `false` | Strips PNG ancillary chunks (pure-Go `go-webp/v2` always omits EXIF/XMP/ICC) |
 | `defaultTool` (pref) | `"arrow"` | Stored under `config.prefs` |
 | `defaultBackdropShadow` (pref) | `50` | Stored under `config.prefs` |
 | `closeBehavior` (pref) | `"hide"` | `"hide"` or `"quit"` |

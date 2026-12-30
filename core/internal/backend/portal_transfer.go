@@ -139,10 +139,7 @@ func preparePortalTransferFile(absPath string, rawFrame any) (transferPath, temp
 	if frameOpts == nil && !strings.EqualFold(filepath.Ext(absPath), ".bmp") {
 		return absPath, "", nil
 	}
-	pngBytes, writePNG, err := decodeImagePayloadWithFrame(map[string]any{
-		"srcPath": absPath,
-		"frame":   rawFrame,
-	})
+	pngBytes, writePNG, err := encodeImageFilePNG(absPath, frameOpts)
 	if err != nil {
 		return "", "", err
 	}

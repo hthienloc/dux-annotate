@@ -85,7 +85,7 @@ func (b *Backend) handleToolsOCR(ctx context.Context, w *ipc.ConnWriter, req ipc
 // scanQR decodes QR codes in pure Go via piglig/go-qr/v2, which natively handles
 // dark-mode/inverted, mirrored, perspective-skewed, and multiple symbols.
 func scanQR(ctx context.Context, imgPath string) ([]string, error) {
-	img, _, err := decodeImageFromParams(map[string]any{"srcPath": imgPath})
+	img, _, err := decodeImageFile(imgPath)
 	if err != nil {
 		return nil, err
 	}

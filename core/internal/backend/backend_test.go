@@ -883,7 +883,7 @@ func TestToolsScanQRFirstAndOCRFallback(t *testing.T) {
 
 	b := startBackend(t)
 
-	// 1. Pure-Go QR hit returns kind="qr" without invoking tesseract or zbarimg.
+	// 1. Pure-Go QR hit returns kind="qr" without invoking tesseract.
 	binOCR := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "ocr-called")
 	writeStub(binOCR, "tesseract", "touch "+marker+"\necho should-not-run")
@@ -902,10 +902,96 @@ func TestToolsScanQRFirstAndOCRFallback(t *testing.T) {
 	assert.Equal(t, "ocr", res["kind"])
 	assert.Equal(t, "Hello OCR", res["text"])
 
-	// 3. Missing tesseract returns OCR error when no QR code is present.
+	// 3. Managed TempPrefixExport BMP must survive QR miss so OCR fallback can read it, then be cleaned up.
+	var bmpBuf bytes.Buffer
+	blankImg := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	require.NoError(t, bmp.Encode(&bmpBuf, blankImg))
+	fBMP, err := os.CreateTemp("", TempPrefixExport+"*.bmp")
+	require.NoError(t, err)
+	tempBMPPath := fBMP.Name()
+	_, err = fBMP.Write(bmpBuf.Bytes())
+	require.NoError(t, err)
+	require.NoError(t, fBMP.Close())
+	t.Cleanup(func() { _ = os.Remove(tempBMPPath) })
+
+	binCheck := t.TempDir()
+	writeStub(binCheck, "tesseract", "test -f \"$1\" || exit 2\necho BMP OCR OK")
+	t.Setenv("PATH", binCheck)
+	res = call(t, b, "tools.scan", map[string]any{"srcPath": tempBMPPath})
+	assert.Equal(t, "ocr", res["kind"])
+	assert.Equal(t, "BMP OCR OK", res["text"])
+	assert.Eventually(t, func() bool {
+		_, statErr := os.Stat(tempBMPPath)
+		return os.IsNotExist(statErr)
+	}, time.Second, 5*time.Millisecond)
+
+	// 4. Missing tesseract returns OCR error when no QR code is present.
 	t.Setenv("PATH", t.TempDir())
 	errMsg := callError(t, b, "tools.scan", map[string]any{"srcPath": blankPath})
 	assert.Contains(t, errMsg, "tesseract")
+}
+
+func TestWatchThemeRecoversAfterDirRecreate(t *testing.T) {
+	tmp := t.TempDir()
+	cacheDir := filepath.Join(tmp, "cache")
+	dmsDir := filepath.Join(cacheDir, "dms")
+	colorsPath := filepath.Join(dmsDir, "dms-colors.json")
+	require.NoError(t, os.MkdirAll(dmsDir, 0o755))
+	writeTheme := func(mode, primary string, mtime time.Time) {
+		t.Helper()
+		require.NoError(t, os.MkdirAll(dmsDir, 0o755))
+		data := `{"mode":"` + mode + `","colors":{"` + mode + `":{"primary":"` + primary + `"}}}`
+		require.NoError(t, os.WriteFile(colorsPath, []byte(data), 0o644))
+		require.NoError(t, os.Chtimes(colorsPath, mtime, mtime))
+	}
+	baseTime := time.Now().Truncate(time.Second)
+	writeTheme("light", "#111111", baseTime)
+
+	t.Setenv("XDG_RUNTIME_DIR", tmp)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+	t.Setenv("XDG_CACHE_HOME", cacheDir)
+	b, err := Start(context.Background(), "dux-annotate", "test")
+	require.NoError(t, err)
+	t.Cleanup(b.Close)
+
+	conn, err := net.Dial("unix", b.SocketPath())
+	require.NoError(t, err)
+	defer conn.Close()
+	lines := bufio.NewScanner(conn)
+	require.True(t, lines.Scan(), "capabilities line")
+	_, err = conn.Write([]byte(`{"id":1,"method":"subscribe","params":{"topics":["theme"]}}` + "\n"))
+	require.NoError(t, err)
+	require.True(t, lines.Scan(), "subscribe response")
+
+	waitPrimary := func(want string, timeout time.Duration) {
+		t.Helper()
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(timeout)))
+		for lines.Scan() {
+			var ev struct {
+				Event string `json:"event"`
+				Data  struct {
+					Palette map[string]string `json:"palette"`
+				} `json:"data"`
+			}
+			if json.Unmarshal(lines.Bytes(), &ev) == nil && ev.Event == "theme" && ev.Data.Palette["primary"] == want {
+				return
+			}
+		}
+		t.Fatalf("timed out waiting for theme primary %s (err=%v)", want, lines.Err())
+	}
+
+	waitPrimary("#111111", time.Second)
+
+	// Delete the watched directory, let watchTheme switch to fallback polling, then recreate it.
+	require.NoError(t, os.RemoveAll(dmsDir))
+	time.Sleep(100 * time.Millisecond)
+	writeTheme("dark", "#222222", baseTime.Add(2*time.Second))
+	waitPrimary("#222222", 5*time.Second)
+
+	// Subsequent write must arrive via re-attached fsnotify faster than themePollInterval.
+	writeTheme("light", "#333333", baseTime.Add(4*time.Second))
+	waitPrimary("#333333", time.Second)
 }
 
 func TestEncodePNGFastMatchesStdlib(t *testing.T) {

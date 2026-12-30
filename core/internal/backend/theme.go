@@ -165,7 +165,11 @@ func (b *Backend) watchTheme(ctx context.Context) {
 		}
 		dir := filepath.Dir(p)
 		if dir == watchedDir {
-			return true
+			if _, err := os.Stat(watchedDir); err == nil {
+				return true
+			}
+			_ = watcher.Remove(watchedDir)
+			watchedDir = ""
 		}
 		if watchedDir != "" {
 			_ = watcher.Remove(watchedDir)
@@ -204,6 +208,19 @@ func (b *Backend) watchTheme(ctx context.Context) {
 			if !ok {
 				return
 			}
+			if watchedDir != "" && filepath.Clean(ev.Name) == filepath.Clean(watchedDir) && ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
+				_ = watcher.Remove(watchedDir)
+				watchedDir = ""
+				if ensureWatch() {
+					setFallback(false)
+					if b.theme.reload() {
+						b.publishTheme(b.theme.get())
+					}
+				} else {
+					setFallback(true)
+				}
+				continue
+			}
 			if filepath.Base(ev.Name) != "dms-colors.json" {
 				continue
 			}
@@ -215,6 +232,8 @@ func (b *Backend) watchTheme(ctx context.Context) {
 			}
 			if ensureWatch() {
 				setFallback(false)
+			} else {
+				setFallback(true)
 			}
 		case _, ok := <-watcher.Errors:
 			if !ok {
