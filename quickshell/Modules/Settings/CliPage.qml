@@ -10,7 +10,6 @@ SettingsPage {
     id: root
 
     title: I18n.tr("CLI & IPC")
-    subtitle: I18n.tr("Copy-ready screenshot pipelines, daemon control, and IPC commands")
 
     component CommandCard: SettingsCard {
         id: card

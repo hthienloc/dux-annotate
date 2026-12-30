@@ -10,7 +10,6 @@ SettingsPage {
     id: root
 
     title: I18n.tr("Backdrop & Canvas")
-    subtitle: I18n.tr("Default frame padding, radius, shadow, gradient angle, and guides")
 
     SettingsCard {
         leadsPage: true
@@ -105,6 +104,16 @@ SettingsPage {
     SettingsCard {
         title: I18n.tr("Frame & Backdrop")
 
+        SettingsToggleRow {
+            title: I18n.tr("Auto-Apply Backdrop")
+            keywords: "backdrop auto apply padding radius shadow"
+            searchQuery: root.searchQuery
+            modified: ConfigService.isPrefModified("autoApplyBackdrop", false)
+            onResetRequested: ConfigService.resetPref("autoApplyBackdrop")
+            checked: ConfigService.pref("autoApplyBackdrop", false)
+            onToggled: val => ConfigService.setPref("autoApplyBackdrop", val)
+        }
+
         SettingsButtonGroupRow {
             title: I18n.tr("Default Backdrop Mode")
             keywords: "backdrop frame gradient solid"
@@ -171,16 +180,6 @@ SettingsPage {
             model: ["→", "↘", "↓", "↙"]
             value: String(Math.round(ConfigService.pref("defaultBackdropAngle")))
             onValueSelected: val => ConfigService.setPref("defaultBackdropAngle", Number(val))
-        }
-
-        SettingsToggleRow {
-            title: I18n.tr("Auto-Apply Backdrop")
-            keywords: "backdrop auto apply padding radius shadow"
-            searchQuery: root.searchQuery
-            modified: ConfigService.isPrefModified("autoApplyBackdrop", false)
-            onResetRequested: ConfigService.resetPref("autoApplyBackdrop")
-            checked: ConfigService.pref("autoApplyBackdrop", false)
-            onToggled: val => ConfigService.setPref("autoApplyBackdrop", val)
         }
     }
 

@@ -8,7 +8,6 @@ DFlickable {
     id: root
 
     property string title: ""
-    property string subtitle: ""
     property string searchQuery: ""
     property bool showHeader: true
     default property alias contentData: innerColumn.data
@@ -28,7 +27,7 @@ DFlickable {
 
         Column {
             id: pageHeader
-            visible: root.showHeader && (root.title !== "" || root.subtitle !== "")
+            visible: root.showHeader && root.title !== ""
             width: Math.max(0, parent.width - Style.windowButtonSize - Style.spacingM)
             spacing: Style.spacingXXS
 
@@ -40,15 +39,6 @@ DFlickable {
                 font.weight: Style.fontWeightMedium
                 color: Style.onSurface
                 elide: Text.ElideRight
-            }
-
-            StyledText {
-                width: parent.width
-                visible: root.subtitle !== ""
-                text: root.subtitle
-                font.pixelSize: Style.fontSizeSmall
-                color: Style.onSurfaceVariant
-                wrapMode: Text.WordWrap
             }
         }
 

@@ -11,7 +11,6 @@ SettingsPage {
     id: root
 
     title: I18n.tr("Radial Menu")
-    subtitle: I18n.tr("Quick-access right-click wheel presets and hover behavior")
 
     property int activeSlot: 0
 

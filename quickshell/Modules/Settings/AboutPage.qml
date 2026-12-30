@@ -10,7 +10,6 @@ SettingsPage {
     id: root
 
     title: I18n.tr("About")
-    subtitle: I18n.tr("Material 3 Expressive screenshot annotator for the dux desktop")
 
     property string appVersion: ""
 

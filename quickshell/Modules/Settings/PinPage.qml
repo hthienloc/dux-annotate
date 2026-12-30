@@ -9,7 +9,6 @@ SettingsPage {
     id: root
 
     title: I18n.tr("Pin")
-    subtitle: I18n.tr("Floating always-on-top window behavior")
 
     SettingsCard {
         leadsPage: true

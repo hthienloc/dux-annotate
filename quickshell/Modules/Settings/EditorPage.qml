@@ -11,7 +11,6 @@ SettingsPage {
     id: root
 
     title: I18n.tr("Tools")
-    subtitle: I18n.tr("Default tools, shapes, toolbar, and color palette")
 
     SettingsCard {
         leadsPage: true

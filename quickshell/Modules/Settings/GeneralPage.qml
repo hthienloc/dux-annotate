@@ -9,7 +9,6 @@ SettingsPage {
     id: root
 
     title: I18n.tr("General")
-    subtitle: I18n.tr("Export format, workflow, and OCR recognition")
 
     function commitConfig(key, raw, fallback) {
         const next = raw.trim() || fallback;

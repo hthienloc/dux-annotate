@@ -9,7 +9,6 @@ SettingsPage {
     id: root
 
     title: I18n.tr("Motion & Accessibility")
-    subtitle: I18n.tr("Animations, ripples, focus rings, and readability")
 
     SettingsCard {
         leadsPage: true

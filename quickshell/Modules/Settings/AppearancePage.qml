@@ -9,7 +9,6 @@ SettingsPage {
     id: root
 
     title: I18n.tr("Appearance")
-    subtitle: I18n.tr("Theme, surface shape, typography, and window opacity")
 
     SettingsCard {
         leadsPage: true

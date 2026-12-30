@@ -10,7 +10,6 @@ SettingsPage {
     id: root
 
     title: I18n.tr("Watermark")
-    subtitle: I18n.tr("Default text watermark placement, opacity, and size")
 
     SettingsCard {
         leadsPage: true
