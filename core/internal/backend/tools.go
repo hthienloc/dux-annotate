@@ -115,13 +115,13 @@ func scanQR(ctx context.Context, imgPath string) ([]string, error) {
 	// Retry with grayscale + negated threshold for dark-mode / light-on-dark QR codes.
 	if len(codes) == 0 {
 		if _, lookErr := exec.LookPath("magick"); lookErr == nil {
-			if f, err := os.CreateTemp("", TempPrefixGeneric+"*.inv.png"); err == nil {
-				invPNG := f.Name()
+			if f, err := os.CreateTemp("", TempPrefixGeneric+"*.inv.bmp"); err == nil {
+				invBMP := f.Name()
 				_ = f.Close()
-				defer func() { _ = os.Remove(invPNG) }()
-				prep := exec.CommandContext(ctx, "magick", imgPath, "-colorspace", "Gray", "-negate", "-threshold", "50%", invPNG)
+				defer func() { _ = os.Remove(invBMP) }()
+				prep := exec.CommandContext(ctx, "magick", imgPath, "-colorspace", "Gray", "-negate", "-threshold", "50%", invBMP)
 				if prep.Run() == nil {
-					if retryCodes, retryErr := runZbarimg(ctx, invPNG); retryErr == nil && len(retryCodes) > 0 {
+					if retryCodes, retryErr := runZbarimg(ctx, invBMP); retryErr == nil && len(retryCodes) > 0 {
 						codes = retryCodes
 					}
 				}

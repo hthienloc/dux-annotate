@@ -49,12 +49,35 @@ dux-annotate ipc theme.get
 ## Runtime Pipeline Overview
 
 ```mermaid
-flowchart LR
-    A["Launch (dux-go/shellapp)"] --> B["Open / Decode (Go + QML)"]
-    B --> C["Live Editor (Canvas.Image)"]
-    C --> D["Export: BMP -> Go -> Copy/Save/Scan"]
-    C --> E["Float: PinWindow (GPU frame)"]
-    E --> F["Portal DnD (lazy PNG)"]
+flowchart TD
+    In["DMS / grim+slurp / File / Clipboard"] --> CLI["CLI / IPC (dux-go/shellapp)"]
+    CLI --> Open["editor.open (Go metadata + lazy cached decode)"]
+    Open --> QML["EditorCanvas (lazy Loader, async Image)"]
+
+    subgraph Editor["Live Editor (QML Canvas.Image)"]
+        QML --> Layers["drawingCanvas / overlayCanvas / handlesCanvas (GPU zoom)"]
+        QML --> FrameGPU["GPU Frame / Shadow / Spotlight Shape"]
+    end
+
+    Layers --> Export["exportCanvas -> raw .bmp (1:1 DPR)"]
+
+    Export -->|"Ctrl+C (copy)"| CopyGo["Go: bufio BMP stream -> applyFrame (RGBA copy) -> encodePNGFast"]
+    CopyGo --> Clip["DMS clipboard -> wlclipboard -> wl-copy"]
+    CopyGo -.->|"async goroutine"| Notify["D-Bus Notify (+ preview PNG)"]
+
+    Export -->|"Ctrl+S (save)"| SaveGo{"Format branch"}
+    SaveGo -->|"PNG"| PNG["encodePNGFast / chunk strip"]
+    SaveGo -->|"JPG / PDF"| JPG["Go jpeg.Encode / DCTDecode PDF"]
+    SaveGo -->|"WebP (frameless)"| WebP0["BMP -> magick libwebp"]
+    SaveGo -->|"WebP (framed)"| WebP1["applyFrame -> encodePNGFast -> magick"]
+    PNG & JPG & WebP0 & WebP1 --> Disk["atomicfile -> SaveDir + history.json"]
+    Disk -.->|"async goroutine"| Notify
+
+    Export -->|"Ctrl+F (pin)"| Pin["PinWindow (raw pin BMP + GPU frame)"]
+    Pin -->|"Drag start"| DnD["portal_transfer: stream BMP -> lazy PNG (5 min TTL)"]
+    Pin -->|"Close"| Clean["pin.cleanup"]
+
+    Export -->|"T (scan)"| Scan["tools.scan: zbarimg -> magick *.inv.bmp -> tesseract"]
 ```
 
 ## Performance & Design Decisions
@@ -65,7 +88,7 @@ Status: **Done** (shipped) · **Open** (remaining bottleneck) · **Rejected** (d
 |---|---|---|
 | Ready pipe (`dux-go/shellapp`) | **Done** | Replaced fixed `250 ms` sleep: stub `qs` `258.5 → 14.6 ms` (`-94.3%`). |
 | Lazy `files.Service` init | **Done** | `backend.Start()` cold `p50` `3.94 → 1.24 ms`. |
-| Qt / QML init & load | **Open** | Dominant remaining cold-start cost. |
+| Qt / QML init & load | **Open** | Dominant remaining cold-start cost (`~1.56–1.76 s` cold even after `9ce0684` lazy `editorLoader` and opt-in `watchFiles`; warm daemon opens in `~0.52 s`). |
 | Async QML decode & lazy `loadImage` | **Done** | `editor.open → ui:show` `4.06 → 0.24 ms`; removed sync GUI decode (`58.2 ms`) and eager `Canvas.loadImage` (`50.8 ms`). |
 | `Canvas.Image` backing store | **Done** | `handlesCanvas` `p50` `49 → 33 ms` vs `FramebufferObject` on Intel `Y_TILED_CCS`. |
 | Pre-split stroke + GPU translate | **Done** | `0` mid-drag repaints for `select` whole-stroke move and overlay-safe `Alt`-move. |
@@ -77,10 +100,10 @@ Status: **Done** (shipped) · **Open** (remaining bottleneck) · **Rejected** (d
 | Downsampled shadow (`frame.go`) | **Done** | `2×` (`sigma >= 4`) / `4×` (`sigma >= 8`) mask: `4.6×–24.4×` faster at 4K (`max alpha diff < 0.59/255`). |
 | `applyFrame` RGBA fast-path + async notify | **Done** | Direct `*image.RGBA` slice read + opaque interior row `copy()` eliminates per-pixel `src.At`/`NRGBAModel.Convert`; background goroutine removes D-Bus `notify` wait from IPC response (`998×716` framed gradient save IPC `148 → 77 ms`). |
 | Chunk-level PNG metadata strip | **Done** | Drops ancillary chunks without decode/encode: 4K complex `2,076.9 → 2.54 ms` (`818×`). |
-| Direct file path for `tools.*` | **Done** | `prepareToolImagePath()` feeds `.bmp` straight to `tesseract` / `zbarimg` / `magick` (used by `tools.ocr`, `tools.qr`, `tools.scan`). |
+| Direct file path for `tools.*` | **Done** | `prepareToolImagePath()` feeds `.bmp` straight to `tesseract` / `zbarimg` / `magick`; dark-mode QR retry uses `*.inv.bmp` instead of `*.inv.png` (`600×200` `-41 ms`, `1080p` `-107 ms`, `4K` `-397 ms`). `4K` `magick BMP→WebP` is `~943 ms` (`libwebp` floor). |
 | Cold `exportCanvas.loadImage` / `.bmp` write | **Open** | First export per 4K image: `~136–165 ms` `loadImage` + `~85–109 ms` writing ~31.5 MB `.bmp`. Preloading `loadImage` on idle/first stroke hides decode cost at the expense of an extra RGBA copy (`~32 MiB` 4K, `~127 MiB` 8K); `.bmp` write is near the practical floor for QML → `CGO_ENABLED=0` Go without a C++ helper. |
 | Raw `.bmp` `PinWindow` + GPU frame | **Done** | `dux-annotate-pin-*.bmp` + lazy `Drag.imageSource` + mapped `img.source`: warm 4K total `2,347 → 385 ms` (frameless) / `1,114 → 401–417 ms` (framed); `createObject` `244–285 → 6–8 ms`. |
-| Lazy portal DnD PNG + `pin.cleanup` | **Done** | Transcodes on drag start; deletes temp DnD PNG after `5 min` (`dndTempCleanupDelay`); `pin.cleanup` removes unused closed pin BMPs. |
+| Lazy portal DnD PNG + `pin.cleanup` | **Done** | Transcodes on drag start via streaming `decodeImagePayloadWithFrame` (avoids extra 24–32 MiB `os.ReadFile` copy at 4K); deletes temp DnD PNG after `5 min` (`dndTempCleanupDelay`); `pin.cleanup` removes unused closed pin BMPs. |
 | `pin.insets` / `theme.reload` / `history` / `config` | **Done** | All sub-millisecond (`0.002–0.351 ms` `p50`); no extra caching or `fsnotify` needed. |
 
 **Rejected approaches:**

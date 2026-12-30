@@ -599,10 +599,10 @@ func TestToolsQRInvertedFallback(t *testing.T) {
 	b := startBackend(t)
 	binDir := t.TempDir()
 
-	// Stub zbarimg: exit 4 (no code found) for normal images, print decoded URL for *.inv.png.
+	// Stub zbarimg: exit 4 (no code found) for normal images, print decoded URL for *.inv.bmp.
 	zbar := filepath.Join(binDir, "zbarimg")
 	require.NoError(t, os.WriteFile(zbar, []byte(
-		"#!/bin/sh\ncase \"$3\" in *.inv.png) echo 'https://example.com/qr'; exit 0;; *) exit 4;; esac\n",
+		"#!/bin/sh\ncase \"$3\" in *.inv.bmp) echo 'https://example.com/qr'; exit 0;; *) exit 4;; esac\n",
 	), 0o755))
 
 	// Stub magick: record args and create the output file (last arg).
