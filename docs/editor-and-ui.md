@@ -6,7 +6,7 @@
 - **`Modules/MainWindow.qml`**: main window, header, shortcuts, toast, modals (`SettingsModal`, `HistoryView`, scan result, shortcuts, file picker).
 - **`Modules/HistoryView.qml`**: recent captures drawer (`HistoryActionPill.qml`, `HistoryGridMath.js`, `HistoryThumbTile.qml`).
 - **`Modules/Editor/`**: `EditorState`, `EditorCanvas`, `EditorToolbar`, `CropOverlay`, `RadialMenu`, `BackgroundPopover`, `ToolOptionsPopover`, `WatermarkPopover`, and `core/` (`Constants.js`, `CropMath.js`, `DrawingRenderer.js`, `DrawMouseArea.qml`, `Helpers.js`, `InlineTextEditor.qml`, `PalettePresets.js`).
-- **`Modules/Floating/PinWindow.qml`**: Wayland layer-shell pin window (wheel zoom, `Ctrl`/`Shift`+wheel opacity, edge-docking pill, GPU frames, portal DnD).
+- **`Modules/Floating/PinWindow.qml`**: Wayland layer-shell pin window (wheel zoom, edge-docking pill, GPU frames, portal DnD).
 - **`Modules/Settings/`**: `SettingsModal`, `SettingsSidebar`, `Settings*Row` primitives, and 11 pages: `General`, `Appearance`, `MotionA11y`, `Editor`, `Backdrop`, `Watermark`, `RadialMenu`, `Pin`, `Shortcuts` (`ShortcutsCliPage.qml` + `ShortcutsData.js`), `CLI & IPC` (`CliPage.qml`), `About`.
 
 ## Tools (`Constants.js`)

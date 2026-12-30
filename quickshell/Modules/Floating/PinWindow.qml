@@ -32,7 +32,6 @@ PanelWindow {
     readonly property bool frameActive: showFrame && imageLoaded
     readonly property real effectiveFrameRadius: frameRadius * frameScale
     readonly property real innerCornerRadius: Math.max(0, container.radius - borderSize)
-    property real imageOpacity: 1.0
     property bool alwaysOnTop: ConfigService.pref("pinAlwaysOnTop", true)
     property var getOpenPins: null
     property bool isMinimized: false
@@ -675,12 +674,6 @@ PanelWindow {
             if (pinWindow.isMinimized || img.implicitWidth <= 0 || img.implicitHeight <= 0)
                 return;
 
-            if (wheel.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)) {
-                const delta = wheel.angleDelta.y > 0 ? 0.08 : -0.08;
-                pinWindow.imageOpacity = Math.max(0.2, Math.min(1.0, pinWindow.imageOpacity + delta));
-                return;
-            }
-
             pinWindow.isScaling = true;
             scaleTimer.restart();
 
@@ -849,7 +842,7 @@ PanelWindow {
             smooth: true
             mipmap: true
             antialiasing: true
-            opacity: (!pinWindow.isMinimized && pinWindow.imageLoaded) ? pinWindow.imageOpacity : 0
+            opacity: (!pinWindow.isMinimized && pinWindow.imageLoaded) ? 1.0 : 0
             visible: opacity > 0
 
             layer.enabled: img.visible && imgMask.radius > 0
