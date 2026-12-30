@@ -22,7 +22,7 @@ CLI entry points live in `core/cmd/dux-annotate/` (`main.go`, `commands.go`, `ip
 | `history.go` | Bounded `history.json` store (max `100` items), prunes missing temp entries |
 | `notify.go` | Direct D-Bus `org.freedesktop.Notifications.Notify` (preserves `desktop-entry` and `image-path`) |
 | `portal_transfer.go` | `org.freedesktop.portal.FileTransfer` DnD sessions, lazy `.bmp`→`.png`, `5 min` temp cleanup delay |
-| `theme.go` | Polls `dms-colors.json` every `2s` (`themePollInterval`) |
+| `theme.go` | Watches `dms-colors.json` via `fsnotify` (falls back to `2s` poll when dir is absent) |
 | `tools.go` | `tesseract` OCR, `zbarimg` QR (pure-Go dark-mode retry), `tools.scan` |
 
 ## IPC Routes

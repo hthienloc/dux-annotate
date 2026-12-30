@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/duxlabs-dev/dux-go/paths"
+	"github.com/fsnotify/fsnotify"
 )
 
 type dmsColorsFile struct {
@@ -48,19 +50,28 @@ func (s *themeStore) reload() bool {
 	defer s.reloadMu.Unlock()
 
 	pathChanged := false
-	if s.path == "" {
-		s.path = findDMSColorsPath()
-		if s.path == "" {
+	s.mu.RLock()
+	curPath := s.path
+	s.mu.RUnlock()
+	if curPath == "" {
+		curPath = findDMSColorsPath()
+		if curPath == "" {
 			return false
 		}
+		s.mu.Lock()
+		s.path = curPath
+		s.mu.Unlock()
 		pathChanged = true
 	}
-	info, err := os.Stat(s.path)
+	info, err := os.Stat(curPath)
 	if err != nil {
-		if alt := findDMSColorsPath(); alt != "" && alt != s.path {
-			s.path = alt
+		if alt := findDMSColorsPath(); alt != "" && alt != curPath {
+			curPath = alt
+			s.mu.Lock()
+			s.path = curPath
+			s.mu.Unlock()
 			pathChanged = true
-			info, err = os.Stat(s.path)
+			info, err = os.Stat(curPath)
 		}
 		if err != nil {
 			return false
@@ -73,7 +84,7 @@ func (s *themeStore) reload() bool {
 		return false
 	}
 
-	raw, err := os.ReadFile(s.path)
+	raw, err := os.ReadFile(curPath)
 	if err != nil {
 		return false
 	}
@@ -107,6 +118,13 @@ func (s *themeStore) get() ThemePayload {
 	return s.current
 }
 
+func (s *themeStore) filePath() string {
+	s.mu.RLock()
+	p := s.path
+	s.mu.RUnlock()
+	return p
+}
+
 func (b *Backend) publishTheme(t ThemePayload) {
 	b.bus.Publish("theme", t)
 }
@@ -116,7 +134,7 @@ func (b *Backend) handleThemeGet(_ context.Context, w *ipc.ConnWriter, req ipc.R
 	w.Respond(req.ID, b.theme.get())
 }
 
-func (b *Backend) watchTheme(ctx context.Context) {
+func (b *Backend) pollTheme(ctx context.Context) {
 	ticker := time.NewTicker(themePollInterval)
 	defer ticker.Stop()
 	for {
@@ -126,6 +144,88 @@ func (b *Backend) watchTheme(ctx context.Context) {
 		case <-ticker.C:
 			if b.theme.reload() {
 				b.publishTheme(b.theme.get())
+			}
+		}
+	}
+}
+
+func (b *Backend) watchTheme(ctx context.Context) {
+	watcher, err := fsnotify.NewWatcher()
+	if err != nil {
+		b.pollTheme(ctx)
+		return
+	}
+	defer func() { _ = watcher.Close() }()
+
+	watchedDir := ""
+	ensureWatch := func() bool {
+		p := b.theme.filePath()
+		if p == "" {
+			return false
+		}
+		dir := filepath.Dir(p)
+		if dir == watchedDir {
+			return true
+		}
+		if watchedDir != "" {
+			_ = watcher.Remove(watchedDir)
+		}
+		if err := watcher.Add(dir); err != nil {
+			watchedDir = ""
+			return false
+		}
+		watchedDir = dir
+		return true
+	}
+
+	var ticker *time.Ticker
+	var fallback <-chan time.Time
+	setFallback := func(on bool) {
+		if on && ticker == nil {
+			ticker = time.NewTicker(themePollInterval)
+			fallback = ticker.C
+		} else if !on && ticker != nil {
+			ticker.Stop()
+			ticker = nil
+			fallback = nil
+		}
+	}
+	defer setFallback(false)
+
+	if !ensureWatch() {
+		setFallback(true)
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev, ok := <-watcher.Events:
+			if !ok {
+				return
+			}
+			if filepath.Base(ev.Name) != "dms-colors.json" {
+				continue
+			}
+			if ev.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) == 0 {
+				continue
+			}
+			if b.theme.reload() {
+				b.publishTheme(b.theme.get())
+			}
+			if ensureWatch() {
+				setFallback(false)
+			}
+		case _, ok := <-watcher.Errors:
+			if !ok {
+				return
+			}
+		case <-fallback:
+			if b.theme.reload() {
+				b.publishTheme(b.theme.get())
+			}
+			if ensureWatch() {
+				setFallback(false)
 			}
 		}
 	}
