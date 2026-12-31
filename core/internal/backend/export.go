@@ -33,6 +33,22 @@ func isBMP(raw []byte) bool {
 	return len(raw) >= 2 && raw[0] == 'B' && raw[1] == 'M'
 }
 
+// needsPNGTranscode reports whether raw is a raw BMP/PPM capture that must be re-encoded before it is handed out as PNG.
+func needsPNGTranscode(raw []byte) bool {
+	return isBMP(raw) || IsPPM(raw)
+}
+
+// tempExtFor returns the temp-file extension matching a raw BMP/PPM capture (PNG otherwise).
+func tempExtFor(raw []byte) string {
+	switch {
+	case isBMP(raw):
+		return ".bmp"
+	case IsPPM(raw):
+		return ".ppm"
+	}
+	return ".png"
+}
+
 func writePNGChunk(buf *bytes.Buffer, name string, data []byte) {
 	var hdr [4]byte
 	binary.BigEndian.PutUint32(hdr[:], uint32(len(data)))
@@ -118,17 +134,17 @@ func encodePNGFast(img image.Image) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func maybeTranscodeBMPToPNG(raw []byte) ([]byte, bool, error) {
-	if !isBMP(raw) {
+func maybeTranscodeToPNG(raw []byte) ([]byte, bool, error) {
+	if !needsPNGTranscode(raw) {
 		return raw, false, nil
 	}
-	img, err := bmp.Decode(bytes.NewReader(raw))
+	img, err := decodeImageBytes(raw)
 	if err != nil {
-		return nil, false, fmt.Errorf("failed to decode BMP payload: %w", err)
+		return nil, false, err
 	}
 	encoded, err := encodePNGFast(img)
 	if err != nil {
-		return nil, false, fmt.Errorf("failed to encode PNG from BMP: %w", err)
+		return nil, false, fmt.Errorf("failed to encode PNG: %w", err)
 	}
 	return encoded, true, nil
 }
@@ -180,33 +196,20 @@ func decodeRawImagePayload(params map[string]any) ([]byte, error) {
 }
 
 func decodeImageBytes(raw []byte) (image.Image, error) {
-	var (
-		img image.Image
-		err error
-	)
-	if isBMP(raw) {
-		img, err = bmp.Decode(bytes.NewReader(raw))
-	} else {
-		img, _, err = image.Decode(bytes.NewReader(raw))
-	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to decode image payload: %w", err)
-	}
-	return img, nil
+	return decodeImageBuffered(bufio.NewReader(bytes.NewReader(raw)), isBMP(raw))
 }
 
 func transcodePNGWithFrame(raw []byte, frameOpts *frameOptions) ([]byte, bool, error) {
 	if frameOpts == nil {
-		return maybeTranscodeBMPToPNG(raw)
+		return maybeTranscodeToPNG(raw)
 	}
 	img, err := decodeImageBytes(raw)
 	if err != nil {
 		return nil, false, err
 	}
-	framed := applyFrame(img, frameOpts)
-	encoded, err := encodePNGFast(framed)
+	encoded, err := encodePNGFast(applyFrame(img, frameOpts))
 	if err != nil {
-		return nil, false, fmt.Errorf("failed to encode framed PNG: %w", err)
+		return nil, false, fmt.Errorf("failed to encode PNG: %w", err)
 	}
 	return encoded, true, nil
 }
@@ -220,14 +223,15 @@ func hasInlineImagePayload(params map[string]any) bool {
 }
 
 func decodeImageBuffered(br *bufio.Reader, fileIsBMP bool) (image.Image, error) {
+	var (
+		img image.Image
+		err error
+	)
 	if fileIsBMP {
-		img, err := bmp.Decode(br)
-		if err != nil {
-			return nil, fmt.Errorf("failed to decode BMP payload: %w", err)
-		}
-		return img, nil
+		img, err = bmp.Decode(br)
+	} else {
+		img, _, err = image.Decode(br)
 	}
-	img, _, err := image.Decode(br)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode image payload: %w", err)
 	}
@@ -243,8 +247,8 @@ func decodeImageFile(path string) (image.Image, bool, error) {
 	}
 	defer f.Close()
 	br := bufio.NewReaderSize(f, 1<<20)
-	hdr, peekErr := br.Peek(2)
-	fileIsBMP := peekErr == nil && isBMP(hdr)
+	hdr, _ := br.Peek(2)
+	fileIsBMP := isBMP(hdr)
 	img, err := decodeImageBuffered(br, fileIsBMP)
 	if err != nil {
 		return nil, false, err
@@ -252,8 +256,8 @@ func decodeImageFile(path string) (image.Image, bool, error) {
 	return img, fileIsBMP, nil
 }
 
-// encodeImageFilePNG reads absPath once, preserving raw non-BMP bytes when no
-// frame is requested and encoding BMP or framed images as PNG.
+// encodeImageFilePNG reads absPath once, preserving raw bytes for non-BMP/non-PPM files
+// when no frame is requested, and encoding BMP, PPM, or framed images as PNG.
 func encodeImageFilePNG(absPath string, frameOpts *frameOptions) ([]byte, bool, error) {
 	f, err := os.Open(absPath)
 	if err != nil {
@@ -261,9 +265,9 @@ func encodeImageFilePNG(absPath string, frameOpts *frameOptions) ([]byte, bool, 
 	}
 	defer f.Close()
 	br := bufio.NewReaderSize(f, 1<<20)
-	hdr, peekErr := br.Peek(2)
-	fileIsBMP := peekErr == nil && isBMP(hdr)
-	if frameOpts == nil && !fileIsBMP {
+	hdr, _ := br.Peek(3)
+	fileIsBMP := isBMP(hdr)
+	if frameOpts == nil && !needsPNGTranscode(hdr) {
 		var buf bytes.Buffer
 		if info, err := f.Stat(); err == nil && info.Mode().IsRegular() && info.Size() > 0 && info.Size() <= 512<<20 {
 			buf.Grow(int(info.Size()))
@@ -278,15 +282,11 @@ func encodeImageFilePNG(absPath string, frameOpts *frameOptions) ([]byte, bool, 
 		return nil, false, err
 	}
 	if frameOpts != nil {
-		encoded, err := encodePNGFast(applyFrame(img, frameOpts))
-		if err != nil {
-			return nil, false, fmt.Errorf("failed to encode framed PNG: %w", err)
-		}
-		return encoded, true, nil
+		img = applyFrame(img, frameOpts)
 	}
 	encoded, err := encodePNGFast(img)
 	if err != nil {
-		return nil, false, fmt.Errorf("failed to encode PNG from BMP: %w", err)
+		return nil, false, fmt.Errorf("failed to encode PNG: %w", err)
 	}
 	return encoded, true, nil
 }

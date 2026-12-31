@@ -103,7 +103,7 @@ func pinInput(target string) error {
 
 func stdinTempExt(head []byte) string {
 	switch {
-	case len(head) >= 3 && head[0] == 'P' && head[1] == '6' && (head[2] == '\n' || head[2] == '\r' || head[2] == ' ' || head[2] == '\t'):
+	case backend.IsPPM(head):
 		return ".ppm"
 	case len(head) >= 3 && head[0] == 0xFF && head[1] == 0xD8 && head[2] == 0xFF:
 		return ".jpg"
@@ -119,7 +119,7 @@ func stdinTempExt(head []byte) string {
 func writeStdinTempFile() (string, error) {
 	br := bufio.NewReaderSize(os.Stdin, 256*1024)
 	head, err := br.Peek(16)
-	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, bufio.ErrBufferFull) {
+	if err != nil && !errors.Is(err, io.EOF) {
 		return "", fmt.Errorf("read stdin: %w", err)
 	}
 	if len(head) == 0 {

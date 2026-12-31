@@ -31,11 +31,7 @@ func prepareToolImagePath(params map[string]any) (string, func(), error) {
 	if err != nil {
 		return "", nil, err
 	}
-	ext := ".png"
-	if isBMP(raw) {
-		ext = ".bmp"
-	}
-	tmpPath, err := writeTempFile(TempPrefixGeneric+"*"+ext, raw)
+	tmpPath, err := writeTempFile(TempPrefixGeneric+"*"+tempExtFor(raw), raw)
 	if err != nil {
 		return "", nil, err
 	}

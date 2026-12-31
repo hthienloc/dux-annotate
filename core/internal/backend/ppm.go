@@ -10,21 +10,57 @@ import (
 	"strconv"
 )
 
-const maxPPMDim = 1 << 15
+const (
+	maxPPMDim         = 1 << 15
+	maxPPMPixels      = 1 << 26 // 64 MP cap (~256 MiB RGBA) prevents header allocation bombs.
+	maxPPMHeaderBytes = 64 << 10
+)
 
 func init() {
-	image.RegisterFormat("ppm", "P6", decodePPM, decodePPMConfig)
+	for _, magic := range []string{"P6 ", "P6\t", "P6\r", "P6\n", "P6\v", "P6\f", "P6#"} {
+		image.RegisterFormat("ppm", magic, decodePPM, decodePPMConfig)
+	}
 }
 
 func isPPMWhitespace(b byte) bool {
-	return b == ' ' || b == '\t' || b == '\r' || b == '\n'
+	return b == ' ' || b == '\t' || b == '\r' || b == '\n' || b == '\v' || b == '\f'
+}
+
+// IsPPM reports whether raw begins with a binary P6 PPM magic followed by whitespace or '#'.
+func IsPPM(raw []byte) bool {
+	return len(raw) >= 3 && raw[0] == 'P' && raw[1] == '6' && (isPPMWhitespace(raw[2]) || raw[2] == '#')
+}
+
+func readPPMByte(br *bufio.Reader, remaining *int) (byte, error) {
+	if *remaining <= 0 {
+		return 0, errors.New("ppm: header exceeds limit")
+	}
+	b, err := br.ReadByte()
+	if err != nil {
+		return 0, err
+	}
+	*remaining--
+	return b, nil
+}
+
+// skipPPMComment consumes bytes until '\n' (not '\r') so CRLF endings do not leave '\n' as pixel data.
+func skipPPMComment(br *bufio.Reader, remaining *int) error {
+	for {
+		c, err := readPPMByte(br, remaining)
+		if err != nil {
+			return err
+		}
+		if c == '\n' {
+			return nil
+		}
+	}
 }
 
 // readPPMToken skips leading whitespace and '#' comments, then reads one token
-// and leaves the single trailing delimiter byte to be inspected by the caller.
-func readPPMToken(br *bufio.Reader) (string, byte, error) {
+// and returns its single trailing delimiter byte ('#' when unread).
+func readPPMToken(br *bufio.Reader, remaining *int) (string, byte, error) {
 	for {
-		b, err := br.ReadByte()
+		b, err := readPPMByte(br, remaining)
 		if err != nil {
 			return "", 0, err
 		}
@@ -32,20 +68,14 @@ func readPPMToken(br *bufio.Reader) (string, byte, error) {
 			continue
 		}
 		if b == '#' {
-			for {
-				c, err := br.ReadByte()
-				if err != nil {
-					return "", 0, err
-				}
-				if c == '\n' {
-					break
-				}
+			if err := skipPPMComment(br, remaining); err != nil {
+				return "", 0, err
 			}
 			continue
 		}
 		tok := []byte{b}
 		for {
-			c, err := br.ReadByte()
+			c, err := readPPMByte(br, remaining)
 			if err != nil {
 				return "", 0, err
 			}
@@ -56,7 +86,8 @@ func readPPMToken(br *bufio.Reader) (string, byte, error) {
 				if err := br.UnreadByte(); err != nil {
 					return "", 0, err
 				}
-				return string(tok), 0, nil
+				*remaining++
+				return string(tok), '#', nil
 			}
 			tok = append(tok, c)
 			if len(tok) > 32 {
@@ -66,53 +97,60 @@ func readPPMToken(br *bufio.Reader) (string, byte, error) {
 	}
 }
 
+// parsePPMUint accepts plain decimal digits only (strconv.Atoi would also allow a sign).
+func parsePPMUint(tok string) (int, error) {
+	for i := range len(tok) {
+		if tok[i] < '0' || tok[i] > '9' {
+			return 0, fmt.Errorf("invalid integer %q", tok)
+		}
+	}
+	return strconv.Atoi(tok)
+}
+
 func readPPMHeader(r io.Reader) (width, height int, br *bufio.Reader, err error) {
 	if existing, ok := r.(*bufio.Reader); ok {
 		br = existing
 	} else {
 		br = bufio.NewReader(r)
 	}
-	magic, _, err := readPPMToken(br)
+	remaining := maxPPMHeaderBytes
+	magic, _, err := readPPMToken(br, &remaining)
 	if err != nil {
 		return 0, 0, nil, fmt.Errorf("ppm: read magic: %w", err)
 	}
 	if magic != "P6" {
 		return 0, 0, nil, fmt.Errorf("ppm: unsupported magic %q", magic)
 	}
-	wTok, _, err := readPPMToken(br)
+	wTok, _, err := readPPMToken(br, &remaining)
 	if err != nil {
 		return 0, 0, nil, fmt.Errorf("ppm: read width: %w", err)
 	}
-	hTok, _, err := readPPMToken(br)
+	hTok, _, err := readPPMToken(br, &remaining)
 	if err != nil {
 		return 0, 0, nil, fmt.Errorf("ppm: read height: %w", err)
 	}
-	mTok, delim, err := readPPMToken(br)
+	mTok, delim, err := readPPMToken(br, &remaining)
 	if err != nil {
 		return 0, 0, nil, fmt.Errorf("ppm: read maxval: %w", err)
 	}
-	width, err = strconv.Atoi(wTok)
+	width, err = parsePPMUint(wTok)
 	if err != nil || width <= 0 || width > maxPPMDim {
 		return 0, 0, nil, fmt.Errorf("ppm: invalid width %q", wTok)
 	}
-	height, err = strconv.Atoi(hTok)
+	height, err = parsePPMUint(hTok)
 	if err != nil || height <= 0 || height > maxPPMDim {
 		return 0, 0, nil, fmt.Errorf("ppm: invalid height %q", hTok)
 	}
-	maxVal, err := strconv.Atoi(mTok)
+	if int64(width)*int64(height) > maxPPMPixels {
+		return 0, 0, nil, fmt.Errorf("ppm: image too large (%dx%d)", width, height)
+	}
+	maxVal, err := parsePPMUint(mTok)
 	if err != nil || maxVal != 255 {
 		return 0, 0, nil, fmt.Errorf("ppm: unsupported maxval %q", mTok)
 	}
-	// If maxval was followed immediately by '#', consume up to the newline ending the comment.
-	if delim == 0 {
-		for {
-			c, err := br.ReadByte()
-			if err != nil {
-				return 0, 0, nil, fmt.Errorf("ppm: read header comment: %w", err)
-			}
-			if c == '\n' {
-				break
-			}
+	if delim == '#' {
+		if err := skipPPMComment(br, &remaining); err != nil {
+			return 0, 0, nil, fmt.Errorf("ppm: read header comment: %w", err)
 		}
 	}
 	return width, height, br, nil

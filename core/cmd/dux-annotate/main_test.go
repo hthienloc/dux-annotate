@@ -75,7 +75,7 @@ func TestWriteStdinTempFile(t *testing.T) {
 	assert.Equal(t, want, got)
 	assert.Equal(t, ".png", filepath.Ext(tmpPath))
 
-	// PPM magic bytes get a .ppm extension.
+	// PPM magic bytes get a .ppm extension and preserve full content after Peek.
 	ppm := []byte("P6\n1 1\n255\n\x01\x02\x03")
 	rPPM, wPPM, err := os.Pipe()
 	require.NoError(t, err)
@@ -88,12 +88,19 @@ func TestWriteStdinTempFile(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.Remove(ppmPath) })
 	assert.Equal(t, ".ppm", filepath.Ext(ppmPath))
+	gotPPM, err := os.ReadFile(ppmPath)
+	require.NoError(t, err)
+	assert.Equal(t, ppm, gotPPM)
 }
 
 func TestStdinTempExt(t *testing.T) {
 	assert.Equal(t, ".ppm", stdinTempExt([]byte("P6\n10 10\n255\n")))
+	assert.Equal(t, ".ppm", stdinTempExt([]byte("P6#comment\n")))
+	assert.Equal(t, ".ppm", stdinTempExt([]byte("P6\f1 1\n255\n")))
 	assert.Equal(t, ".jpg", stdinTempExt([]byte{0xFF, 0xD8, 0xFF, 0xE0}))
 	assert.Equal(t, ".webp", stdinTempExt([]byte("RIFF\x00\x00\x00\x00WEBP")))
 	assert.Equal(t, ".bmp", stdinTempExt([]byte("BM\x00\x00")))
 	assert.Equal(t, ".png", stdinTempExt([]byte("\x89PNG\r\n\x1a\n")))
+	assert.Equal(t, ".png", stdinTempExt([]byte("P6")))
+	assert.Equal(t, ".png", stdinTempExt([]byte("P6x")))
 }

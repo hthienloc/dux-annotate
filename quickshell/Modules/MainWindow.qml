@@ -963,7 +963,7 @@ FloatingWindow {
                 readonly property bool hasRecent: recentItems.length > 0
                 readonly property bool isWide: hasRecent && workspace.width >= 900
                 readonly property int galleryCols: isWide ? 3 : (workspace.width >= 560 ? 3 : 2)
-                readonly property var imageFilePattern: /\.(png|jpe?g|webp|bmp|gif|tiff?)$/i
+                readonly property var imageFilePattern: /\.(png|jpe?g|webp|bmp|gif|tiff?|ppm)$/i
 
                 function pinPath(path) {
                     Backend.call("pin.open", { "path": path }, res => {
