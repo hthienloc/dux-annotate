@@ -292,6 +292,9 @@ func encodeImageFilePNG(absPath string, frameOpts *frameOptions) ([]byte, bool, 
 }
 
 func shouldRemoveTempExport(safePath string, params map[string]any, err error) bool {
+	if keepTemp, _ := params["keepTemp"].(bool); keepTemp {
+		return false
+	}
 	deleteTemp, _ := params["deleteTemp"].(bool)
 	if !isTempExportFile(safePath, deleteTemp) {
 		return false

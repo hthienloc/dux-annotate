@@ -346,6 +346,24 @@ FloatingWindow {
         );
     }
 
+    function copyAndSaveComposite() {
+        const shouldClose = Boolean(ConfigService.config.closeOnCopy || ConfigService.config.closeOnSave);
+        exportComposite(
+            shouldClose,
+            (srcPath, notify, frame, cb) => {
+                CaptureService.copyImage(srcPath, copyRes => {
+                    CaptureService.saveImage(srcPath, "", ConfigService.config.defaultFormat, saveRes => {
+                        if (copyRes && copyRes.error)
+                            cb(copyRes);
+                        else
+                            cb(saveRes);
+                    }, notify, frame);
+                }, false, frame, true);
+            },
+            res => I18n.tr("Copied & saved: ") + (res && res.path ? res.path : "")
+        );
+    }
+
     function pinComposite() {
         if (!editorCanvas)
             return;
@@ -695,7 +713,7 @@ FloatingWindow {
                 [Qt.Key_Space]: () => {
                     if (event.isAutoRepeat || editorState.isTyping)
                         return false;
-                    editorState.showAnnotations = false;
+                    window.copyAndSaveComposite();
                     return true;
                 },
                 [Qt.Key_Escape]: () => handleEscapeAction(),
@@ -727,8 +745,6 @@ FloatingWindow {
                 editorState.enableMagnifier = false;
             else if (event.key === Qt.Key_Alt && !event.isAutoRepeat)
                 editorState.altMoveActive = false;
-            else if (event.key === Qt.Key_Space && !event.isAutoRepeat && !editorState.isTyping)
-                editorState.showAnnotations = true;
         }
 
         Keys.onTabPressed: event => {

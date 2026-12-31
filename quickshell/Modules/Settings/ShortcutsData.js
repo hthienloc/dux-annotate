@@ -36,7 +36,6 @@ function sections(i18n) {
             "items": [
                 { "label": i18n.tr("Pan Canvas"), "desc": "", "keys": ["Ctrl + Drag"] },
                 { "label": i18n.tr("Move Selected Stroke"), "desc": i18n.tr("Hold Alt to move selected stroke with cursor"), "keys": ["Alt"] },
-                { "label": i18n.tr("Peek Original"), "desc": i18n.tr("Hold to hide annotations temporarily"), "keys": ["Space"] },
                 { "label": i18n.tr("Zoom In / Out"), "desc": "", "keys": ["Ctrl + Scroll", "+ / -"] },
                 { "label": i18n.tr("Reset Zoom"), "desc": "", "keys": ["0", "Ctrl+0"] },
                 { "label": i18n.tr("Crop Mode"), "desc": i18n.tr("Hold Shift to constrain 1:1"), "keys": ["Ctrl", "X"] },
@@ -46,6 +45,7 @@ function sections(i18n) {
                 { "label": i18n.tr("Flip Horizontal / Vertical"), "desc": "", "keys": ["Shift", "H / V"] },
                 { "label": i18n.tr("Copy Image"), "desc": "", "keys": ["Ctrl", "C"] },
                 { "label": i18n.tr("Save Image"), "desc": "", "keys": ["Ctrl", "S"] },
+                { "label": i18n.tr("Copy & Save Image"), "desc": "", "keys": ["Space"] },
                 { "label": i18n.tr("Pin to Screen"), "desc": "", "keys": ["Ctrl", "F"] },
                 { "label": i18n.tr("Open File / Clipboard"), "desc": "", "keys": ["Ctrl", "O / V"] },
                 { "label": i18n.tr("History Drawer"), "desc": "", "keys": ["Ctrl", "H"] }

@@ -69,7 +69,6 @@ The `eraser` tool was removed; use `Del`/`Backspace` or middle-click on a stroke
 | `Del` / `Backspace` / Middle-click | Delete selection or middle-clicked stroke (cancels active paste preview) |
 | `Ctrl+Drag` | Pan canvas |
 | Hold `Alt` | Move stroke with cursor (GPU translate for overlay-safe strokes) |
-| Hold `Space` | Peek original image (hides annotations) |
 | `Ctrl+Scroll`, `+` / `-`, `Ctrl++` / `Ctrl+-` | Zoom in / out (`Shift+Scroll` on zoom chip uses `1.05×` fine step) |
 | `Ctrl+Double-click` (or empty double-click) | Toggle zoom / reset (`select` / `text` for empty double-click) |
 | `0`, `Ctrl+0` | Reset zoom |
@@ -79,5 +78,6 @@ The `eraser` tool was removed; use `Del`/`Backspace` or middle-click on a stroke
 | `Ctrl+←` / `Ctrl+→` | Rotate 90° left / right |
 | `Shift+H` / `Shift+V` | Flip horizontal / vertical |
 | `Ctrl+C` / `Ctrl+S` | Copy / Save image |
+| `Space` | Copy & Save image |
 | `Ctrl+F` | Pin to `PinWindow` |
 | `Ctrl+O` / `Ctrl+V` / `Ctrl+H` | Open file / clipboard / history drawer |

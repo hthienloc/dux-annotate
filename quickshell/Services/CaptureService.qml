@@ -41,12 +41,14 @@ Singleton {
         return { "srcPath": dataOrPath };
     }
 
-    function copyImage(dataOrPath, callback, notify, frame) {
+    function copyImage(dataOrPath, callback, notify, frame, keepTemp) {
         const params = payloadParams(dataOrPath);
         if (notify)
             params.notify = true;
         if (frame)
             params.frame = frame;
+        if (keepTemp)
+            params.keepTemp = true;
         Backend.call("export.copy", params, res => {
             if (res?.error) {
                 root.exportFailed(res.error);
