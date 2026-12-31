@@ -1148,6 +1148,88 @@ Item {
                 color: Style.inverseOnSurface
             }
         }
+
+        // Annotations hidden status pill (click or press X to restore)
+        StyledRect {
+            id: annotationsHiddenPill
+            visible: opacity > 0
+            opacity: !root.editorState.showAnnotations ? 1 : 0
+            z: 36
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: Style.spacingM
+            implicitWidth: annotationsHiddenRow.implicitWidth + Style.spacingM * 2
+            implicitHeight: Math.max(Style.spacingL + Style.spacingXS, annotationsHiddenRow.implicitHeight + Style.spacingXS * 2)
+            radius: height / 2
+            color: Style.inverseSurface
+            border.width: Style.outlineWidth
+            border.color: Style.withAlpha(Style.inverseOnSurface, 0.16)
+
+            Behavior on opacity {
+                enabled: !Style.reduceMotion
+                DAnim {
+                    duration: Style.expressiveDurations.expressiveFastEffects
+                    easing.bezierCurve: Style.expressiveCurves.expressiveFastEffects
+                }
+            }
+
+            ElevationShadow {
+                anchors.fill: parent
+                z: -1
+                level: Style.elevationLevel2
+                targetColor: annotationsHiddenPill.color
+                targetRadius: annotationsHiddenPill.radius
+            }
+
+            Row {
+                id: annotationsHiddenRow
+                anchors.centerIn: parent
+                spacing: Style.spacingXS
+
+                DIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "visibility_off"
+                    size: Style.iconSizeSmall
+                    color: Style.inverseOnSurface
+                }
+
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: I18n.tr("Annotations hidden")
+                    font.pixelSize: Style.fontSizeSmall
+                    font.weight: Style.fontWeightMedium
+                    color: Style.inverseOnSurface
+                }
+
+                StyledRect {
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: Math.max(implicitHeight, hiddenKeyLabel.implicitWidth + Style.spacingXS * 2)
+                    implicitHeight: Math.ceil(hiddenKeyLabel.implicitHeight) + Style.spacingXXS
+                    radius: Style.cornerRadiusXS
+                    color: Style.withAlpha(Style.inverseOnSurface, 0.16)
+
+                    StyledText {
+                        id: hiddenKeyLabel
+                        anchors.centerIn: parent
+                        text: "X"
+                        font.pixelSize: Style.fontSizeXSmall
+                        font.weight: Style.fontWeightMedium
+                        color: Style.inverseOnSurface
+                    }
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                enabled: !root.editorState.showAnnotations
+                onClicked: {
+                    root.editorState.showAnnotations = true;
+                    if (root.focusTarget)
+                        root.focusTarget.forceActiveFocus();
+                }
+            }
+        }
     }
 
     RadialMenu {
