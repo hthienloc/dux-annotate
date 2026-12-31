@@ -41,29 +41,6 @@ Item {
         }
     }
 
-    MouseArea {
-        anchors.fill: parent
-        z: -2
-        visible: root.editorState.isPanSpacePressed
-        acceptedButtons: Qt.LeftButton
-        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-        property point lastPt: Qt.point(0, 0)
-        onPressed: mouse => {
-            if (root.focusTarget)
-                root.focusTarget.forceActiveFocus();
-            lastPt = Qt.point(mouse.x, mouse.y);
-        }
-        onPositionChanged: mouse => {
-            if (!(mouse.buttons & Qt.LeftButton))
-                return;
-            root.editorState.updatePanOffset(
-                root.editorState.panX + (mouse.x - lastPt.x),
-                root.editorState.panY + (mouse.y - lastPt.y)
-            );
-            lastPt = Qt.point(mouse.x, mouse.y);
-        }
-    }
-
     readonly property bool isCropping: root.editorState.currentTool === "crop"
     readonly property var _uncroppedDims: CropMath.getUncroppedDimensions(root.editorState.screenshotWidth, root.editorState.screenshotHeight, root.editorState.rotationAngle)
     readonly property int uncroppedW: Math.max(1, root._uncroppedDims.width)
@@ -579,7 +556,7 @@ Item {
         ElevationShadow {
             anchors.fill: parent
             z: -1
-            visible: root.cropW > 0 && root.cropH > 0 && !root.editorState.isPanSpacePressed && root.editorState.zoomScale <= 1.05
+            visible: root.cropW > 0 && root.cropH > 0 && root.editorState.zoomScale <= 1.05
             level: Style.elevationLevel3
             targetColor: root.editorState.effectiveBackgroundMode !== "none" ? Style.surfaceContainer : Style.surfaceContainerLow
             targetRadius: 0

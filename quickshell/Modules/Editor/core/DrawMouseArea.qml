@@ -687,8 +687,6 @@ MouseArea {
     function resolveCursorShape() {
         if (window.lastPanMouse.x !== 0 || window.lastPanMouse.y !== 0)
             return Qt.ClosedHandCursor;
-        if (window.isPanSpacePressed)
-            return Qt.OpenHandCursor;
         if (window.altMoveActive && _altTargetStroke)
             return Qt.SizeAllCursor;
 

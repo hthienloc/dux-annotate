@@ -579,10 +579,6 @@ FloatingWindow {
                 editorState.cancelRegionScan();
                 return;
             }
-            if (editorState.isPanSpacePressed) {
-                editorState.isPanSpacePressed = false;
-                return;
-            }
             if (editorState.cancelPastePreview())
                 return;
             if (editorState.selectedStroke)

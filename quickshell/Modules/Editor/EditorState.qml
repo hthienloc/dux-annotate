@@ -34,7 +34,6 @@ Item {
     property real panX: 0
     property real panY: 0
     property point lastPanMouse: Qt.point(0, 0)
-    property bool isPanSpacePressed: false
     property bool enableMagnifier: false
     property bool altMoveActive: false
 
@@ -59,8 +58,6 @@ Item {
     }
 
     readonly property string effectiveTool: {
-        if (isPanSpacePressed)
-            return "pan";
         const target = _activeTargetStroke();
         return target ? target.tool : currentTool;
     }
@@ -389,7 +386,6 @@ Item {
     function selectTool(tool) {
         if (isTyping)
             commitTypingText();
-        isPanSpacePressed = false;
         if (scanMode !== "") {
             scanMode = "";
             cropRect = _preScanCropRect;
