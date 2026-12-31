@@ -18,6 +18,8 @@ grim -g "$(slurp)" - | dux-annotate pin -
 grim - | dux-annotate -
 ```
 
+> **Tip:** Add `-f ppm` for faster local piping from `dms` (skips PNG encode/decode; ~`24 MiB` at 4K). Keep `png` for saving or sharing.
+
 ## CLI Commands & Flags
 
 | Command / Flag | Purpose |

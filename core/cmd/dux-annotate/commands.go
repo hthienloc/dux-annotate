@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -98,22 +101,40 @@ func pinInput(target string) error {
 	return sendImageInput("pin.open", target, false)
 }
 
+func stdinTempExt(head []byte) string {
+	switch {
+	case len(head) >= 3 && head[0] == 'P' && head[1] == '6' && (head[2] == '\n' || head[2] == '\r' || head[2] == ' ' || head[2] == '\t'):
+		return ".ppm"
+	case len(head) >= 3 && head[0] == 0xFF && head[1] == 0xD8 && head[2] == 0xFF:
+		return ".jpg"
+	case len(head) >= 12 && bytes.Equal(head[0:4], []byte("RIFF")) && bytes.Equal(head[8:12], []byte("WEBP")):
+		return ".webp"
+	case len(head) >= 2 && head[0] == 'B' && head[1] == 'M':
+		return ".bmp"
+	default:
+		return ".png"
+	}
+}
+
 func writeStdinTempFile() (string, error) {
-	f, err := os.CreateTemp("", backend.TempPrefixStdin+"*.png")
+	br := bufio.NewReaderSize(os.Stdin, 256*1024)
+	head, err := br.Peek(16)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, bufio.ErrBufferFull) {
+		return "", fmt.Errorf("read stdin: %w", err)
+	}
+	if len(head) == 0 {
+		return "", fmt.Errorf("stdin is empty")
+	}
+
+	f, err := os.CreateTemp("", backend.TempPrefixStdin+"*"+stdinTempExt(head))
 	if err != nil {
 		return "", fmt.Errorf("create temp file: %w", err)
 	}
 	tmpPath := f.Name()
-	n, err := io.Copy(f, os.Stdin)
-	if err != nil {
+	if _, err := io.Copy(f, br); err != nil {
 		_ = f.Close()
 		_ = os.Remove(tmpPath)
 		return "", fmt.Errorf("read stdin: %w", err)
-	}
-	if n == 0 {
-		_ = f.Close()
-		_ = os.Remove(tmpPath)
-		return "", fmt.Errorf("stdin is empty")
 	}
 	if err := f.Close(); err != nil {
 		_ = os.Remove(tmpPath)

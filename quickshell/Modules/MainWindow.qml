@@ -1906,7 +1906,7 @@ FloatingWindow {
                 FilePicker {
                     anchors.fill: parent
                     title: I18n.tr("Open Image")
-                    filters: ["*.png", "*.jpg", "*.jpeg", "*.webp"]
+                    filters: ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.ppm"]
                     onAccepted: paths => {
                         window.filePickerOpen = false;
                         if (paths && paths.length > 0)

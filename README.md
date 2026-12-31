@@ -40,7 +40,7 @@ dux-annotate ipc pin.openClipboard                # Pin clipboard image
 dux-annotate restart | kill | version             # Daemon control & version
 ```
 
-Use `-c <dir>` (or `DUX_ANNOTATE_SHELL_DIR`) to run against an external `quickshell/` directory, and `dux-annotate completion <bash|zsh|fish>` for shell completions.
+Use `-c <dir>` (or `DUX_ANNOTATE_SHELL_DIR`) to run against an external `quickshell/` directory, and `dux-annotate completion <bash|zsh|fish>` for shell completions. Add `-f ppm` to `dms` pipes for lower latency.
 
 ## Performance
 

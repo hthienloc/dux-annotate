@@ -73,4 +73,27 @@ func TestWriteStdinTempFile(t *testing.T) {
 	got, err := os.ReadFile(tmpPath)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
+	assert.Equal(t, ".png", filepath.Ext(tmpPath))
+
+	// PPM magic bytes get a .ppm extension.
+	ppm := []byte("P6\n1 1\n255\n\x01\x02\x03")
+	rPPM, wPPM, err := os.Pipe()
+	require.NoError(t, err)
+	_, err = wPPM.Write(ppm)
+	require.NoError(t, err)
+	require.NoError(t, wPPM.Close())
+	os.Stdin = rPPM
+	ppmPath, err := writeStdinTempFile()
+	_ = rPPM.Close()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.Remove(ppmPath) })
+	assert.Equal(t, ".ppm", filepath.Ext(ppmPath))
+}
+
+func TestStdinTempExt(t *testing.T) {
+	assert.Equal(t, ".ppm", stdinTempExt([]byte("P6\n10 10\n255\n")))
+	assert.Equal(t, ".jpg", stdinTempExt([]byte{0xFF, 0xD8, 0xFF, 0xE0}))
+	assert.Equal(t, ".webp", stdinTempExt([]byte("RIFF\x00\x00\x00\x00WEBP")))
+	assert.Equal(t, ".bmp", stdinTempExt([]byte("BM\x00\x00")))
+	assert.Equal(t, ".png", stdinTempExt([]byte("\x89PNG\r\n\x1a\n")))
 }
