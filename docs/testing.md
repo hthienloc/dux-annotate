@@ -22,12 +22,12 @@ make clean                                    # Remove build and embedded artifa
 
 ## Go Test Suites
 
-38 tests total under `core/`:
+Under `core/`:
 
-- **`cmd/dux-annotate/main_test.go` (3)**: IPC param parsing, `DUX_ANNOTATE_SOCKET` override, stdin temp-file handling.
-- **`internal/backend/backend_test.go` (29)**: editor open/replay/pixel sampling/transforms, config load/validation/normalization, export copy/save (PNG/JPEG/WebP/PDF/BMP transcode/`stripExif`/temp cleanup), `encodePNGFast` parity, PNG chunk stripping, history prune/delete/clear, files lazy init/list/stat, theme reload, `pin.cleanup` safety, `tools.qr` / `tools.scan` fallbacks, `prepareToolImagePath`.
-- **`internal/backend/dms_test.go` (1)**: DMS preferred service behavior.
-- **`internal/backend/frame_test.go` (5)**: hex color parsing, solid/gradient frames, non-finite option handling, downsampled shadow.
+- **`cmd/dux-annotate/main_test.go`**: IPC param parsing, `DUX_ANNOTATE_SOCKET` override, stdin temp-file handling.
+- **`internal/backend/backend_test.go`**: editor open/replay/pixel sampling/transforms, config load/validation/normalization (`normalizeSaveDir`, null prefs), export copy/save (PNG/JPEG/WebP/PDF/grayscale PDF/BMP transcode/`stripExif`/temp cleanup), `encodePNGFast` parity, PNG chunk stripping, history prune/delete/clear, files lazy init/list/stat, theme reload & `fsnotify` dir-recreate recovery, `pin.cleanup` safety, `tools.qr` / `tools.scan` fallbacks, `prepareToolImagePath`, `probeImageSizeBytes`.
+- **`internal/backend/dms_test.go`**: DMS preferred service behavior.
+- **`internal/backend/frame_test.go`**: hex color parsing, solid/gradient frames, non-finite option handling, downsampled shadow.
 
 ## Manual Smoke Checks
 
