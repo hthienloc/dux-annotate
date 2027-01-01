@@ -18,7 +18,13 @@ grim -g "$(slurp)" - | dux-annotate pin -
 grim - | dux-annotate -
 ```
 
-> **Tip:** Add `-f ppm` for faster local piping from `dms` (8-bit P6, skips PNG encode/decode; ~`24 MiB` at 4K). Keep `png` for saving or sharing.
+> **Tip:** Add `-f ppm` for faster local piping from `dms` (8-bit P6, skips PNG encode/decode; ~`24 MiB` at 4K). This requires dux-shell streaming PPM straight from `ShmBuffer` ([dux-shell#4890](https://github.com/duxlabs-dev/dux-shell/pull/4890), available on `git`/`master` and in dux-shell **2.3.0+**). On older stable releases (`<= 2.2.x`) `-f ppm` is slower than the default PNG pipe, so keep the old format:
+>
+> ```sh
+> dms screenshot region --stdout | dux-annotate -
+> ```
+>
+> Keep `png` for saving or sharing.
 
 ## CLI Commands & Flags
 
