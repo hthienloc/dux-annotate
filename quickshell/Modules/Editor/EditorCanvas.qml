@@ -1255,6 +1255,8 @@ Item {
         property var pendingCallback: null
         property string pendingSavePath: ""
         property var pendingCropOverride: null
+        property string pendingUrl: ""
+        property real pendingOpenedAt: -1
         property var exportQueue: []
         property real exportDpr: 1.0
         property string _loadedUrl: ""
@@ -1268,13 +1270,27 @@ Item {
             }
         }
 
+        function _cancelPending() {
+            if (!pendingCallback)
+                return;
+            const cb = pendingCallback;
+            pendingCallback = null;
+            pendingSavePath = "";
+            pendingCropOverride = null;
+            pendingUrl = "";
+            pendingOpenedAt = -1;
+            _finishExport(cb, "");
+        }
+
         function enqueueExport(savePath, callback, cropOverride) {
             exportQueue.push({
                 "savePath": savePath,
                 "callback": callback,
                 "cropOverride": (cropOverride && cropOverride.width > 0 && cropOverride.height > 0)
                     ? Qt.rect(cropOverride.x, cropOverride.y, cropOverride.width, cropOverride.height)
-                    : null
+                    : null,
+                "url": root.imageUrl,
+                "openedAt": CaptureService.openedAt
             });
             if (!pendingCallback)
                 _drainNext();
@@ -1284,9 +1300,15 @@ Item {
             if (!available || pendingCallback || exportQueue.length === 0)
                 return;
             const job = exportQueue.shift();
+            if (job.url !== root.imageUrl || job.openedAt !== CaptureService.openedAt) {
+                _finishExport(job.callback, "");
+                return;
+            }
             pendingCallback = job.callback;
             pendingSavePath = job.savePath;
             pendingCropOverride = job.cropOverride;
+            pendingUrl = job.url;
+            pendingOpenedAt = job.openedAt;
             const useOverride = Boolean(pendingCropOverride && pendingCropOverride.width > 0 && pendingCropOverride.height > 0);
             const outW = useOverride ? Math.max(1, Math.round(pendingCropOverride.width)) : root.cropW;
             const outH = useOverride ? Math.max(1, Math.round(pendingCropOverride.height)) : root.cropH;
@@ -1298,13 +1320,13 @@ Item {
                 : (Screen.devicePixelRatio || 1.0));
             width = Math.max(1, outW / exportDpr);
             height = Math.max(1, outH / exportDpr);
-            _syncLoadedImage(root.imageUrl, CaptureService.openedAt);
-            if (isImageLoaded(root.imageUrl)) {
-                _loadedUrl = root.imageUrl;
-                _loadedOpenedAt = CaptureService.openedAt;
+            _syncLoadedImage(pendingUrl, pendingOpenedAt);
+            if (isImageLoaded(pendingUrl)) {
+                _loadedUrl = pendingUrl;
+                _loadedOpenedAt = pendingOpenedAt;
                 requestPaint();
             } else {
-                loadImage(root.imageUrl);
+                loadImage(pendingUrl);
             }
         }
 
@@ -1325,25 +1347,39 @@ Item {
                 _drainNext();
         }
 
+        Connections {
+            target: CaptureService
+            function onImageOpened() {
+                if (exportCanvas.pendingCallback && (exportCanvas.pendingUrl !== root.imageUrl || exportCanvas.pendingOpenedAt !== CaptureService.openedAt))
+                    exportCanvas._cancelPending();
+            }
+        }
+
         onImageLoaded: {
             if (!pendingCallback)
                 return;
-            if (isImageLoaded(root.imageUrl)) {
-                _loadedUrl = root.imageUrl;
-                _loadedOpenedAt = CaptureService.openedAt;
+            if (pendingUrl !== root.imageUrl || pendingOpenedAt !== CaptureService.openedAt) {
+                _cancelPending();
+                return;
+            }
+            if (isImageLoaded(pendingUrl)) {
+                _loadedUrl = pendingUrl;
+                _loadedOpenedAt = pendingOpenedAt;
                 requestPaint();
             } else {
-                const cb = pendingCallback;
-                pendingCallback = null;
-                pendingSavePath = "";
-                pendingCropOverride = null;
-                _finishExport(cb, "");
+                _cancelPending();
             }
         }
 
         onPaint: {
             // Ignore automatic paints triggered by Canvas becoming available or resizing before loadImage finishes.
-            if (!pendingCallback || !isImageLoaded(root.imageUrl))
+            if (!pendingCallback)
+                return;
+            if (pendingUrl !== root.imageUrl || pendingOpenedAt !== CaptureService.openedAt) {
+                _cancelPending();
+                return;
+            }
+            if (!isImageLoaded(pendingUrl))
                 return;
             const cb = pendingCallback;
             const savePath = pendingSavePath;
@@ -1351,6 +1387,8 @@ Item {
             pendingCallback = null;
             pendingSavePath = "";
             pendingCropOverride = null;
+            pendingUrl = "";
+            pendingOpenedAt = -1;
 
             const ctx = getContext("2d");
             if (!ctx) {
