@@ -97,6 +97,7 @@ Singleton {
 
     function runOCR(dataOrPath, lang, callback) {
         const params = payloadParams(dataOrPath);
+        params.deleteTemp = true;
         if (lang)
             params.lang = lang;
         Backend.call("tools.ocr", params, res => {
@@ -106,7 +107,9 @@ Singleton {
     }
 
     function scanQR(dataOrPath, callback) {
-        Backend.call("tools.qr", payloadParams(dataOrPath), res => {
+        const params = payloadParams(dataOrPath);
+        params.deleteTemp = true;
+        Backend.call("tools.qr", params, res => {
             if (callback)
                 callback(res);
         });
@@ -114,6 +117,7 @@ Singleton {
 
     function scanRegion(dataOrPath, lang, callback) {
         const params = payloadParams(dataOrPath);
+        params.deleteTemp = true;
         if (lang)
             params.lang = lang;
         Backend.call("tools.scan", params, res => {
