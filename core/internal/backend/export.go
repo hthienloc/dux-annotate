@@ -351,8 +351,10 @@ func decodeImagePayloadWithFrame(params map[string]any) ([]byte, bool, error) {
 func runWlCopy(ctx context.Context, mimeType string, data []byte) error {
 	cmd := exec.CommandContext(ctx, "wl-copy", "--type", mimeType)
 	cmd.Stdin = bytes.NewReader(data)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("wl-copy failed: %v (%s)", err, strings.TrimSpace(string(out)))
+	// wl-copy forks into the background to serve selections and may keep stderr open on compositors without ext-data-control-v1.
+	cmd.WaitDelay = 200 * time.Millisecond
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("wl-copy failed: %w", err)
 	}
 	return nil
 }
