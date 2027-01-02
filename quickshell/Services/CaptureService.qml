@@ -131,6 +131,8 @@ Singleton {
             if (!data)
                 return;
             if (data.action === "open" && data.path) {
+                if (root.imagePath === data.path && root.openedAt === (data.openedAt || 0))
+                    return;
                 root.source = data.source || "file";
                 root.imageWidth = data.width || 0;
                 root.imageHeight = data.height || 0;
