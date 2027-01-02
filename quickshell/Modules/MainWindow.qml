@@ -309,6 +309,8 @@ FloatingWindow {
     function exportComposite(shouldClose, invokeAction, successMessage) {
         if (!editorCanvas)
             return;
+        if (editorState.isTyping)
+            editorState.commitTypingText();
         const notify = shouldClose && Boolean(ConfigService.pref("exportToast", true));
         const frame = editorCanvas.frameParams();
         // Export cropped BMP without frame so Canvas.save() returns fast; Go composites frame/shadow in parallel and encodes once.
@@ -367,6 +369,8 @@ FloatingWindow {
     function pinComposite() {
         if (!editorCanvas)
             return;
+        if (editorState.isTyping)
+            editorState.commitTypingText();
         const frame = editorCanvas.frameParams();
         // Always export raw BMP with the pin prefix; PinWindow renders frames on GPU and Go composites lazily on copy/save/DnD.
         withCompositeFile(srcPath => {
