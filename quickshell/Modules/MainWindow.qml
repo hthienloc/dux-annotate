@@ -313,11 +313,13 @@ FloatingWindow {
             editorState.commitTypingText();
         const notify = shouldClose && Boolean(ConfigService.pref("exportToast", true));
         const frame = editorCanvas.frameParams();
-        // Export cropped BMP without frame so Canvas.save() returns fast; Go composites frame/shadow in parallel and encodes once.
+        const ext = CaptureService.hasAlpha ? ".png" : ".bmp";
+        const deleteTemp = ext === ".png";
+        // Export cropped BMP without frame for opaque images so Canvas.save() returns fast; use PNG when alpha may be present.
         withCompositeFile(srcPath => {
             if (shouldClose)
                 window.visible = false;
-            invokeAction(srcPath, notify, frame, res => {
+            invokeAction(srcPath, notify, frame, deleteTemp, res => {
                 // CaptureService.exportFailed already displays error toasts.
                 if (res && res.error) {
                     if (shouldClose)
@@ -329,13 +331,13 @@ FloatingWindow {
                 else
                     showToast(successMessage(res), "check_circle");
             });
-        }, null, ".bmp");
+        }, null, ext);
     }
 
     function copyComposite() {
         exportComposite(
             Boolean(ConfigService.config.closeOnCopy),
-            (srcPath, notify, frame, cb) => CaptureService.copyImage(srcPath, cb, notify, frame),
+            (srcPath, notify, frame, deleteTemp, cb) => CaptureService.copyImage(srcPath, cb, notify, frame, false, deleteTemp),
             () => I18n.tr("Copied to clipboard")
         );
     }
@@ -343,7 +345,7 @@ FloatingWindow {
     function saveComposite() {
         exportComposite(
             Boolean(ConfigService.config.closeOnSave),
-            (srcPath, notify, frame, cb) => CaptureService.saveImage(srcPath, "", ConfigService.config.defaultFormat, cb, notify, frame),
+            (srcPath, notify, frame, deleteTemp, cb) => CaptureService.saveImage(srcPath, "", ConfigService.config.defaultFormat, cb, notify, frame, deleteTemp),
             res => I18n.tr("Saved: ") + (res && res.path ? res.path : "")
         );
     }
@@ -352,15 +354,15 @@ FloatingWindow {
         const shouldClose = Boolean(ConfigService.config.closeOnCopy || ConfigService.config.closeOnSave);
         exportComposite(
             shouldClose,
-            (srcPath, notify, frame, cb) => {
+            (srcPath, notify, frame, deleteTemp, cb) => {
                 CaptureService.copyImage(srcPath, copyRes => {
                     CaptureService.saveImage(srcPath, "", ConfigService.config.defaultFormat, saveRes => {
                         if (copyRes && copyRes.error)
                             cb(copyRes);
                         else
                             cb(saveRes);
-                    }, notify, frame);
-                }, false, frame, true);
+                    }, notify, frame, deleteTemp);
+                }, false, frame, true, false);
             },
             res => I18n.tr("Copied & saved: ") + (res && res.path ? res.path : "")
         );
@@ -372,7 +374,8 @@ FloatingWindow {
         if (editorState.isTyping)
             editorState.commitTypingText();
         const frame = editorCanvas.frameParams();
-        // Always export raw BMP with the pin prefix; PinWindow renders frames on GPU and Go composites lazily on copy/save/DnD.
+        const ext = CaptureService.hasAlpha ? ".png" : ".bmp";
+        // Export raw BMP for opaque images and PNG when alpha may be present; PinWindow renders frames on GPU.
         withCompositeFile(srcPath => {
             const params = { "path": srcPath, "restoreEditor": true };
             if (frame)
@@ -384,7 +387,7 @@ FloatingWindow {
                 }
                 window.visible = false;
             });
-        }, null, ".bmp", ConfigService.tempPrefixPin);
+        }, null, ext, ConfigService.tempPrefixPin);
     }
 
     function runScan(startMsg, runBackend, onResult, cropRect) {

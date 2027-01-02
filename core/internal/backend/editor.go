@@ -27,6 +27,7 @@ type EditorSession struct {
 	Source   string `json:"source"`
 	Width    int    `json:"width"`
 	Height   int    `json:"height"`
+	HasAlpha bool   `json:"hasAlpha"`
 	OpenedAt int64  `json:"openedAt"`
 }
 
@@ -95,6 +96,7 @@ func (b *Backend) publishEditor(sess *EditorSession) {
 		"source":   sess.Source,
 		"width":    sess.Width,
 		"height":   sess.Height,
+		"hasAlpha": sess.HasAlpha,
 		"openedAt": sess.OpenedAt,
 	})
 }
@@ -131,8 +133,10 @@ func (b *Backend) handleEditorOpen(_ context.Context, w *ipc.ConnWriter, req ipc
 	cfg, _, cfgErr := image.DecodeConfig(f)
 	f.Close()
 	width, height := 0, 0
+	hasAlpha := false
 	if cfgErr == nil {
 		width, height = cfg.Width, cfg.Height
+		hasAlpha = colorModelHasAlpha(cfg.ColorModel)
 	}
 
 	source, _ := req.Params["source"].(string)
@@ -140,16 +144,17 @@ func (b *Backend) handleEditorOpen(_ context.Context, w *ipc.ConnWriter, req ipc
 		source = "file"
 	}
 
-	sess := b.openEditorSessionWithSize(absPath, source, width, height)
+	sess := b.openEditorSessionWithSize(absPath, source, width, height, hasAlpha)
 	w.Respond(req.ID, sess)
 }
 
-func (b *Backend) openEditorSessionWithSize(path, source string, width, height int) *EditorSession {
+func (b *Backend) openEditorSessionWithSize(path, source string, width, height int, hasAlpha bool) *EditorSession {
 	sess := &EditorSession{
 		Path:     path,
 		Source:   source,
 		Width:    width,
 		Height:   height,
+		HasAlpha: hasAlpha,
 		OpenedAt: time.Now().UnixMilli(),
 	}
 	b.editor.set(sess)
@@ -233,8 +238,8 @@ func (b *Backend) handleEditorOpenClipboard(ctx context.Context, w *ipc.ConnWrit
 		return
 	}
 
-	width, height := probeImageSizeBytes(data)
-	sess := b.openEditorSessionWithSize(tmpPath, "clipboard", width, height)
+	width, height, hasAlpha := probeImageConfigBytes(data)
+	sess := b.openEditorSessionWithSize(tmpPath, "clipboard", width, height, hasAlpha)
 	w.Respond(req.ID, sess)
 }
 
@@ -325,10 +330,27 @@ func viewToImageCoords(vx, vy, rawW, rawH, rot int, flipH, flipV bool) (int, int
 	return clampIndex(ix, rawW), clampIndex(iy, rawH)
 }
 
-func probeImageSizeBytes(data []byte) (int, int) {
+func colorModelHasAlpha(m color.Model) bool {
+	switch m {
+	case color.NRGBAModel, color.RGBAModel, color.NRGBA64Model, color.RGBA64Model,
+		color.AlphaModel, color.Alpha16Model:
+		return true
+	}
+	if _, ok := m.(color.Palette); ok {
+		return true
+	}
+	return false
+}
+
+func probeImageConfigBytes(data []byte) (int, int, bool) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return 0, 0
+		return 0, 0, false
 	}
-	return cfg.Width, cfg.Height
+	return cfg.Width, cfg.Height, colorModelHasAlpha(cfg.ColorModel)
+}
+
+func probeImageSizeBytes(data []byte) (int, int) {
+	w, h, _ := probeImageConfigBytes(data)
+	return w, h
 }

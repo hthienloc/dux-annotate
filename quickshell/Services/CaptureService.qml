@@ -11,6 +11,7 @@ Singleton {
     property string source: ""
     property int imageWidth: 0
     property int imageHeight: 0
+    property bool hasAlpha: false
     property real openedAt: 0
     readonly property bool hasImage: imagePath !== ""
 
@@ -41,7 +42,7 @@ Singleton {
         return { "srcPath": dataOrPath };
     }
 
-    function copyImage(dataOrPath, callback, notify, frame, keepTemp) {
+    function copyImage(dataOrPath, callback, notify, frame, keepTemp, deleteTemp) {
         const params = payloadParams(dataOrPath);
         if (notify)
             params.notify = true;
@@ -49,6 +50,8 @@ Singleton {
             params.frame = frame;
         if (keepTemp)
             params.keepTemp = true;
+        if (deleteTemp)
+            params.deleteTemp = true;
         Backend.call("export.copy", params, res => {
             if (res?.error) {
                 root.exportFailed(res.error);
@@ -60,7 +63,7 @@ Singleton {
         });
     }
 
-    function saveImage(dataOrPath, outputPath, format, callback, notify, frame) {
+    function saveImage(dataOrPath, outputPath, format, callback, notify, frame, deleteTemp) {
         const params = payloadParams(dataOrPath);
         if (outputPath)
             params.outputPath = outputPath;
@@ -70,6 +73,8 @@ Singleton {
             params.notify = true;
         if (frame)
             params.frame = frame;
+        if (deleteTemp)
+            params.deleteTemp = true;
         Backend.call("export.save", params, res => {
             if (res?.error) {
                 root.exportFailed(res.error);
@@ -125,6 +130,7 @@ Singleton {
                 root.source = data.source || "file";
                 root.imageWidth = data.width || 0;
                 root.imageHeight = data.height || 0;
+                root.hasAlpha = Boolean(data.hasAlpha);
                 root.openedAt = data.openedAt || Date.now();
                 root.imagePath = data.path;
                 root.imageOpened(root.imagePath, root.imageWidth, root.imageHeight);
@@ -133,6 +139,7 @@ Singleton {
                 root.source = "";
                 root.imageWidth = 0;
                 root.imageHeight = 0;
+                root.hasAlpha = false;
                 root.openedAt = 0;
             }
         });
