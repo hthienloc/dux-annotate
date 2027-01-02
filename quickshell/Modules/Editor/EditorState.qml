@@ -413,8 +413,19 @@ Item {
         focusModalAfterToolbarAction();
     }
 
+    function _makeUndoSnapshot() {
+        return JSON.stringify({
+            strokes: strokes,
+            rotationAngle: rotationAngle,
+            flipH: flipH,
+            flipV: flipV,
+            cropRect: { x: cropRect.x, y: cropRect.y, width: cropRect.width, height: cropRect.height },
+            hasSelection: hasSelection
+        });
+    }
+
     function pushUndoSnapshot() {
-        undoStack = undoStack.concat([JSON.stringify(strokes)]);
+        undoStack = undoStack.concat([_makeUndoSnapshot()]);
         if (undoStack.length > 100)
             undoStack = undoStack.slice(undoStack.length - 100);
         redoStack = [];
@@ -423,11 +434,26 @@ Item {
     function _restoreSnapshot(fromStack, toStack) {
         if (fromStack.length === 0)
             return null;
-        const pushed = toStack.concat([JSON.stringify(strokes)]);
-        const snapshot = fromStack[fromStack.length - 1];
-        strokes = JSON.parse(snapshot);
+        const pushed = toStack.concat([_makeUndoSnapshot()]);
+        const parsed = JSON.parse(fromStack[fromStack.length - 1]);
+        if (Array.isArray(parsed)) {
+            strokes = parsed;
+        } else {
+            strokes = parsed.strokes || [];
+            if (parsed.rotationAngle !== undefined)
+                rotationAngle = parsed.rotationAngle;
+            if (parsed.flipH !== undefined)
+                flipH = Boolean(parsed.flipH);
+            if (parsed.flipV !== undefined)
+                flipV = Boolean(parsed.flipV);
+            if (parsed.cropRect)
+                cropRect = Qt.rect(parsed.cropRect.x, parsed.cropRect.y, parsed.cropRect.width, parsed.cropRect.height);
+            if (parsed.hasSelection !== undefined)
+                hasSelection = Boolean(parsed.hasSelection);
+        }
         selectedStroke = null;
         originalPoints = [];
+        _lastSampleCache = null;
         // Keep stamp sequence and stampCounter/stampIdCounter consistent after undo/redo.
         reindexStamps();
         requestAnnotationPaintAll();
@@ -525,6 +551,7 @@ Item {
     }
 
     function rotateScreenshot(direction) {
+        pushUndoSnapshot();
         const isLeft = (direction === "left");
         const dims = CropMath.getUncroppedDimensions(screenshotWidth, screenshotHeight, rotationAngle);
         const uncroppedW = dims.width;
@@ -545,6 +572,7 @@ Item {
     }
 
     function mirrorScreenshot(direction) {
+        pushUndoSnapshot();
         const isVertical = (direction === "vertical" || direction === "v");
         const dims = CropMath.getUncroppedDimensions(screenshotWidth, screenshotHeight, rotationAngle);
         const uncroppedW = dims.width;
