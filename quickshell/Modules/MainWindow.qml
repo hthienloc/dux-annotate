@@ -1354,7 +1354,7 @@ FloatingWindow {
                                     buttonSize: Style.buttonHeightS
                                     iconSize: Style.iconSizeMedium
                                     iconName: "flip"
-                                    tooltipText: I18n.tr("Flip Horizontal")
+                                    tooltipText: I18n.tr("Flip Horizontal") + (ConfigService.pref("showShortcutHints", true) ? " (Shift+H)" : "")
                                     onClicked: editorState.mirrorScreenshot("horizontal")
                                 }
 
@@ -1364,7 +1364,7 @@ FloatingWindow {
                                     buttonSize: Style.buttonHeightS
                                     iconSize: Style.iconSizeMedium
                                     iconName: ""
-                                    tooltipText: I18n.tr("Flip Vertical")
+                                    tooltipText: I18n.tr("Flip Vertical") + (ConfigService.pref("showShortcutHints", true) ? " (Shift+V)" : "")
                                     onClicked: editorState.mirrorScreenshot("vertical")
 
                                     DIcon {
