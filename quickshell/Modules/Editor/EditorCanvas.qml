@@ -117,7 +117,8 @@ Item {
             "bgFlipH": root.editorState.flipH,
             "bgFlipV": root.editorState.flipV,
             "hasActiveCropSelection": hasCrop,
-            "cropRect": effCrop
+            "cropRect": effCrop,
+            "censorStrokes": root.editorState.strokes.filter(s => s && (s.tool === "pixelate" || s.tool === "redact"))
         };
     }
 

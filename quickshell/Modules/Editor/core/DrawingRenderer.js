@@ -1098,10 +1098,26 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
                         ctx.translate(dx, dy);
                         ctx.scale(dw / sw, dh / sh);
                         ctx.translate(-sx, -sy);
+                        ctx.save();
                         ctx.translate(imageW / 2, imageH / 2);
                         if (rotation !== 0) ctx.rotate(rotation * Math.PI / 180);
                         ctx.scale(config.bgFlipH ? -1 : 1, config.bgFlipV ? -1 : 1);
                         ctx.drawImage(calloutImgSource, -rawW / 2, -rawH / 2, rawW, rawH);
+                        ctx.restore();
+
+                        // Re-apply pixelate/redact layers inside the magnified source view so callouts never leak censored regions.
+                        const censors = config.censorStrokes;
+                        if (censors && censors.length > 0) {
+                            const censorConfig = Object.assign({}, config, { censorStrokes: null });
+                            for (let ci = 0; ci < censors.length; ci++) {
+                                if (censors[ci].tool === "pixelate")
+                                    drawStroke(ctx, censors[ci], Helpers, Qt, Theme, censorConfig);
+                            }
+                            for (let ci = 0; ci < censors.length; ci++) {
+                                if (censors[ci].tool === "redact")
+                                    drawStroke(ctx, censors[ci], Helpers, Qt, Theme, censorConfig);
+                            }
+                        }
                         ctx.restore();
                     }
                 }
