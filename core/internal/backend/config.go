@@ -98,7 +98,11 @@ func (s *configStore) load() {
 	}
 	cfg := defaultConfig()
 	if err := json.Unmarshal(raw, &cfg); err != nil {
-		log.Warnf("config parse failed (%s): %v", s.path, err)
+		bakPath := s.path + ".bak"
+		if bakErr := os.WriteFile(bakPath, raw, 0o644); bakErr != nil {
+			log.Warnf("config backup failed (%s): %v", bakPath, bakErr)
+		}
+		log.Warnf("config parse failed (%s, backed up to %s): %v", s.path, bakPath, err)
 		return
 	}
 	cfg.SaveDir = normalizeSaveDir(cfg.SaveDir)
