@@ -1,6 +1,6 @@
 module github.com/hthienloc/dux-annotate/core
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/duxlabs-dev/dux-go v1.6.3-0.20261227142709-7f516ed7904a
