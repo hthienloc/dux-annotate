@@ -63,11 +63,13 @@ ShellRoot {
             };
             win.closeRequested.connect(() => cleanup("close"));
             win.editRequested.connect(() => {
-                if (restoreEditor)
+                if (restoreEditor && CaptureService.imagePath === path) {
                     root.showWindow();
-                else
+                    cleanup("edit-restore");
+                } else {
                     CaptureService.openFile(path);
-                cleanup(restoreEditor ? "edit-restore" : "edit-open");
+                    cleanup("edit-open");
+                }
             });
         };
         if (pinComponent.status === Component.Ready) {
