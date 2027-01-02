@@ -379,10 +379,17 @@ func (b *Backend) copyWithFallback(ctx context.Context, mimeType string, data []
 }
 
 func (b *Backend) handleExportCopy(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, _ *ipc.Subscriber) {
-	pngBytes, _, err := decodeImagePayloadWithFrame(req.Params)
+	pngBytes, freshPNG, err := decodeImagePayloadWithFrame(req.Params)
 	if err != nil {
 		w.RespondError(req.ID, err.Error())
 		return
+	}
+	if b.config.get().StripExif && !freshPNG {
+		if stripped, err := stripImageMetadata(pngBytes); err == nil {
+			pngBytes = stripped
+		} else {
+			log.Warnf("stripImageMetadata failed: %v", err)
+		}
 	}
 	if err := b.copyWithFallback(ctx, "image/png", pngBytes, func() error { return dmsCopyImage(pngBytes) }, []wlclipboard.Offer{{MimeType: "image/png", Data: pngBytes}}); err != nil {
 		w.RespondError(req.ID, err.Error())
