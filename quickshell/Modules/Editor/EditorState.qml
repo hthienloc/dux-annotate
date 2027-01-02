@@ -557,10 +557,11 @@ Item {
         const uncroppedW = dims.width;
         const uncroppedH = dims.height;
 
-        if (hasSelection) {
-            const r = CropMath.rotateCropRect(cropRect, isLeft, uncroppedW, uncroppedH);
-            cropRect = Qt.rect(r.x, r.y, r.width, r.height);
-        }
+        const baseCrop = (cropRect.width > 0 && cropRect.height > 0)
+            ? cropRect
+            : Qt.rect(0, 0, uncroppedW, uncroppedH);
+        const r = CropMath.rotateCropRect(baseCrop, isLeft, uncroppedW, uncroppedH);
+        cropRect = Qt.rect(r.x, r.y, r.width, r.height);
 
         strokes = CropMath.transformStrokePoints(strokes, (p, q) => q.point(
             isLeft ? p.y : uncroppedH - p.y,
@@ -578,10 +579,11 @@ Item {
         const uncroppedW = dims.width;
         const uncroppedH = dims.height;
 
-        if (hasSelection) {
-            const r = CropMath.mirrorCropRect(cropRect, isVertical, uncroppedW, uncroppedH);
-            cropRect = Qt.rect(r.x, r.y, r.width, r.height);
-        }
+        const baseCrop = (cropRect.width > 0 && cropRect.height > 0)
+            ? cropRect
+            : Qt.rect(0, 0, uncroppedW, uncroppedH);
+        const r = CropMath.mirrorCropRect(baseCrop, isVertical, uncroppedW, uncroppedH);
+        cropRect = Qt.rect(r.x, r.y, r.width, r.height);
 
         strokes = CropMath.transformStrokePoints(strokes, (p, q) => q.point(
             isVertical ? p.x : uncroppedW - p.x,
@@ -984,7 +986,8 @@ Item {
     }
 
     function clampCropRect(rx, ry, rw, rh) {
-        const r = CropMath.clampCropRect(rx, ry, rw, rh, screenshotWidth, screenshotHeight);
+        const dims = CropMath.getUncroppedDimensions(screenshotWidth, screenshotHeight, rotationAngle);
+        const r = CropMath.clampCropRect(rx, ry, rw, rh, dims.width, dims.height);
         return Qt.rect(r.x, r.y, r.width, r.height);
     }
 
