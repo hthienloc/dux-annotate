@@ -440,7 +440,7 @@ func (b *Backend) handleExportSave(ctx context.Context, w *ipc.ConnWriter, req i
 		if dir == "" {
 			dir = defaultSaveDir()
 		}
-		outPath = filepath.Join(dir, expandFilenameTemplate(cfg.FilenameTemplate, time.Now())+"."+format)
+		outPath = uniqueOutputPath(filepath.Join(dir, expandFilenameTemplate(cfg.FilenameTemplate, time.Now())+"."+format))
 	}
 	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 		w.RespondError(req.ID, err.Error())
@@ -619,6 +619,21 @@ func writeTempFile(pattern string, data []byte) (string, error) {
 }
 
 var unsafeFilenameChars = regexp.MustCompile(`[/\\\x00]`)
+
+// uniqueOutputPath appends -1, -2, ... before the extension when path already exists.
+func uniqueOutputPath(path string) string {
+	if _, err := os.Stat(path); err != nil {
+		return path
+	}
+	ext := filepath.Ext(path)
+	base := strings.TrimSuffix(path, ext)
+	for i := 1; ; i++ {
+		candidate := fmt.Sprintf("%s-%d%s", base, i, ext)
+		if _, err := os.Stat(candidate); err != nil {
+			return candidate
+		}
+	}
+}
 
 // expandFilenameTemplate replaces date/time tokens and sanitizes path separators.
 func expandFilenameTemplate(tmpl string, now time.Time) string {

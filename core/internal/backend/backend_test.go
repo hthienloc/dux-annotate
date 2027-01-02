@@ -457,6 +457,18 @@ func TestNormalizeSaveDirAndFallback(t *testing.T) {
 		"format":  "png",
 	})
 	assert.Equal(t, filepath.Join(home, "CustomShots", "t.png"), res["path"])
+
+	// Saving again with the same template appends -1, -2 instead of overwriting.
+	res2 := call(t, b, "export.save", map[string]any{
+		"dataUrl": "data:image/png;base64," + base64.StdEncoding.EncodeToString(makeTestPNG(t, 4, 4)),
+		"format":  "png",
+	})
+	assert.Equal(t, filepath.Join(home, "CustomShots", "t-1.png"), res2["path"])
+	res3 := call(t, b, "export.save", map[string]any{
+		"dataUrl": "data:image/png;base64," + base64.StdEncoding.EncodeToString(makeTestPNG(t, 4, 4)),
+		"format":  "png",
+	})
+	assert.Equal(t, filepath.Join(home, "CustomShots", "t-2.png"), res3["path"])
 }
 
 func TestEditorSamplePixelTransformsAndCacheInvalidation(t *testing.T) {
