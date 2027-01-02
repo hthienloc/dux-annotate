@@ -104,6 +104,70 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     buttonSize: Style.buttonHeightXS
                     iconSize: Style.iconSizeSmall
+                    iconName: "rotate_left"
+                    tooltipText: I18n.tr("Rotate Left") + (root.showHints ? " (Ctrl+←)" : "")
+                    onClicked: {
+                        root.editorState.rotateScreenshot("left");
+                        root.editorState.focusModalAfterToolbarAction();
+                    }
+                }
+
+                DIconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonSize: Style.buttonHeightXS
+                    iconSize: Style.iconSizeSmall
+                    iconName: "rotate_right"
+                    tooltipText: I18n.tr("Rotate Right") + (root.showHints ? " (Ctrl+→)" : "")
+                    onClicked: {
+                        root.editorState.rotateScreenshot("right");
+                        root.editorState.focusModalAfterToolbarAction();
+                    }
+                }
+
+                DIconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonSize: Style.buttonHeightXS
+                    iconSize: Style.iconSizeSmall
+                    iconName: "flip"
+                    tooltipText: I18n.tr("Flip Horizontal")
+                    onClicked: {
+                        root.editorState.mirrorScreenshot("horizontal");
+                        root.editorState.focusModalAfterToolbarAction();
+                    }
+                }
+
+                DIconButton {
+                    id: flipVBtn
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonSize: Style.buttonHeightXS
+                    iconSize: Style.iconSizeSmall
+                    iconName: ""
+                    tooltipText: I18n.tr("Flip Vertical")
+                    onClicked: {
+                        root.editorState.mirrorScreenshot("vertical");
+                        root.editorState.focusModalAfterToolbarAction();
+                    }
+
+                    DIcon {
+                        anchors.centerIn: parent
+                        name: "flip"
+                        size: flipVBtn.iconSize
+                        color: flipVBtn.enabled ? flipVBtn.iconColor : Style.onSurface_38
+                        rotation: 90
+                    }
+                }
+
+                Rectangle {
+                    width: Style.dividerWidth
+                    height: Style.iconSizeSmall
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Style.outlineMedium
+                }
+
+                DIconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonSize: Style.buttonHeightXS
+                    iconSize: Style.iconSizeSmall
                     iconName: "refresh"
                     tooltipText: I18n.tr("Reset Crop")
                     onClicked: {
