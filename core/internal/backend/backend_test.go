@@ -82,6 +82,11 @@ func TestEditorOpenAndReplay(t *testing.T) {
 	assert.Equal(t, float64(32), res["width"])
 	assert.Equal(t, float64(24), res["height"])
 
+	txtPath := filepath.Join(t.TempDir(), "notes.txt")
+	require.NoError(t, os.WriteFile(txtPath, []byte("not an image"), 0o644))
+	errMsg := callError(t, b, "editor.open", map[string]any{"path": txtPath, "source": "file"})
+	assert.Contains(t, errMsg, "unsupported or invalid image")
+
 	conn, err := net.Dial("unix", b.SocketPath())
 	require.NoError(t, err)
 	defer conn.Close()

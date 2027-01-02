@@ -19,6 +19,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/duxlabs-dev/dux-go/wlclipboard"
 	_ "golang.org/x/image/tiff"
+	_ "golang.org/x/image/webp"
 )
 
 // EditorSession describes the image currently loaded in the editor.
@@ -132,12 +133,12 @@ func (b *Backend) handleEditorOpen(_ context.Context, w *ipc.ConnWriter, req ipc
 	}
 	cfg, _, cfgErr := image.DecodeConfig(f)
 	f.Close()
-	width, height := 0, 0
-	hasAlpha := false
-	if cfgErr == nil {
-		width, height = cfg.Width, cfg.Height
-		hasAlpha = colorModelHasAlpha(cfg.ColorModel)
+	if cfgErr != nil {
+		w.RespondError(req.ID, fmt.Sprintf("unsupported or invalid image: %v", cfgErr))
+		return
 	}
+	width, height := cfg.Width, cfg.Height
+	hasAlpha := colorModelHasAlpha(cfg.ColorModel)
 
 	source, _ := req.Params["source"].(string)
 	if source == "" {
