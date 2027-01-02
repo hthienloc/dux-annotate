@@ -286,8 +286,8 @@ Item {
         return { pixelates: pixelates, redacts: redacts, spotlights: spotlights, rest: rest };
     }
 
-    function drawAnnotations(ctx, renderConfig, skipEditing, cropOverride) {
-        if (!root.editorState.showAnnotations)
+    function drawAnnotations(ctx, renderConfig, skipEditing, cropOverride, forceCensors) {
+        if (!root.editorState.showAnnotations && !forceCensors)
             return;
 
         const layers = _collectAnnotationLayers(skipEditing);
@@ -1421,7 +1421,7 @@ Item {
                 ctx.restore();
 
                 const renderConfig = root.buildRenderConfig(exportCanvas, cropOverride);
-                root.drawAnnotations(ctx, renderConfig, false, cropOverride);
+                root.drawAnnotations(ctx, renderConfig, false, cropOverride, true);
                 ctx.restore();
 
                 root.drawWatermarkOverlay(ctx, cropOverride);
