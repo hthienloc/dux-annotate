@@ -544,8 +544,10 @@ PanelWindow {
         interval: 350
         repeat: false
         onTriggered: {
-            if ((dragArea.pressedButtons & Qt.LeftButton) && !dragArea.drag.active && !pinWindow.isMinimized && pinWindow.fileUri)
+            if ((dragArea.pressedButtons & Qt.LeftButton) && !dragArea.drag.active && !pinWindow.isMinimized && pinWindow.fileUri) {
+                pinWindow.startPortalTransfer();
                 pinWindow.dndArmed = true;
+            }
         }
     }
 
@@ -623,10 +625,8 @@ PanelWindow {
                 pinWindow.dndArmed = false;
                 dragTarget.x = pinWindow.xPos;
                 dragTarget.y = pinWindow.yPos;
-                if (!pinWindow.isMinimized && pinWindow.fileUri) {
-                    pinWindow.startPortalTransfer();
+                if (!pinWindow.isMinimized && pinWindow.fileUri)
                     holdDndTimer.restart();
-                }
             } else if (mouse.button === Qt.RightButton) {
                 holdDndTimer.stop();
                 pinWindow.setMinimized(!pinWindow.isMinimized);
