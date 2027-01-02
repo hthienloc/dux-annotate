@@ -671,7 +671,7 @@ Item {
                     y: (root.uncroppedH / 2 - root.viewCropY) * root.fitScale - height / 2
                     source: root.imageUrl
                     asynchronous: true
-                    cache: true
+                    cache: false
                     smooth: true
                     mipmap: false
                     fillMode: Image.PreserveAspectFit
@@ -1258,11 +1258,13 @@ Item {
         property var exportQueue: []
         property real exportDpr: 1.0
         property string _loadedUrl: ""
+        property real _loadedOpenedAt: -1
 
-        function _syncLoadedImage(url) {
-            if (_loadedUrl && _loadedUrl !== url) {
+        function _syncLoadedImage(url, openedAt) {
+            if (_loadedUrl && (_loadedUrl !== url || _loadedOpenedAt !== openedAt)) {
                 unloadImage(_loadedUrl);
                 _loadedUrl = "";
+                _loadedOpenedAt = -1;
             }
         }
 
@@ -1296,9 +1298,10 @@ Item {
                 : (Screen.devicePixelRatio || 1.0));
             width = Math.max(1, outW / exportDpr);
             height = Math.max(1, outH / exportDpr);
-            _syncLoadedImage(root.imageUrl);
+            _syncLoadedImage(root.imageUrl, CaptureService.openedAt);
             if (isImageLoaded(root.imageUrl)) {
                 _loadedUrl = root.imageUrl;
+                _loadedOpenedAt = CaptureService.openedAt;
                 requestPaint();
             } else {
                 loadImage(root.imageUrl);
@@ -1327,6 +1330,7 @@ Item {
                 return;
             if (isImageLoaded(root.imageUrl)) {
                 _loadedUrl = root.imageUrl;
+                _loadedOpenedAt = CaptureService.openedAt;
                 requestPaint();
             } else {
                 const cb = pendingCallback;
