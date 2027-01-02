@@ -10,6 +10,7 @@ DDialog {
     id: root
 
     signal closeRequested
+    signal itemOpened
     signal toastRequested(string message, string icon)
     signal userScrolled
 
@@ -175,7 +176,7 @@ DDialog {
                     sourceActive: root.contentActive
                     onOpenRequested: {
                         CaptureService.openFile(cell.modelData.path);
-                        root.closeRequested();
+                        root.itemOpened();
                     }
                     onCopyRequested: CaptureService.copyImage(cell.modelData.path, res => {
                         if (root && res && !res.error)

@@ -82,6 +82,7 @@ FloatingWindow {
     property bool settingsKeepAlive: false
     property bool historyMorphActive: false
     property bool historyMorphMode: false
+    property bool _suppressHistoryMorph: false
     property rect historyMorphSrc: Qt.rect(0, 0, 0, 0)
     property rect historyMorphDst: Qt.rect(0, 0, 0, 0)
     property var historyMorphTiles: []
@@ -221,6 +222,19 @@ FloatingWindow {
         }
     }
 
+    function dismissHistoryImmediately() {
+        _suppressHistoryMorph = true;
+        historyOpen = false;
+        _suppressHistoryMorph = false;
+        historyMorphActive = false;
+        historyMorphMode = false;
+        historyMorphTiles = [];
+        historyMorphSpring.snapTo(0);
+        if (historyLoader.item && typeof historyLoader.item.resetScroll === "function")
+            historyLoader.item.resetScroll();
+        historyKeepAlive = false;
+    }
+
     onHistoryOpenChanged: {
         if (historyOpen) {
             historyKeepAlive = true;
@@ -228,7 +242,8 @@ FloatingWindow {
             if (historyLoader.item)
                 historyLoader.item.forceActiveFocus();
         } else {
-            startHistoryMorph(false);
+            if (!_suppressHistoryMorph)
+                startHistoryMorph(false);
             focusScope.forceActiveFocus();
         }
     }
@@ -1555,6 +1570,7 @@ FloatingWindow {
                             opened: window.historyOpen
                             contentActive: window.historyOpen || window.historyKeepAlive
                             onCloseRequested: window.historyOpen = false
+                            onItemOpened: window.dismissHistoryImmediately()
                             onToastRequested: (msg, icon) => window.showToast(msg, icon)
                             onUserScrolled: {
                                 if (window.historyMorphActive && window.historyOpen) {
