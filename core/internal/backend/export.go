@@ -33,9 +33,9 @@ func isBMP(raw []byte) bool {
 	return len(raw) >= 2 && raw[0] == 'B' && raw[1] == 'M'
 }
 
-// needsPNGTranscode reports whether raw is a raw BMP/PPM capture that must be re-encoded before it is handed out as PNG.
+// needsPNGTranscode reports whether raw must be re-encoded before it is handed out as PNG.
 func needsPNGTranscode(raw []byte) bool {
-	return isBMP(raw) || IsPPM(raw)
+	return !bytes.HasPrefix(raw, pngSignature)
 }
 
 // tempExtFor returns the temp-file extension matching a raw BMP/PPM capture (PNG otherwise).
@@ -265,7 +265,7 @@ func encodeImageFilePNG(absPath string, frameOpts *frameOptions) ([]byte, bool, 
 	}
 	defer f.Close()
 	br := bufio.NewReaderSize(f, 1<<20)
-	hdr, _ := br.Peek(3)
+	hdr, _ := br.Peek(len(pngSignature))
 	fileIsBMP := isBMP(hdr)
 	if frameOpts == nil && !needsPNGTranscode(hdr) {
 		var buf bytes.Buffer
