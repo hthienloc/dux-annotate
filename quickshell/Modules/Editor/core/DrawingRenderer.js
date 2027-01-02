@@ -791,8 +791,8 @@ function drawStroke(ctx, stroke, Helpers, Qt, Theme, config) {
         const bounds = Helpers.getRectBounds(stroke.points[0], stroke.points[stroke.points.length - 1]);
         const rx = Math.floor(bounds.x1);
         const ry = Math.floor(bounds.y1);
-        const rw = Math.floor(bounds.x2 - bounds.x1);
-        const rh = Math.floor(bounds.y2 - bounds.y1);
+        const rw = Math.ceil(bounds.x2) - rx;
+        const rh = Math.ceil(bounds.y2) - ry;
 
         if (rw > 0 && rh > 0) {
             ctx.fillStyle = stroke.color;
