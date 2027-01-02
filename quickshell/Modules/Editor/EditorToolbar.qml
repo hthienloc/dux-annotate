@@ -11,14 +11,17 @@ Item {
 
     required property var editorState
     property bool frameOpen: false
+    property bool transformOpen: false
     property bool scanBusy: false
 
     signal scanRequested
     signal frameToggled
     signal watermarkToggled
+    signal transformToggled
 
     implicitWidth: Math.max(mainPill.implicitWidth, optionsPill.implicitWidth)
     implicitHeight: mainPill.implicitHeight + optionsPill.implicitHeight + Style.spacingS
+    readonly property real transformBtnCenterX: optionsPill.x + optionsRow.x + cropRow.x + transformBtn.x + transformBtn.width / 2
 
     readonly property bool showBorder: ConfigService.pref("showToolbarBorder", true)
     readonly property bool showHints: ConfigService.pref("showShortcutHints", true)
@@ -73,9 +76,29 @@ Item {
 
             // Crop controls reuse the empty color/size slot area inside optionsPill
             Row {
+                id: cropRow
                 visible: root.isCropMode
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.spacingXS
+
+                DIconButton {
+                    id: transformBtn
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonSize: Style.buttonHeightXS
+                    iconSize: Style.iconSizeSmall
+                    iconName: "rotate_90_degrees_cw"
+                    checkable: true
+                    checked: root.transformOpen
+                    tooltipText: I18n.tr("Transform")
+                    onClicked: root.transformToggled()
+                }
+
+                Rectangle {
+                    width: Style.dividerWidth
+                    height: Style.iconSizeSmall
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Style.outlineMedium
+                }
 
                 DButtonGroup {
                     anchors.verticalCenter: parent.verticalCenter
@@ -90,70 +113,6 @@ Item {
                             root.editorState.applyCropAspectRatio(root.cropRatioOptions[idx].value);
                             root.editorState.focusModalAfterToolbarAction();
                         }
-                    }
-                }
-
-                Rectangle {
-                    width: Style.dividerWidth
-                    height: Style.iconSizeSmall
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: Style.outlineMedium
-                }
-
-                DIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    buttonSize: Style.buttonHeightXS
-                    iconSize: Style.iconSizeSmall
-                    iconName: "rotate_left"
-                    tooltipText: I18n.tr("Rotate Left") + (root.showHints ? " (Ctrl+←)" : "")
-                    onClicked: {
-                        root.editorState.rotateScreenshot("left");
-                        root.editorState.focusModalAfterToolbarAction();
-                    }
-                }
-
-                DIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    buttonSize: Style.buttonHeightXS
-                    iconSize: Style.iconSizeSmall
-                    iconName: "rotate_right"
-                    tooltipText: I18n.tr("Rotate Right") + (root.showHints ? " (Ctrl+→)" : "")
-                    onClicked: {
-                        root.editorState.rotateScreenshot("right");
-                        root.editorState.focusModalAfterToolbarAction();
-                    }
-                }
-
-                DIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    buttonSize: Style.buttonHeightXS
-                    iconSize: Style.iconSizeSmall
-                    iconName: "flip"
-                    tooltipText: I18n.tr("Flip Horizontal")
-                    onClicked: {
-                        root.editorState.mirrorScreenshot("horizontal");
-                        root.editorState.focusModalAfterToolbarAction();
-                    }
-                }
-
-                DIconButton {
-                    id: flipVBtn
-                    anchors.verticalCenter: parent.verticalCenter
-                    buttonSize: Style.buttonHeightXS
-                    iconSize: Style.iconSizeSmall
-                    iconName: ""
-                    tooltipText: I18n.tr("Flip Vertical")
-                    onClicked: {
-                        root.editorState.mirrorScreenshot("vertical");
-                        root.editorState.focusModalAfterToolbarAction();
-                    }
-
-                    DIcon {
-                        anchors.centerIn: parent
-                        name: "flip"
-                        size: flipVBtn.iconSize
-                        color: flipVBtn.enabled ? flipVBtn.iconColor : Style.onSurface_38
-                        rotation: 90
                     }
                 }
 

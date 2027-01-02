@@ -72,10 +72,11 @@ FloatingWindow {
     property bool settingsOpen: false
     property bool framePopoverOpen: false
     property bool watermarkPopoverOpen: false
+    property bool transformPopoverOpen: false
     property bool menuOpen: false
     property bool shortcutsOpen: false
     property bool scanBusy: false
-    readonly property bool hasBlockingModal: filePickerOpen || scanDialogOpen || shortcutsOpen || historyOpen || settingsOpen || menuOpen || framePopoverOpen || watermarkPopoverOpen
+    readonly property bool hasBlockingModal: filePickerOpen || scanDialogOpen || shortcutsOpen || historyOpen || settingsOpen || menuOpen || framePopoverOpen || watermarkPopoverOpen || transformPopoverOpen
 
     // Keep dialog Loaders active through their close animation until onActiveChanged clears the flag.
     property bool historyKeepAlive: false
@@ -269,6 +270,7 @@ FloatingWindow {
     onMenuOpenChanged: if (!menuOpen) focusScope.forceActiveFocus()
     onFramePopoverOpenChanged: if (!framePopoverOpen) focusScope.forceActiveFocus()
     onWatermarkPopoverOpenChanged: if (!watermarkPopoverOpen) focusScope.forceActiveFocus()
+    onTransformPopoverOpenChanged: if (!transformPopoverOpen) focusScope.forceActiveFocus()
 
     function showToast(msg, icon, accentColor) {
         if (icon !== "error" && !ConfigService.pref("exportToast", true))
@@ -282,6 +284,7 @@ FloatingWindow {
 
     function toggleFramePopover() {
         window.watermarkPopoverOpen = false;
+        window.transformPopoverOpen = false;
         window.framePopoverOpen = !window.framePopoverOpen;
         if (window.framePopoverOpen && editorState.effectiveBackgroundMode === "none")
             editorState.effectiveBackgroundMode = "gradient";
@@ -289,9 +292,16 @@ FloatingWindow {
 
     function toggleWatermarkPopover() {
         window.framePopoverOpen = false;
+        window.transformPopoverOpen = false;
         window.watermarkPopoverOpen = !window.watermarkPopoverOpen;
         if (window.watermarkPopoverOpen && !editorState.watermarkEnabled)
             editorState.watermarkEnabled = true;
+    }
+
+    function toggleTransformPopover() {
+        window.framePopoverOpen = false;
+        window.watermarkPopoverOpen = false;
+        window.transformPopoverOpen = !window.transformPopoverOpen;
     }
 
     readonly property var editorCanvas: editorLoader.item ? editorLoader.item.canvas : null
@@ -608,7 +618,7 @@ FloatingWindow {
                 settingsModalLoader.item.closeFolderPicker();
                 return;
             }
-            const modalFlags = ["filePickerOpen", "scanDialogOpen", "shortcutsOpen", "menuOpen", "historyOpen", "settingsOpen", "framePopoverOpen", "watermarkPopoverOpen"];
+            const modalFlags = ["filePickerOpen", "scanDialogOpen", "shortcutsOpen", "menuOpen", "historyOpen", "settingsOpen", "framePopoverOpen", "watermarkPopoverOpen", "transformPopoverOpen"];
             for (let i = 0; i < modalFlags.length; i++) {
                 if (window[modalFlags[i]]) {
                     window[modalFlags[i]] = false;
@@ -1273,20 +1283,99 @@ FloatingWindow {
                         anchors.bottomMargin: Style.spacingL
                         editorState: editorState
                         frameOpen: window.framePopoverOpen
+                        transformOpen: window.transformPopoverOpen
                         scanBusy: window.scanBusy
                         onScanRequested: window.runScanMode()
                         onFrameToggled: window.toggleFramePopover()
                         onWatermarkToggled: window.toggleWatermarkPopover()
+                        onTransformToggled: window.toggleTransformPopover()
+                    }
+
+                    Connections {
+                        target: editorState
+                        function onCurrentToolChanged() {
+                            if (editorState.currentTool !== "crop")
+                                window.transformPopoverOpen = false;
+                        }
                     }
 
                     MouseArea {
-                        visible: window.framePopoverOpen || window.watermarkPopoverOpen
+                        visible: window.framePopoverOpen || window.watermarkPopoverOpen || window.transformPopoverOpen
                         anchors.fill: parent
                         z: 54
                         hoverEnabled: true
                         onClicked: {
                             window.framePopoverOpen = false;
                             window.watermarkPopoverOpen = false;
+                            window.transformPopoverOpen = false;
+                        }
+                    }
+
+                    Loader {
+                        id: transformPopoverLoader
+                        active: window.transformPopoverOpen
+                        x: Math.max(Style.spacingM, Math.min(parent.width - width - Style.spacingM, editorToolbar.x + editorToolbar.transformBtnCenterX - width / 2))
+                        anchors.bottom: editorToolbar.top
+                        anchors.bottomMargin: Style.spacingS
+                        z: 55
+                        sourceComponent: StyledRect {
+                            implicitWidth: transformPopoverRow.implicitWidth + Style.spacingL * 2
+                            implicitHeight: Style.buttonHeightS + Style.spacingXS * 2
+                            radius: Style.fullRadius(implicitWidth, implicitHeight)
+                            color: Style.surfaceContainerHigh
+                            border.width: ConfigService.pref("showToolbarBorder", true) ? Style.outlineWidth : 0
+                            border.color: Style.outlineVariant
+
+                            Row {
+                                id: transformPopoverRow
+                                anchors.centerIn: parent
+                                spacing: Style.spacingXS
+
+                                DIconButton {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    buttonSize: Style.buttonHeightS
+                                    iconSize: Style.iconSizeMedium
+                                    iconName: "rotate_left"
+                                    tooltipText: I18n.tr("Rotate Left") + (ConfigService.pref("showShortcutHints", true) ? " (Ctrl+←)" : "")
+                                    onClicked: editorState.rotateScreenshot("left")
+                                }
+
+                                DIconButton {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    buttonSize: Style.buttonHeightS
+                                    iconSize: Style.iconSizeMedium
+                                    iconName: "rotate_right"
+                                    tooltipText: I18n.tr("Rotate Right") + (ConfigService.pref("showShortcutHints", true) ? " (Ctrl+→)" : "")
+                                    onClicked: editorState.rotateScreenshot("right")
+                                }
+
+                                DIconButton {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    buttonSize: Style.buttonHeightS
+                                    iconSize: Style.iconSizeMedium
+                                    iconName: "flip"
+                                    tooltipText: I18n.tr("Flip Horizontal")
+                                    onClicked: editorState.mirrorScreenshot("horizontal")
+                                }
+
+                                DIconButton {
+                                    id: flipVPopoverBtn
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    buttonSize: Style.buttonHeightS
+                                    iconSize: Style.iconSizeMedium
+                                    iconName: ""
+                                    tooltipText: I18n.tr("Flip Vertical")
+                                    onClicked: editorState.mirrorScreenshot("vertical")
+
+                                    DIcon {
+                                        anchors.centerIn: parent
+                                        name: "flip"
+                                        size: flipVPopoverBtn.iconSize
+                                        color: flipVPopoverBtn.enabled ? flipVPopoverBtn.iconColor : Style.onSurface_38
+                                        rotation: 90
+                                    }
+                                }
+                            }
                         }
                     }
 
