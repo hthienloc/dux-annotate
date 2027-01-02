@@ -69,7 +69,7 @@ Backend defaults (`core/internal/backend/config.go`, `constants.go`), mirrored i
 | `stripExif` | `false` | Strips PNG ancillary chunks (pure-Go `go-webp/v2` always omits EXIF/XMP/ICC) |
 | `defaultTool` (pref) | `"arrow"` | Stored under `config.prefs` |
 | `defaultBackdropShadow` (pref) | `50` | Stored under `config.prefs` |
-| `closeBehavior` (pref) | `"hide"` | `"hide"` or `"quit"` |
+| `closeBehavior` (pref) | `"hide"` | `"hide"` or `"quit"` (on Wayland, `"quit"` drops clipboard data unless a clipboard manager holds it) |
 | `exportToast` (pref) | `true` | Controls toast and export notification |
 
 See [editor-and-ui.md](editor-and-ui.md) for UI structure and [pipelines.md](pipelines.md) for CLI/IPC workflows and performance notes.
