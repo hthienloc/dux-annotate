@@ -321,6 +321,9 @@ Item {
         screenshotHeight = ih;
         cropRect = Qt.rect(0, 0, iw, ih);
         hasSelection = false;
+        scanMode = "";
+        _preScanCropRect = Qt.rect(0, 0, iw, ih);
+        _preScanHasSelection = false;
         rotationAngle = 0;
         flipH = false;
         flipV = false;
