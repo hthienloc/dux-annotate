@@ -62,6 +62,7 @@ func (b *Backend) handleFilesInfo(_ context.Context, w *ipc.ConnWriter, req ipc.
 	}
 	w.Respond(req.ID, map[string]any{
 		"home":     home,
+		"tempDir":  TempDir(),
 		"userDirs": userDirs,
 	})
 }

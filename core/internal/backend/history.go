@@ -60,7 +60,7 @@ func isMissingTempEntry(it HistoryItem, tmpDir string) bool {
 }
 
 func pruneMissingTempItems(items []HistoryItem) ([]HistoryItem, bool) {
-	tmpDir := filepath.Clean(os.TempDir())
+	tmpDir := filepath.Clean(TempDir())
 	before := len(items)
 	filtered := slices.DeleteFunc(slices.Clone(items), func(it HistoryItem) bool {
 		return isMissingTempEntry(it, tmpDir)
@@ -94,7 +94,7 @@ func (s *historyStore) load() {
 }
 
 func (s *historyStore) pruneMissingTemp() ([]HistoryItem, bool) {
-	tmpDir := filepath.Clean(os.TempDir())
+	tmpDir := filepath.Clean(TempDir())
 	s.mu.RLock()
 	hasMissing := false
 	for _, it := range s.items {

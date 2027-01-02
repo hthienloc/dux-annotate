@@ -126,7 +126,11 @@ func writeStdinTempFile() (string, error) {
 		return "", fmt.Errorf("stdin is empty")
 	}
 
-	f, err := os.CreateTemp("", backend.TempPrefixStdin+"*"+stdinTempExt(head))
+	dir, err := backend.EnsureTempDir()
+	if err != nil {
+		return "", fmt.Errorf("create temp dir: %w", err)
+	}
+	f, err := os.CreateTemp(dir, backend.TempPrefixStdin+"*"+stdinTempExt(head))
 	if err != nil {
 		return "", fmt.Errorf("create temp file: %w", err)
 	}

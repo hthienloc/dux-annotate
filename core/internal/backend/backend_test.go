@@ -182,13 +182,20 @@ func TestEditorGetEmptyAndHistoryDeleteClear(t *testing.T) {
 }
 
 func TestHistoryPrunesMissingTempEntries(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "dms_capture_*.png")
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	appTmpDir, err := EnsureTempDir()
+	require.NoError(t, err)
+	dirInfo, err := os.Stat(appTmpDir)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o700), dirInfo.Mode().Perm())
+
+	tmpFile, err := os.CreateTemp(appTmpDir, "dms_capture_*.png")
 	require.NoError(t, err)
 	liveTmpPath := tmpFile.Name()
 	require.NoError(t, tmpFile.Close())
 	t.Cleanup(func() { _ = os.Remove(liveTmpPath) })
 
-	missingTmpPath := filepath.Join(os.TempDir(), "dms_capture_missing_12345.png")
+	missingTmpPath := filepath.Join(appTmpDir, "dms_capture_missing_12345.png")
 	_ = os.Remove(missingTmpPath)
 
 	missingUserPath := filepath.Join(t.TempDir(), "saved_missing.png")
@@ -212,7 +219,7 @@ func TestHistoryPrunesMissingTempEntries(t *testing.T) {
 	reloaded.load()
 	require.Len(t, reloaded.list(), 2)
 
-	// Runtime deletion in os.TempDir() is pruned on pruneMissingTemp().
+	// Runtime deletion in TempDir() is pruned on pruneMissingTemp().
 	require.NoError(t, os.Remove(liveTmpPath))
 	after, changed := s.pruneMissingTemp()
 	require.True(t, changed)
@@ -734,10 +741,13 @@ func TestExportSaveTranscodesBMPToPNG(t *testing.T) {
 }
 
 func TestDecodeImagePayloadDeleteTemp(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	appTmpDir, err := EnsureTempDir()
+	require.NoError(t, err)
 	pngBytes := makeTestPNG(t, 2, 2)
 
-	// Temp PNG in os.TempDir() is kept unless deleteTemp is true.
-	fKeep, err := os.CreateTemp("", "dux-annotate-export-*.png")
+	// Temp PNG in TempDir() is kept unless deleteTemp is true.
+	fKeep, err := os.CreateTemp(appTmpDir, "dux-annotate-export-*.png")
 	require.NoError(t, err)
 	keepPath := fKeep.Name()
 	require.NoError(t, fKeep.Close())
@@ -763,8 +773,8 @@ func TestDecodeImagePayloadDeleteTemp(t *testing.T) {
 	_, err = os.Stat(otherPath)
 	assert.NoError(t, err)
 
-	// Temp BMP in os.TempDir() is always cleaned up.
-	fBMP, err := os.CreateTemp("", "dux-annotate-export-*.bmp")
+	// Temp BMP in TempDir() is always cleaned up.
+	fBMP, err := os.CreateTemp(appTmpDir, "dux-annotate-export-*.bmp")
 	require.NoError(t, err)
 	bmpPath := fBMP.Name()
 	require.NoError(t, fBMP.Close())
@@ -777,10 +787,13 @@ func TestDecodeImagePayloadDeleteTemp(t *testing.T) {
 
 func TestPinCleanupSafety(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	b := startBackend(t)
 
 	createTmp := func(pattern string) string {
-		f, err := os.CreateTemp("", pattern)
+		dir, err := EnsureTempDir()
+		require.NoError(t, err)
+		f, err := os.CreateTemp(dir, pattern)
 		require.NoError(t, err)
 		p := f.Name()
 		require.NoError(t, f.Close())
@@ -795,14 +808,14 @@ func TestPinCleanupSafety(t *testing.T) {
 	_, err := os.Stat(pinPath)
 	assert.True(t, os.IsNotExist(err))
 
-	// Wrong prefix in os.TempDir() is never deleted.
+	// Wrong prefix in TempDir() is never deleted.
 	otherPath := createTmp("other-pin-*.bmp")
 	res = call(t, b, "pin.cleanup", map[string]any{"path": otherPath})
 	assert.Equal(t, false, res["removed"])
 	_, err = os.Stat(otherPath)
 	assert.NoError(t, err)
 
-	// Managed prefix outside os.TempDir() is never deleted.
+	// Managed prefix outside TempDir() is never deleted.
 	userPath := filepath.Join(t.TempDir(), TempPrefixPin+"user.bmp")
 	require.NoError(t, os.WriteFile(userPath, []byte("keep"), 0o600))
 	res = call(t, b, "pin.cleanup", map[string]any{"path": userPath})
@@ -810,10 +823,10 @@ func TestPinCleanupSafety(t *testing.T) {
 	_, err = os.Stat(userPath)
 	assert.NoError(t, err)
 
-	// Symlink in os.TempDir() is never deleted.
+	// Symlink in TempDir() is never deleted.
 	targetPath := filepath.Join(t.TempDir(), "real.bmp")
 	require.NoError(t, os.WriteFile(targetPath, []byte("keep"), 0o600))
-	linkPath := filepath.Join(os.TempDir(), TempPrefixPin+"symlink-test.bmp")
+	linkPath := filepath.Join(TempDir(), TempPrefixPin+"symlink-test.bmp")
 	require.NoError(t, os.Symlink(targetPath, linkPath))
 	t.Cleanup(func() { _ = os.Remove(linkPath) })
 	res = call(t, b, "pin.cleanup", map[string]any{"path": linkPath})
@@ -865,10 +878,12 @@ func TestFilesServiceLazyInit(t *testing.T) {
 }
 
 func TestPrepareToolImagePath(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	appTmpDir, err := EnsureTempDir()
+	require.NoError(t, err)
 
 	// Managed temp export BMP is passed directly and removed only when cleanup runs.
-	f, err := os.CreateTemp("", TempPrefixExport+"*.bmp")
+	f, err := os.CreateTemp(appTmpDir, TempPrefixExport+"*.bmp")
 	require.NoError(t, err)
 	bmpPath := f.Name()
 	require.NoError(t, f.Close())
@@ -947,7 +962,9 @@ func TestToolsScanQRFirstAndOCRFallback(t *testing.T) {
 	var bmpBuf bytes.Buffer
 	blankImg := image.NewRGBA(image.Rect(0, 0, 8, 8))
 	require.NoError(t, bmp.Encode(&bmpBuf, blankImg))
-	fBMP, err := os.CreateTemp("", TempPrefixExport+"*.bmp")
+	appTmpDir, err := EnsureTempDir()
+	require.NoError(t, err)
+	fBMP, err := os.CreateTemp(appTmpDir, TempPrefixExport+"*.bmp")
 	require.NoError(t, err)
 	tempBMPPath := fBMP.Name()
 	_, err = fBMP.Write(bmpBuf.Bytes())

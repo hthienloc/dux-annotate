@@ -154,7 +154,7 @@ func isManagedTempFile(srcPath, prefix string) bool {
 		return false
 	}
 	clean := filepath.Clean(srcPath)
-	return filepath.Dir(clean) == filepath.Clean(os.TempDir()) &&
+	return filepath.Dir(clean) == filepath.Clean(TempDir()) &&
 		strings.HasPrefix(filepath.Base(clean), prefix)
 }
 
@@ -610,7 +610,11 @@ func writeWebPImage(ctx context.Context, img image.Image, outPath string, qualit
 }
 
 func writeTempFile(pattern string, data []byte) (string, error) {
-	f, err := os.CreateTemp("", pattern)
+	dir, err := EnsureTempDir()
+	if err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		return "", err
 	}

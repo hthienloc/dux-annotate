@@ -52,6 +52,9 @@ func Start(ctx context.Context, appID, version string) (*Backend, error) {
 	if err != nil || cacheDir == "" {
 		cacheDir = filepath.Join(os.TempDir(), AppID)
 	}
+	if _, err := EnsureTempDir(); err == nil {
+		cleanupTempDir(staleTempMaxAge)
+	}
 	bus := ipc.NewEventBus()
 	b := &Backend{
 		version:  version,
@@ -112,6 +115,7 @@ func (b *Backend) Close() {
 		b.server.Close()
 		b.closeFiles()
 		b.wg.Wait()
+		cleanupTempDir(0)
 	})
 }
 

@@ -7,8 +7,13 @@ import Quickshell
 Singleton {
     id: root
 
-    // Temp-file directory and cross-boundary prefixes (keep in sync with core/internal/backend/constants.go).
-    readonly property string tempDir: (Quickshell.env("TMPDIR") || "/tmp").replace(/\/+$/, "")
+    // Temp-file directory and cross-boundary prefixes (keep in sync with core/internal/backend/constants.go and tempdir.go).
+    property string tempDir: {
+        const rt = (Quickshell.env("XDG_RUNTIME_DIR") || "").replace(/\/+$/, "");
+        if (rt && rt.indexOf("/") === 0)
+            return rt + "/dux-annotate";
+        return (Quickshell.env("TMPDIR") || "/tmp").replace(/\/+$/, "") + "/dux-annotate";
+    }
     readonly property string tempPrefixPin: "dux-annotate-pin-"
     readonly property string tempPrefixExport: "dux-annotate-export-"
     readonly property string tempPrefixClipboard: "dux-annotate-clipboard-"
@@ -154,6 +159,10 @@ Singleton {
         Backend.subscribe("config", data => {
             if (data && typeof data === "object" && !data.error)
                 root.config = data;
+        });
+        Backend.call("files.info", null, res => {
+            if (res && typeof res.tempDir === "string" && res.tempDir !== "")
+                root.tempDir = res.tempDir;
         });
     }
 }
